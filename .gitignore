@@ -1,0 +1,15 @@
+.tools/
+.gradle/
+.idea/
+local.properties
+**/build/
+*.iml
+*.hprof
+*.jks
+*.keystore
+*.apk
+*.aab
+*.log
+_archive/
+dist/
+.kotlin/
