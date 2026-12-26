@@ -9,8 +9,10 @@ import org.junit.Test;
 
 import java.io.IOException;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import okhttp3.HttpUrl;
 import okhttp3.MediaType;
@@ -27,10 +29,27 @@ public class SourcesTest {
     private static final String EP = "https://turserial.ru/serials/4-example/3-episode.html";
     private static final String FRAME = "https://militorys.net/tag/12?season=1&ser=3";
     private static final String VIDEO = "<div class='video-box'><iframe src='" + FRAME + "'></iframe></div>";
+    private static final String ARM_SETUP = """
+            let temp = sources[0].file;
+            if(sources.length > 1){
+                temp = temp.split('/');
+                temp.pop();
+                temp.push('p.m3u8');
+                temp = temp.join('/');
+            }
+            playerInstance.setup({
+                sources: [{file:temp}],
+            });
+            """;
 
     /** Replaces the network only. Parsing, URL validation and request construction run as in the app. */
     private static Sources source(Map<String, String> pages) {
+        return source(pages, new AtomicInteger());
+    }
+
+    private static Sources source(Map<String, String> pages, AtomicInteger requests) {
         return new Sources(new OkHttpClient.Builder().addInterceptor(chain -> {
+            requests.incrementAndGet();
             String url = chain.request().url().toString();
             String page = pages.get(url);
             if (page == null) throw new AssertionError("Unexpected request " + url);
@@ -41,6 +60,110 @@ public class SourcesTest {
     }
 
     private final Sources offline = source(Collections.emptyMap());
+
+    @Test public void visibleMediaKeepsTheApprovedPlayerAsReferer() {
+        Stream frame = MediaLinks.frame(PAGE, "https://armdb.org/player/123");
+        for (String address : List.of("https://hls.armdb.org/episodes/show.m3u8?quality=auto",
+                "https://armdb.org/episodes/movie.mp4", "https://cdn.armdb.org/dash/video.mpd",
+                "https://s2.cdn.armdb.org/show/video.webm")) {
+            Stream media = Sources.visibleMedia(frame, address);
+            assertNotNull(address, media);
+            assertEquals(address, media.url);
+            assertEquals(frame.url, media.referer);
+            assertFalse(media.web);
+        }
+        assertNotNull(Sources.visibleMedia(MediaLinks.frame(PAGE, FRAME), "https://s1.militorys.net/a.m3u8"));
+        assertNotNull(Sources.visibleMedia(MediaLinks.frame(PAGE, "https://kodikplayer.com/serial/1/example/720p"),
+                "https://cdn.kodikplayer.com/episode.mp4"));
+        assertNotNull(Sources.visibleMedia(MediaLinks.frame(PAGE, "https://vkvideo.ru/video_ext.php?oid=-1&id=2"),
+                "https://cdn.vkvideo.ru/episode.mp4"));
+    }
+
+    @Test public void visibleMediaRejectsStreamsOutsideTheProviderAndNonEpisodeFiles() {
+        Stream frame = MediaLinks.frame(PAGE, "https://armdb.org/player/123");
+        String valid = "https://hls.armdb.org/show/episode.m3u8";
+        assertNull(Sources.visibleMedia(null, valid));
+        assertNull(Sources.visibleMedia(frame, null));
+        assertNull(Sources.visibleMedia(new Stream(frame.url, PAGE, false, ""), valid));
+        assertNull(Sources.visibleMedia(MediaLinks.frame(PAGE, "https://militorys.net/other"), "https://s1.militorys.net/a.m3u8"));
+        assertNull(Sources.visibleMedia(MediaLinks.frame(PAGE, "https://kodikplayer.com/other"), "https://kodikplayer.com/a.mp4"));
+        for (String address : List.of("https://armdb.org/any", "https://armdb.org.example/player/1",
+                "https://example.org/player/1", "https://armdb.org:444/player/1",
+                "https://armdb.org/player/123?type=preview", "https://armdb.org/player/123?auth=example",
+                "https://user@armdb.org/player/123", "https://turoktv.com/1-example-seria-75.html")) {
+            assertNull(address, Sources.visibleMedia(new Stream(address, PAGE, true, ""), valid));
+        }
+        for (String address : List.of("", "blob:" + valid, "data:video/mp4;base64,AAAA", "/video.mp4",
+                "https://other.example/video.mp4", "https://hls.armdb.org.example/video.mp4",
+                "https://fakearmdb.org/video.mp4", "https://hls.intrdb.com/video.mp4",
+                "http://armdb.org/video.mp4", "https://user:secret@armdb.org/video.mp4",
+                "https://armdb.org:8443/video.mp4", "https://armdb.org/part.ts?label=movie.mp4",
+                "https://armdb.org/movie.mp4?access_token=example", "https://armdb.org/preview.mp4",
+                "https://armdb.org/%70review/movie.mp4", "https://armdb.org/video-trailer.mp4",
+                "https://armdb.org/video.mp4?type=preview", "https://ads.armdb.org/movie.webm",
+                "https://armdb.org/ads/video.mp4", "https://armdb.org/preroll/movie.m3u8",
+                "https://armdb.org/movie_ad.mp4", "https://armdb.org/movie.mp4?ad=1",
+                "https://armdb.org/movie.mp4#preview")) {
+            assertNull(address, Sources.visibleMedia(frame, address));
+        }
+    }
+
+    @Test public void explicitRetryRefreshesOnlyDirectFilesFromTheSingleEpisodePage() throws Exception {
+        Map<String, String> pages = new HashMap<>();
+        pages.put(PAGE, "<video src='/stale.mp4'></video>");
+        AtomicInteger calls = new AtomicInteger();
+        Sources api = source(pages, calls);
+        Episode episode = api.details(show(PAGE)).episodes.get(0);
+        pages.put(PAGE, "<video src='/fresh.mp4'></video>");
+        assertEquals("https://turserial.ru/stale.mp4", api.resolve(episode).get(0).url);
+        assertEquals(1, calls.get());
+        assertEquals("https://turserial.ru/fresh.mp4", api.resolve(episode, true).get(0).url);
+        assertEquals(2, calls.get());
+        Stream frame = MediaLinks.frame(PAGE, "https://kodikplayer.com/serial/3/example/720p?episode=4");
+        Episode fourth = new Episode(1, 4, "", PAGE, List.of(frame));
+        assertEquals(frame.url, api.resolve(fourth, true).get(0).url);
+        assertEquals(2, calls.get());
+    }
+
+    @Test public void playerJsHandlesLiteralAndBase64FileListsWithoutRunningScripts() {
+        String frame = "https://armdb.org/player/123?site=demo";
+        String files = "[480p]https://hls.armdb.org/a.m3u8,[720p]https://hls.armdb.org/b.m3u8";
+        String encoded = java.util.Base64.getEncoder().encodeToString(files.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        for (String expression : List.of("'" + files + "'", "atob(\"" + encoded + "\")")) {
+            String html = "<script>const player = new Playerjs({id: 'player', file: " + expression + ", hlsconfig:{}});</script>";
+            List<Stream> variants = source(Map.of(frame, html)).resolveEmbed(MediaLinks.frame(PAGE, frame));
+            assertEquals(3, variants.size());
+            assertEquals("720p", variants.get(0).label);
+            assertEquals("https://hls.armdb.org/b.m3u8", variants.get(0).url);
+            assertEquals(frame, variants.get(0).referer);
+            assertEquals("480p", variants.get(1).label);
+            assertTrue(variants.get(2).web);
+        }
+    }
+
+    @Test public void playerJsRejectsUnrelatedHostsFragmentsAndExpressions() {
+        String frame = "https://armdb.org/player/456";
+        for (String value : List.of("atob('!')", "atob(variable)", "'https://hls.armdb.org/x.ts'",
+                "'https://fakearmdb.org/1.m3u8'", "'https://hls.armdb.org/part.mp4' + other")) {
+            String html = "<script>new Playerjs({file:" + value + "});</script>";
+            assertEquals(1, source(Map.of(frame, html)).resolveEmbed(MediaLinks.frame(PAGE, frame)).size());
+        }
+    }
+
+    @Test public void aSharedPlayerCanAlsoAppearOnTheEpisodePage() throws Exception {
+        String file = "https://cdn.turserial.ru/show/index.m3u8";
+        List<Stream> variants = offline.parseStreams(EP, "<script>new Playerjs({file:'" + file + "'});</script>");
+        assertEquals(file, variants.get(0).url);
+        assertFalse(variants.get(0).web);
+    }
+
+    @Test public void vkFramesWorkInStaticAndDynamicLayouts() throws Exception {
+        String vk = "https://vkvideo.ru/video_ext.php?oid=-123&id=543";
+        String page = "https://turoktv.com/123-example-seria-75.html";
+        assertEquals(vk, Sources.embedded(page, vk).url);
+        assertTrue(offline.parseStreams(EP, "<iframe data-src='" + vk + "'></iframe>").get(0).web);
+        assertTrue(offline.parseStreams(EP, "<iframe src='https://vk.com/feed'></iframe>").isEmpty());
+    }
 
     private static Show show(String url) {
         return new Show(HttpUrl.get(url).host(), url, "Название", "", "", "", "");
@@ -332,5 +455,174 @@ public class SourcesTest {
         assertEquals("https://armdb.org/player/52", streams.get(0).url);
         assertEquals(page, streams.get(0).referer);
         assertEquals("", Sources.embedSelector(streams.get(0)));
+    }
+
+    @Test public void lazyVideoAndSourceElementsRetainAllowedNativeAndWebOptions() throws Exception {
+        List<Stream> streams = offline.parseStreams(EP, """
+                <iframe data-src="https://kodikplayer.com/serial/1/example/720p"></iframe>
+                <video data-src="https://cdn.turserial.ru/master.m3u8">
+                  <source data-src="/show.mp4" label="HD">
+                  <source src="/show.mp4">
+                  <source data-src="https://other.example/foreign.mp4">
+                </video>""");
+        assertEquals(3, streams.size());
+        assertTrue(streams.stream().anyMatch(s -> s.web && s.url.startsWith("https://kodikplayer.com/")));
+        assertTrue(streams.stream().anyMatch(s -> !s.web && s.url.endsWith("master.m3u8")));
+        assertTrue(streams.stream().anyMatch(s -> !s.web && s.url.endsWith("show.mp4") && s.label.equals("HD")));
+    }
+
+    @Test public void aSinglePlayerWithoutEpisodeLinksUsesTheAvailableHlsOnlyOnce() throws Exception {
+        AtomicInteger calls = new AtomicInteger();
+        Sources api = source(Map.of(PAGE, VIDEO + VIDEO, FRAME, """
+                <script>
+                config: {"hls":"https://s1.militorys.net/example.m3u8"},
+                season: 1, episode: 3,
+                </script>"""), calls);
+        Details details = api.details(show(PAGE));
+        assertEquals(1, details.episodes.size());
+        assertEquals(1, calls.get()); // No temporary playback links in the stored session.
+        List<Stream> options = api.resolve(details.episodes.get(0));
+        assertEquals(2, options.size());
+        assertEquals("https://s1.militorys.net/example.m3u8", options.get(0).url);
+        assertEquals(FRAME, options.get(1).url);
+        assertEquals(2, calls.get());
+    }
+
+    @Test public void fallbackAfterFailedPlayerLookupDoesNotWaitTwice() throws Exception {
+        AtomicInteger calls = new AtomicInteger();
+        Sources api = source(Map.of(PAGE, VIDEO + VIDEO, FRAME, "<title>Player offline</title>"), calls);
+        Episode episode = api.details(show(PAGE)).episodes.get(0);
+        List<Stream> options = api.resolve(episode);
+        assertEquals(2, calls.get());
+        assertEquals(1, options.size());
+        assertTrue(options.get(0).web);
+    }
+
+    @Test public void placeholderDataSrcCannotMaskAnExplicitVideoSrc() throws Exception {
+        List<Stream> streams = offline.parseStreams(EP,
+                "<video data-src='placeholder.svg' src='/movie.mp4'></video>");
+        assertEquals(1, streams.size());
+        assertEquals("https://turserial.ru/movie.mp4", streams.get(0).url);
+    }
+
+    @Test public void turokTvPublishedPlayerQualitiesKeepOriginalIframeAsFallback() throws Exception {
+        String page = "https://turoktv.com/123-example-seria-75.html";
+        String frame = "https://armdb.org/player/123";
+        String html = """
+                <script>
+                const sources = [{"file":"https://hls.armdb.org/episode/1080p.m3u8","label":"1080p"},
+                    {"file":"https://hls.armdb.org/episode/480p.m3u8","label":"480p"},
+                    {"file":"https://hls.armdb.org/episode/480p.m3u8","label":"480p"}];
+                </script>""";
+        Sources api = source(Map.of(page, "<div class='vidoeplay'><iframe src='" + frame + "'></iframe></div>",
+                frame, html));
+        List<Stream> streams = api.resolve(new Episode(1, 75, "", page, Collections.emptyList()));
+        assertEquals(3, streams.size());
+        assertEquals("1080p", streams.get(0).label);
+        assertEquals(frame, streams.get(0).referer);
+        assertFalse(streams.get(1).web);
+        assertTrue(streams.get(2).web);
+        assertEquals(page, streams.get(2).referer);
+        assertEquals(frame, streams.get(2).url);
+    }
+
+    @Test public void explicitAdaptiveSetupPrecedesFixedQualitiesAndOriginalEmbed() {
+        String page = "https://turoktv.com/123-example-seria-75.html";
+        String frame = "https://armdb.org/player/123";
+        String html = """
+                <script>
+                const sources = [{"file":"https://hls.armdb.org/episode/480p.m3u8","label":"480p"},
+                    {"file":"https://hls.armdb.org/episode/720p.m3u8","label":"720p"}];
+                """ + ARM_SETUP + "</script>";
+        AtomicInteger requests = new AtomicInteger();
+        List<Stream> streams = source(Map.of(frame, html), requests).resolveEmbed(Sources.embedded(page, frame));
+        assertEquals(1, requests.get());
+        assertEquals(4, streams.size());
+        assertEquals("https://hls.armdb.org/episode/p.m3u8", streams.get(0).url);
+        assertFalse(streams.get(0).web);
+        assertEquals("", streams.get(0).label);
+        assertEquals(frame, streams.get(0).referer);
+        assertEquals("480p", streams.get(1).label);
+        assertEquals("720p", streams.get(2).label);
+        assertTrue(streams.get(3).web);
+        assertEquals(frame, streams.get(3).url);
+    }
+
+    @Test public void neverGuessAdaptivePlaybackFromUnrelatedOrIncompleteSetup() {
+        String frame = "https://armdb.org/player/123";
+        Stream embed = Sources.embedded("https://turoktv.com/123-example-seria-75.html", frame);
+        String first = "{\"file\":\"https://hls.armdb.org/episode/480p.m3u8\"}";
+        String second = "{\"file\":\"https://hls.armdb.org/episode/720p.m3u8\"}";
+        String pair = first + "," + second;
+        for (String setup : List.of(first + "];" + ARM_SETUP,
+                pair + "];" + ARM_SETUP.replace("file:temp", "file:other"),
+                pair + "];" + ARM_SETUP.replace("p.m3u8", "different.m3u8"),
+                pair + "];</script><script>" + ARM_SETUP,
+                pair.replace("480p.m3u8", "480p.m3u8?sig=example") + "];" + ARM_SETUP,
+                pair.replace("480p.m3u8", "480p.mp4") + "];" + ARM_SETUP,
+                first.replace("hls.armdb.org", "unrelated.example") + "," + second + "];" + ARM_SETUP)) {
+            String html = "<script>const sources = [" + setup + "</script>";
+            List<Stream> options = source(Map.of(frame, html)).resolveEmbed(embed);
+            assertFalse(options.stream().anyMatch(s -> s.url.endsWith("/p.m3u8")));
+            assertEquals(frame, options.get(options.size() - 1).url);
+        }
+    }
+
+    @Test public void dynamicEmbedRestrictsPublishedSourcesAndDoesNotCacheThePlaylist() {
+        String page = "https://turoktv.com/123-example-seria-75.html";
+        String frame = "https://intrdb.com/player/234";
+        String html = """
+                <script>
+                const sources = [{"file":"http://hls.intrdb.com/a.m3u8"},
+                    {"file":"https://hls.intrdb.com.evil.org/b.m3u8"},
+                    {"file":"https://hls.intrdb.com/path/script.js"},
+                    {"file":"https://hls.intrdb.com/path/episode.m3u8?quality=high","label":"720p"}];
+                </script>""";
+        Sources api = new Sources(new OkHttpClient.Builder().addInterceptor(chain -> {
+            assertTrue(chain.request().cacheControl().noStore());
+            assertTrue(chain.request().cacheControl().noCache());
+            assertEquals(frame, chain.request().url().toString());
+            return new Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
+                    .code(200).message("OK").body(ResponseBody.create(html, null)).build();
+        }).build());
+        List<Stream> streams = api.resolveEmbed(Sources.embedded(page, frame));
+        assertEquals(2, streams.size());
+        assertEquals("https://hls.intrdb.com/path/episode.m3u8?quality=high", streams.get(0).url);
+        assertEquals(frame, streams.get(1).url);
+    }
+
+    @Test public void embeddedPlayerStillWorksIfPublishedSourcesAreAbsentOrMalformed() {
+        String page = "https://turoktv.com/123-example-seria-75.html";
+        String frame = "https://armdb.org/player/555";
+        for (String body : List.of("<script>const sources = [</script>",
+                "<script>const sources = getPlayerData();</script>", "<div id='cf-error-details'></div>")) {
+            Sources api = source(Map.of(frame, body));
+            List<Stream> streams = api.resolveEmbed(Sources.embedded(page, frame));
+            assertEquals(1, streams.size());
+            assertTrue(streams.get(0).web);
+            assertEquals(frame, streams.get(0).url);
+        }
+    }
+
+    @Test public void ruTurkSerialResolvesOnlyTheChosenEpisodeAndDeduplicatesEmbeds() throws Exception {
+        String url = "https://ruturkserial.net/serialy/1-show.html";
+        String frame = "https://armdb.org/player/42";
+        AtomicInteger calls = new AtomicInteger();
+        Sources api = source(Map.of(url, """
+                <script>
+                RalodePlayer.init({"9":{"items":{
+                    "1":{"lssort":"1","scode_begin":"ifr::https://armdb.org/player/41"},
+                    "2":{"lssort":"2","scode_begin":"ifr::https://armdb.org/player/42"},
+                    "3":{"lssort":"2","scode_begin":"ifr::https://armdb.org/player/42"}
+                }}},{"scount":2});
+                </script>""", frame, """
+                <script>const sources = [{"file":"https://hls.armdb.org/episode-2.m3u8"}];</script>"""), calls);
+        Details details = api.details(show(url));
+        assertEquals(1, calls.get());
+        List<Stream> streams = api.resolve(details.episodes.get(1));
+        assertEquals(2, calls.get());
+        assertEquals(2, streams.size());
+        assertEquals("https://hls.armdb.org/episode-2.m3u8", streams.get(0).url);
+        assertEquals(frame, streams.get(1).url);
     }
 }

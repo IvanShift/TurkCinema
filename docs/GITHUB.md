@@ -20,15 +20,15 @@ The release environment assumes a single trusted maintainer. Before granting wri
 
 ## Subsequent releases
 
-1. On main, increment `versionCode` and set `versionName` in [app/build.gradle](../app/build.gradle). For example, use code 5 and name `0.4`. The Settings title and the updater read the same value.
-2. Write `docs/releases/v0.4.md` using the [bilingual release](releases/v0.3.md) as a guide. Commit the changes and create an annotated tag.
+1. On main, increment `versionCode` and set `versionName` in [app/build.gradle](../app/build.gradle). For example, use code 6 and name `0.5`. The Settings title and the updater read the same value.
+2. Write `docs/releases/v0.5.md` using the [bilingual release](releases/v0.4.md) as a guide. Commit the changes and create an annotated tag.
 3. Publish the tag from a clean checkout. The setup option is only needed when first configuring the original key.
 
 ```powershell
-git add -- app/build.gradle docs/releases/v0.4.md
-git commit -m "Prepare Turk Cinema 0.4"
-git tag -a v0.4 -m "Turk Cinema 0.4"
-.\scripts\Publish-Release.ps1 -Tag v0.4
+git add -- app/build.gradle docs/releases/v0.5.md
+git commit -m "Prepare Turk Cinema 0.5"
+git tag -a v0.5 -m "Turk Cinema 0.5"
+.\scripts\Publish-Release.ps1 -Tag v0.5
 ```
 
 ## Write notes for the TV

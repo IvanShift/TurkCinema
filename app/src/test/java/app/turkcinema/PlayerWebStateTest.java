@@ -6,6 +6,49 @@ import static app.turkcinema.PlayerWebState.Result.*;
 import static org.junit.Assert.*;
 
 public class PlayerWebStateTest {
+    @Test public void initialMetadataDoesNotCountAsRunningPlayback() {
+        PlayerWebState state = new PlayerWebState(0);
+        assertEquals(NESTED, state.read("[\"nested\"]"));
+        assertEquals(POSTER, state.read("[\"poster\"]"));
+        assertEquals(SAMPLE, state.read("[0,3100,false,false,false,1]"));
+        assertFalse(state.started(true));
+        assertTrue(state.started(false));
+        assertEquals(SAMPLE, state.read("[0,3100,true,false,false,3]"));
+        assertFalse(state.started(true));
+        assertEquals(SAMPLE, state.read("[0.5,3100,true,false,false,4]"));
+        assertTrue(state.started(true));
+    }
+    @Test public void adDoesNotConsumeResumeBudgetOrReplaceBookmark() {
+        PlayerWebState state = new PlayerWebState(68_000);
+        assertEquals(SEEK, state.read("[0,3200,true,false,false]"));
+        for (int i = 0; i < 90; i++) assertEquals(AD, state.read("[\"ad\"]"));
+        assertEquals(68_000, state.position);
+        assertFalse(state.ended);
+        assertEquals(WAIT, state.read("[\"error\"]"));
+        assertEquals(WAIT, state.read("[30,30,false,true,false]"));
+        assertEquals(SEEK, state.read("[0,3200,true,false,false]"));
+        assertEquals(SAMPLE, state.read("[68,3200,true,false,false]"));
+    }
+
+    @Test public void aTransientMediaErrorCanRecoverButPersistentErrorsFail() {
+        PlayerWebState state = new PlayerWebState(0);
+        assertEquals(WAIT, state.read("[\"error\"]"));
+        assertEquals(SAMPLE, state.read("[2,3100,true,false,false]"));
+        for (int i = 0; i < 5; i++) assertEquals(WAIT, state.read("[\"error\"]"));
+        assertEquals(ERROR, state.read("[\"error\"]"));
+        assertEquals(2000, state.position);
+    }
+
+    @Test public void adEndingCannotTriggerNextEpisode() {
+        PlayerWebState state = new PlayerWebState(0);
+        assertEquals(AD, state.read("[\"ad\"]"));
+        assertEquals(WAIT, state.read("[15,15,false,true,false]"));
+        assertFalse(state.ended);
+        assertEquals(SAMPLE, state.read("[0,3100,true,false,false]"));
+        assertEquals(SAMPLE, state.read("[3100,3100,false,true,false]"));
+        assertTrue(state.ended);
+    }
+
     @Test public void resumeSurvivesNullDurationAndIsNotSavedUntilSeekCompletes() {
         PlayerWebState state = new PlayerWebState(42_000);
         assertEquals(WAIT, state.read("[0,null,false,false,false]"));

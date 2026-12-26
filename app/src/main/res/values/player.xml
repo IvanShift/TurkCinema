@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="player_loading">Opening episode…</string>
+    <string name="player_resolving">Finding video…</string>
+    <string name="player_starting">Starting %1$s…</string>
+    <string name="player_requested">Starting video… No need to press OK again.</string>
     <string name="player_not_found">No compatible video for this episode. Try another source.</string>
     <string name="player_failed">Playback failed. Check your connection or try another source.</string>
     <string name="player_lost">Reopen the episode from the series page.</string>
@@ -15,6 +18,7 @@
     <string name="player_replay">Replay</string>
     <string name="player_next">Next episode</string>
     <string name="player_auto">Auto</string>
+    <string name="player_quality">Quality</string>
     <string name="player_fit">Fit</string>
     <string name="player_zoom">Zoom</string>
     <string name="player_stretch">Stretch</string>

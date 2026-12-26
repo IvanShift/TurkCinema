@@ -103,11 +103,6 @@ final class TurokTv extends DleSite {
     @Override public List<Stream> streams(Document doc, Pages pages) {
         List<Stream> streams = super.streams(doc, pages);
         if (!streams.isEmpty()) return streams;
-        // Earlier episodes use the site's original "vidoeplay" spelling and a static frame.
-        for (Element frame : doc.select(SELECTOR + ", .vidoeplay iframe[src]")) {
-            Stream stream = embedded(doc.location(), frame.absUrl("src"));
-            if (stream != null) return Collections.singletonList(stream);
-        }
         if (doc.selectFirst(".playlists-ajax") == null || numberInUrl(doc.location()) == 0)
             return Collections.emptyList();
         return Collections.singletonList(new Stream(doc.location(), "", true, name()));
@@ -118,6 +113,6 @@ final class TurokTv extends DleSite {
     }
 
     @Override public Stream embedded(String pageUrl, String frameUrl) {
-        return numberInUrl(pageUrl) > 0 ? ArmDb.frame(pageUrl, frameUrl) : null;
+        return numberInUrl(pageUrl) > 0 ? MediaLinks.frame(pageUrl, frameUrl) : null;
     }
 }

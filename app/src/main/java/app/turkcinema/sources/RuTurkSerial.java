@@ -55,7 +55,7 @@ final class RuTurkSerial extends DleSite {
                         int number = MediaLinks.positive(item.optString("lssort"));
                         String code = item.optString("scode_begin");
                         if (number <= 0 || !code.startsWith("ifr::")) continue;
-                        Stream player = ArmDb.frame(doc.location(), code.substring(5));
+                        Stream player = MediaLinks.frame(doc.location(), code.substring(5));
                         if (player != null) episodes.computeIfAbsent(number, k -> new ArrayList<>()).add(player);
                     }
                 }

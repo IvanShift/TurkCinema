@@ -39,8 +39,18 @@ adb install -r .\app\build\outputs\apk\debug\app-debug.apk
 | Search | Use the on-screen keyboard. Switch layouts, enter spaces and numbers, delete or clear, then choose Search. |
 | Show | Choose a season and episode or select Continue. A question mark means that an older episode link is checked on demand. The heart toggles favorites. |
 | Playing | OK pauses or resumes. Left and right seek by ten seconds. Hold for longer jumps. |
-| Player menu | Up or down opens options. Left and right move between available actions. OK applies the action. Back closes the menu, then returns to the show. |
-| Settings | Change language, adjust autoplay, check for updates, toggle automatic checks or view the controls. |
+| Player menu | Up or down opens options. Choose Quality to select a resolution when available. Player switches between available playback options. Back closes the menu, then returns to the show. |
+| Settings | Change language, autoplay, default player or video ad filtering. Check for updates, toggle automatic checks or view the controls. |
+
+## Playback preferences
+
+Media3 is the default across all five sources. The resolver checks the selected episode for a published video file or playlist. Some sites require a temporary background WebView to locate the player. If native playback fails, the app tries the available alternatives, including WebView. A web-only episode opens its player directly. Press OK once to start. Additional presses during loading request playback without opening another copy.
+
+Use **Settings → Default player** to prefer WebView or a compatible installed video app. External players receive only a direct HTTPS media URL. If the chosen app is missing or cannot open that type of link, Turk Cinema tries its built-in players. After a successful handoff, the other app controls video playback, seeking and quality. Turk Cinema cannot reliably track progress, detect a failure or advance to the next episode in another app.
+
+**Quality** lists the available renditions of the current video. Adaptive tracks include Auto. Switching between separate playlists keeps the playback position. When only one resolution is available the quality option stays hidden.
+
+Video ad filtering is on by default. The web player can return an empty response to identified ad requests and press an enabled skip control in compatible layouts. A failed startup after a filtered request gets one retry without filtering. Recognized ads do not update playback history. Advertising included in the video itself may remain. Disable filtering in Settings if a provider behaves unexpectedly.
 
 Use **Find on other sites** if a provider has no playable episodes. The same title can have different numbering or voice tracks on each site. History is kept separately so that moving between providers does not corrupt a bookmark.
 
@@ -58,7 +68,7 @@ The following checks used a Windows-hosted Android TV API 36 emulator. Outcomes 
 
 Genre and year filters use the information on loaded pages. Some listings omit these fields. Opening a show can fill in missing metadata during the current session. A single numbered sequence is displayed as season 1 if the provider publishes no separate seasons.
 
-A web player can implement its own controls and may not expose time, quality or completion. Autoplay requires a confirmed end event. The Android player chooser is offered for direct HTTPS media only. External apps can require additional headers, and Turk Cinema cannot rely on receiving their progress or completion events. No third-party video app was installed on the test emulator.
+A web player can implement its own controls and may not expose time, quality or completion. Autoplay requires a confirmed end event. Public VK Video embeds are recognized. Direct playback depends on a compatible published media URL.
 
 Favorites, settings and history are local to the device. The app caches recent listing data and images, and stores the most recent playback session for process recovery. There is no account or video download feature. As with visiting a site, catalogue, image and video hosts receive network requests, and embedded players can load third-party content.
 
@@ -70,6 +80,7 @@ On a fresh checkout, use JDK 17, Android SDK platform 35, build tools 35.0.0 and
 
 ```powershell
 .\gradlew.bat testDebugUnitTest lintDebug assembleDebug --continue
+node scripts/test-player-web-script.mjs
 ```
 
 The installable test build is `app/build/outputs/apk/debug/app-debug.apk`. The project uses the checked-in Gradle wrapper. Machine-local SDKs and signing keys are ignored. Branch and pull request builds use temporary signing keys. Version tags publish non-debuggable APKs with a stable signing identity. See [GitHub setup and compatible updates](docs/GITHUB.md).

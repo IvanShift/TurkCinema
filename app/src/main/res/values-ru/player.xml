@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="player_loading">Открываем серию…</string>
+    <string name="player_resolving">Ищем видеопоток…</string>
+    <string name="player_starting">Запускаем %1$s…</string>
+    <string name="player_requested">Запускаем видео… Нажимать OK ещё раз не нужно.</string>
     <string name="player_not_found">Для этой серии нет совместимого видео. Попробуйте другой источник.</string>
     <string name="player_failed">Не удалось воспроизвести видео. Проверьте интернет или выберите другой источник.</string>
     <string name="player_lost">Откройте серию заново из карточки сериала.</string>
@@ -15,6 +18,7 @@
     <string name="player_replay">Сначала</string>
     <string name="player_next">Следующая серия</string>
     <string name="player_auto">Авто</string>
+    <string name="player_quality">Качество</string>
     <string name="player_fit">По размеру</string>
     <string name="player_zoom">Заполнить</string>
     <string name="player_stretch">Растянуть</string>

@@ -3,6 +3,7 @@ package app.turkcinema;
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.graphics.Color;
+import android.text.TextUtils;
 import android.view.KeyEvent;
 import android.view.ViewGroup;
 import android.webkit.CookieManager;
@@ -14,7 +15,11 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 
+import java.io.ByteArrayInputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.Map;
 
 import app.turkcinema.Models.Stream;
 import app.turkcinema.sources.Sources;
@@ -24,22 +29,33 @@ final class PlayerWeb {
     interface Listener {
         void found(Stream frame);
         void loaded();
+        void ad();
+        void nested();
+        boolean direct(Stream media);
         void failed();
         void video(long time, long duration, boolean playing, boolean ended);
     }
 
     private final WebView view;
     private final Listener listener;
+    private final Stream frame;
     private final String pageUrl, frameQuery;
-    private boolean closed, checking;
+    private static final String LOCAL_PLAYER = "https://player.turkcinema.invalid/";
+    private static final byte[] EMPTY_VAST = "<VAST version=\"3.0\"></VAST>".getBytes(StandardCharsets.UTF_8);
+    private final boolean filter;
+    private volatile boolean blocked;
+    private boolean closed, checking, visible, inAd, passKeys;
+    private int startPolls;
     private final PlayerWebState state;
     private boolean start, started;
 
     @SuppressLint("SetJavaScriptEnabled")
     PlayerWeb(Context context, ViewGroup container, Stream stream, long position,
-              boolean play, Listener listener) {
+              boolean play, boolean filter, Listener listener) {
         this.listener = listener;
-        pageUrl = stream.url;
+        frame = stream;
+        this.filter = filter;
+        pageUrl = stream.web ? stream.url : LOCAL_PLAYER;
         String selector = Sources.embedSelector(stream);
         frameQuery = selector.isEmpty() ? null : PlayerFrames.query(selector);
         state = new PlayerWebState(position);
@@ -61,17 +77,33 @@ final class PlayerWeb {
         view.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView webView, WebResourceRequest req) {
                 String url = req.getUrl().toString();
-                return req.isForMainFrame() ? !PlayerRules.allowsNavigation(stream.url, url)
+                return req.isForMainFrame() ? !PlayerRules.allowsNavigation(pageUrl, url)
                         : !PlayerRules.https(url);
+            }
+
+            @Override public WebResourceResponse shouldInterceptRequest(WebView w, WebResourceRequest req) {
+                if (!filter || req.isForMainFrame() || !"GET".equals(req.getMethod())
+                        || !AdFilter.block(req.getUrl().toString())) return null;
+                // This callback runs off the UI thread. Never fetch or log the matched URL.
+                blocked = true;
+                Map<String, String> headers = new HashMap<>();
+                headers.put("Access-Control-Allow-Origin", "*");
+                headers.put("Cache-Control", "no-store");
+                return new WebResourceResponse("application/xml", "UTF-8", 200, "OK", headers,
+                        new ByteArrayInputStream(EMPTY_VAST));
+            }
+
+            @Override public void onPageCommitVisible(WebView webView, String url) {
+                if (PlayerRules.allowsNavigation(pageUrl, url)) showPlayer();
             }
 
             @Override public void onPageFinished(WebView webView, String url) {
                 if (closed) return;
-                if (!PlayerRules.allowsNavigation(stream.url, url)) {
+                if (!PlayerRules.allowsNavigation(pageUrl, url)) {
                     listener.failed();
                     return;
                 }
-                if (!resolving()) listener.loaded();
+                showPlayer();
                 poll();
             }
 
@@ -95,7 +127,12 @@ final class PlayerWeb {
         }
         container.addView(view);
         if (!resolving()) view.requestFocus();
-        if (PlayerRules.https(stream.referer)) {
+        if (!stream.web) {
+            String html = "<body style='margin:0;background:black'><video controls playsinline "
+                    + "style='width:100%;height:100%' src=\"" + TextUtils.htmlEncode(stream.url)
+                    + "\"></video></body>";
+            view.loadDataWithBaseURL(LOCAL_PLAYER, html, "text/html", "UTF-8", LOCAL_PLAYER);
+        } else if (PlayerRules.https(stream.referer)) {
             view.loadUrl(stream.url, Collections.singletonMap("Referer", stream.referer));
         } else {
             view.loadUrl(stream.url);
@@ -104,23 +141,26 @@ final class PlayerWeb {
 
     boolean resolving() { return frameQuery != null; }
 
-    // Only the ordinary HTMLMediaElement in the embed document is accessible.
-    // A cross-origin nested player keeps its own keyboard handling.
-    private static String script(String action) {
-        return "(function(){var v=document.querySelector('video');if(!v)return null;"
-                + action + "})()";
+    boolean blockedRequest() { return blocked; }
+
+    private void showPlayer() {
+        if (closed || visible || resolving()) return;
+        visible = true;
+        listener.loaded();
     }
 
-    private static final String SNAPSHOT = "(function(){var v=document.querySelector('video');"
-            + "if(!v)return ['page',document.title.slice(0,96),"
-            + "document.body?(document.body.innerText||'').slice(0,256):''];"
-            + "if(v.error)return ['error'];if(!v.readyState)return null;"
-            + "return [v.currentTime,v.duration,!v.paused,v.ended,v.seeking];})()";
+    // A nested cross-origin player still needs the original key events.
+    boolean requestPlay() {
+        if (passKeys) return false;
+        start = true;
+        startPolls = 0;
+        poll();
+        return true;
+    }
 
     void poll() {
-        if (checking || closed) return;
+        if (checking || closed || !PlayerRules.allowsNavigation(pageUrl, view.getUrl())) return;
         if (resolving()) {
-            if (!PlayerRules.allowsNavigation(pageUrl, view.getUrl())) return;
             checking = true;
             view.evaluateJavascript(frameQuery, result -> {
                 checking = false;
@@ -133,36 +173,57 @@ final class PlayerWeb {
             return;
         }
         checking = true;
-        view.evaluateJavascript(SNAPSHOT, result -> {
+        boolean tryStart = start && !started && startPolls < 24 && startPolls % 6 == 0;
+        if (startPolls < 24) startPolls++;
+        view.evaluateJavascript(PlayerWebScript.snapshot(filter, tryStart), result -> {
             checking = false;
             if (closed) return;
             PlayerWebState.Result event = state.read(result);
+            boolean wasAd = inAd;
+            inAd = event == PlayerWebState.Result.AD;
+            passKeys = event == PlayerWebState.Result.NESTED || event == PlayerWebState.Result.POSTER;
+            if (passKeys || inAd) showPlayer();
             switch (event) {
-                case WAIT -> { return; }
+                case NESTED -> { listener.nested(); return; }
+                case POSTER, WAIT -> { return; }
+                case AD -> {
+                    if (!wasAd) listener.ad();
+                    startPolls = 0;
+                    return;
+                }
                 case ERROR -> { listener.failed(); return; }
-                case SEEK -> seek(state.position);
-                case SAMPLE -> { /* Publish only after applying the initial play/pause choice. */ }
-            }
-            if (!started) setPlaying(start);
-            started = true;
-            if (event == PlayerWebState.Result.SAMPLE) {
-                listener.video(state.position, state.duration, state.playing, state.ended);
+                case SEEK -> { seek(state.position); setPlaying(start); return; }
+                case SAMPLE -> {
+                    if (!started && state.duration > 120_000 && !state.media.isEmpty()) {
+                        Stream direct = Sources.visibleMedia(frame, state.media);
+                        if (direct != null && listener.direct(direct)) return;
+                    }
+                    if (!started && !state.started(start)) {
+                        // Metadata alone does not confirm that play() succeeded.
+                        if (!start || startPolls % 6 == 1) setPlaying(start);
+                        return;
+                    }
+                    started = true;
+                    listener.video(state.position, state.duration, state.playing, state.ended);
+                }
             }
         });
     }
 
     void setPlaying(boolean play) {
         start = play;
-        if (!closed) view.evaluateJavascript(script(play ? "v.play();" : "v.pause();"), null);
+        if (!closed && !resolving()) {
+            view.evaluateJavascript(PlayerWebScript.video(play ? "v.play();" : "v.pause();"), null);
+        }
     }
 
     void seek(long position) {
-        if (!closed) view.evaluateJavascript(script("v.currentTime=" + position + "/1000;"), null);
+        if (!closed) view.evaluateJavascript(PlayerWebScript.video("v.currentTime=" + position + "/1000;"), null);
     }
 
     void resize(int size) {
         String mode = size == 0 ? "contain" : size == 1 ? "cover" : "fill";
-        if (!closed) view.evaluateJavascript(script("v.style.objectFit='" + mode + "';"), null);
+        if (!closed) view.evaluateJavascript(PlayerWebScript.video("v.style.objectFit='" + mode + "';"), null);
     }
 
     void key(KeyEvent event) {

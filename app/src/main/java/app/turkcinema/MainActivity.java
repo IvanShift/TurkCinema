@@ -218,19 +218,32 @@ public final class MainActivity extends TvActivity {
         ui.choose(getString(R.string.resume), titles, 0, index -> open(items.get(index)));
     }
 
+    private String settingLabel(int label, String value) {
+        return getString(R.string.pref_value, getString(label), value);
+    }
+
     private String toggleLabel(int label, boolean enabled) {
-        return getString(label) + "   ·   " + getString(enabled ? R.string.on_label : R.string.off_label);
+        return settingLabel(label, getString(enabled ? R.string.on_label : R.string.off_label));
     }
 
     private void settings() {
+        settings(-1);
+    }
+
+    private void settings(int focused) {
         String language = "ru".equals(library.language()) ? "Русский" : "English";
-        List<String> choices = Arrays.asList(getString(R.string.language) + "   ·   " + language,
+        PlayerPreferences preferences = new PlayerPreferences(this);
+        Map<String,String> players = preferences.options();
+        String current = preferences.preferred();
+        List<String> choices = Arrays.asList(settingLabel(R.string.language, language),
                 toggleLabel(R.string.autoplay, library.autoplay()),
+                settingLabel(R.string.pref_player, players.getOrDefault(current, getString(R.string.unavailable))),
+                toggleLabel(R.string.pref_skip_ads, preferences.skipAds()),
                 getString(R.string.update_check),
                 toggleLabel(R.string.update_automatic, library.automaticChecks()),
                 getString(R.string.update_changes),
                 getString(R.string.controls));
-        ui.choose(getString(R.string.settings_version, BuildConfig.VERSION_NAME), choices, -1, index -> {
+        ui.choose(getString(R.string.settings_version, BuildConfig.VERSION_NAME), choices, focused, index -> {
             if (index == 0) {
                 ui.choose(getString(R.string.language),Arrays.asList("Русский","English"),
                         "ru".equals(library.language()) ? 0 : 1, selected -> {
@@ -239,14 +252,24 @@ public final class MainActivity extends TvActivity {
                 });
             } else if (index == 1) {
                 library.toggleAutoplay();
-                settings();
+                settings(index);
             } else if (index == 2) {
-                updates.checkNow();
+                List<String> ids = new ArrayList<>(players.keySet());
+                ui.choose(getString(R.string.pref_player), new ArrayList<>(players.values()),
+                        ids.indexOf(current), selected -> {
+                    preferences.select(ids.get(selected));
+                    settings(index);
+                });
             } else if (index == 3) {
+                preferences.toggleSkipAds();
+                settings(index);
+            } else if (index == 4) {
+                updates.checkNow();
+            } else if (index == 5) {
                 library.toggleChecks();
                 updates.onPreferenceChanged();
-                settings();
-            } else if (index == 4) {
+                settings(index);
+            } else if (index == 6) {
                 updates.showInstalledNotes();
             } else new AlertDialog.Builder(this).setTitle(R.string.controls).setMessage(R.string.help_text)
                     .setPositiveButton(android.R.string.ok,null).show();

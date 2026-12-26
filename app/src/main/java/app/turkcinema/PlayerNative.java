@@ -17,6 +17,8 @@ import androidx.media3.ui.AspectRatioFrameLayout;
 import androidx.media3.ui.PlayerView;
 
 import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.TreeMap;
 
 import app.turkcinema.Models.Stream;
@@ -86,12 +88,18 @@ final class PlayerNative {
         return quality == 0 ? view.getContext().getString(R.string.player_auto) : quality + "p";
     }
 
-    void cycleQuality() {
-        if (heights.size() < 2) return;
-        Integer next = quality == 0 ? heights.lastKey() : heights.lowerKey(quality);
-        quality = next == null ? 0 : next;
+    Map<String, Integer> qualities() {
+        Map<String, Integer> choices = new LinkedHashMap<>();
+        choices.put(view.getContext().getString(R.string.player_auto), 0);
+        for (Integer height : heights.descendingKeySet()) choices.put(height + "p", height);
+        return choices;
+    }
+
+    void selectQuality(int height) {
+        if (height != 0 && !heights.containsKey(height)) return;
+        quality = height;
         var builder = exo.getTrackSelectionParameters().buildUpon().clearOverridesOfType(C.TRACK_TYPE_VIDEO);
-        if (next != null) builder.setOverrideForType(heights.get(next));
+        if (height != 0) builder.setOverrideForType(heights.get(height));
         exo.setTrackSelectionParameters(builder.build());
     }
 

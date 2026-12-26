@@ -74,6 +74,11 @@ public final class Sources {
         }
     }
 
+    /** Validate an ordinary video.currentSrc from an approved player without making any requests. */
+    public static Stream visibleMedia(Stream frame, String currentSrc) {
+        return MediaLinks.visibleMedia(frame, currentSrc);
+    }
+
     public static String catalogUrl(String source, int page) throws IOException {
         return adapter(source).catalogUrl(Math.max(1, page));
     }
@@ -101,9 +106,27 @@ public final class Sources {
     }
 
     public List<Stream> resolve(Episode episode) throws IOException {
-        if (!episode.streams.isEmpty()) return episode.streams;
+        return resolve(episode, false);
+    }
+
+    public List<Stream> resolve(Episode episode, boolean refresh) throws IOException {
+        // A standalone video is embedded directly in its details page. Only refresh that page on
+        // explicit retry. A series-wide player list must retain the exact episode selected by the user.
+        if (refresh && episode.season == 1 && episode.number == 1) {
+            for (Stream stream : episode.streams) {
+                if (stream.web || !episode.url.equals(stream.referer)) continue;
+                String host = Pages.host(episode.url);
+                return adapter(host).streams(pages.player(host, episode.url), pages);
+            }
+        }
+        if (!episode.streams.isEmpty()) return MediaLinks.withNative(episode.streams, pages);
         String host = Pages.host(episode.url);
         return adapter(host).resolve(pages, episode);
+    }
+
+    /** Called on a worker thread after a permitted dynamic iframe has appeared. */
+    public List<Stream> resolveEmbed(Stream frame) {
+        return MediaLinks.withNative(Collections.singletonList(frame), pages);
     }
 
     public List<Show> parseCatalog(String source, String finalUrl, String html) throws IOException {

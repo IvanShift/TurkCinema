@@ -38,6 +38,9 @@ jobs:
       - name: Run unit tests, lint and assemble
         run: ./gradlew "test${VARIANT}UnitTest" "lint${VARIANT}" "assemble${VARIANT}" --continue --no-daemon
 
+      - name: Check embedded player controls and ad handling
+        run: node scripts/test-player-web-script.mjs
+
       - name: Upload the test build
         if: env.VARIANT == 'Debug'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

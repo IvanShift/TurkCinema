@@ -4,8 +4,10 @@ import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 
 import java.io.IOException;
+import java.io.InterruptedIOException;
 import java.util.concurrent.TimeUnit;
 
+import okhttp3.Call;
 import okhttp3.HttpUrl;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
@@ -49,10 +51,24 @@ final class Pages {
     }
 
     Document get(String domain, String link) throws IOException {
-        for (int i = 0; i <= 4; i++) {
+        return get(domain, link, false);
+    }
+
+    /** Optional HTML lookup before playback. Do not wait through redirects or reuse old player URLs. */
+    Document player(String domain, String link) throws IOException {
+        return get(domain, link, true);
+    }
+
+    private Document get(String domain, String link, boolean player) throws IOException {
+        for (int i = 0; i <= (player ? 0 : 4); i++) {
+            if (Thread.currentThread().isInterrupted()) throw new InterruptedIOException("Cancelled");
             if (!onSite(domain, link)) throw new IOException("Outside source");
-            Request request = new Request.Builder().url(link).header("Accept", "text/html").build();
-            try (Response response = client.newCall(request).execute()) {
+            Request.Builder builder = new Request.Builder().url(link).header("Accept", "text/html");
+            if (player) builder.header("Cache-Control", "no-cache, no-store");
+            Request request = builder.build();
+            Call call = client.newCall(request);
+            if (player) call.timeout().timeout(4, TimeUnit.SECONDS);
+            try (Response response = call.execute()) {
                 if (response.isRedirect()) {
                     String location = response.header("Location");
                     HttpUrl next = location == null ? null : request.url().resolve(location);
