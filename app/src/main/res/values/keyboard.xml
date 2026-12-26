@@ -1,0 +1,9 @@
+<resources>
+    <string name="keyboard_hint">Enter a series title</string>
+    <string name="keyboard_search">Search</string>
+    <string name="keyboard_space">Space</string>
+    <string name="keyboard_delete">Backspace</string>
+    <string name="keyboard_clear">Clear</string>
+    <string name="keyboard_english">Switch to English</string>
+    <string name="keyboard_russian">Switch to Russian</string>
+</resources>

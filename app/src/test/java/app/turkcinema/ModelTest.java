@@ -1,0 +1,47 @@
+package app.turkcinema;
+
+import app.turkcinema.Models.*;
+import org.junit.Test;
+import org.json.JSONObject;
+import java.util.Arrays;
+import java.util.Collections;
+import static org.junit.Assert.*;
+
+public class ModelTest {
+    static Show show(String site, String path) {
+        return new Show(site, "https://" + site + "/" + path, "Тест", "", "", "2024", "Драма");
+    }
+
+    @Test public void movedLinksRetainIdentityButOtherSitesStaySeparate() {
+        Show first = show("sample.test", "a/42-test.html");
+        Show moved = show("sample.test", "b/42-test.html?ref=home");
+        assertEquals(first.id(), moved.id());
+        assertNotEquals(first.id(), show("other.test", "a/42-test.html").id());
+        assertNotEquals(first.id(), show("sample.test", "a/43-test.html").id());
+        assertNotEquals(show("sample.test", "x").id(), show("sample.test", "y").id());
+    }
+
+    private final Episode one = new Episode(1,1,"A","https://example.test/1",
+            Collections.singletonList(new Stream("https://cdn.test/a.m3u8","https://example.test/",false,"HD")));
+    private final Episode two = new Episode(2,1,"B","",Collections.emptyList());
+    private final Details details = new Details(show("example.test","test"), Arrays.asList(one,two));
+
+    @Test public void playbackSessionRestoresSourceRefererAndEpisodes() throws Exception {
+        Details read = Details.fromJson(new JSONObject(details.toJson().toString()));
+        assertEquals(2, read.episodes.size());
+        assertEquals("Тест", read.show.title);
+        assertEquals("B", read.episodes.get(1).label);
+        Stream stream = read.episodes.get(0).streams.get(0);
+        assertFalse(stream.web);
+        assertEquals("https://example.test/", stream.referer);
+        assertEquals("https://cdn.test/a.m3u8", stream.url);
+    }
+
+    @Test public void completionAdvancesOnlyWhenAnotherEpisodeExists() {
+        assertEquals(0, details.resumeIndex(1,1,false));
+        assertEquals(1, details.resumeIndex(1,1,true));
+        assertEquals(1, details.resumeIndex(2,1,false));
+        assertEquals(-1, details.resumeIndex(2,1,true));
+        assertEquals(-1, details.resumeIndex(99,10,false));
+    }
+}

@@ -1,0 +1,72 @@
+package app.turkcinema.sources;
+
+import org.jsoup.Jsoup;
+import org.jsoup.nodes.Document;
+
+import java.io.IOException;
+import java.util.concurrent.TimeUnit;
+
+import okhttp3.HttpUrl;
+import okhttp3.OkHttpClient;
+import okhttp3.Request;
+import okhttp3.Response;
+import okhttp3.ResponseBody;
+
+/** Restricted HTML transport. Validate the destination before every request, including redirects. */
+final class Pages {
+    private static final int MAX_BYTES = 4 * 1024 * 1024;
+    private final OkHttpClient client;
+
+    Pages(OkHttpClient client) {
+        this.client = client.newBuilder().followRedirects(false)
+                .callTimeout(15, TimeUnit.SECONDS).build();
+    }
+
+    static HttpUrl https(String link) {
+        HttpUrl url = HttpUrl.parse(link);
+        return url != null && url.isHttps() && url.port() == 443 && url.username().isEmpty()
+                && url.password().isEmpty() ? url : null;
+    }
+
+    static String host(String link) throws IOException {
+        HttpUrl url = https(link);
+        if (url == null) throw new IOException("Expected HTTPS");
+        return url.host().replaceFirst("^www\\.", "");
+    }
+
+    static boolean onSite(String domain, String link) {
+        HttpUrl url = https(link);
+        return url != null && (domain.equals(url.host()) || ("www." + domain).equals(url.host()));
+    }
+
+    static Document parse(String domain, String link, String html) throws IOException {
+        if (!onSite(domain, link)) throw new IOException("Outside source");
+        if (html.length() > MAX_BYTES) throw new IOException("HTML too large");
+        Document doc = Jsoup.parse(html, link);
+        if (doc.selectFirst("#cf-error-details, #challenge-form, #cf-challenge-running") != null
+                || doc.title().equalsIgnoreCase("Just a moment...")) throw new IOException("HTTP 403");
+        return doc;
+    }
+
+    Document get(String domain, String link) throws IOException {
+        for (int i = 0; i <= 4; i++) {
+            if (!onSite(domain, link)) throw new IOException("Outside source");
+            Request request = new Request.Builder().url(link).header("Accept", "text/html").build();
+            try (Response response = client.newCall(request).execute()) {
+                if (response.isRedirect()) {
+                    String location = response.header("Location");
+                    HttpUrl next = location == null ? null : request.url().resolve(location);
+                    if (next == null) throw new IOException("Invalid redirect");
+                    link = next.toString();
+                    continue;
+                }
+                if (!response.isSuccessful()) throw new IOException("HTTP " + response.code());
+                try (ResponseBody body = response.peekBody(MAX_BYTES + 1)) {
+                    if (body.contentLength() > MAX_BYTES) throw new IOException("HTML too large");
+                    return parse(domain, link, body.string());
+                }
+            }
+        }
+        throw new IOException("Too many redirects");
+    }
+}

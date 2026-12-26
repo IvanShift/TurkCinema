@@ -1,0 +1,116 @@
+package app.turkcinema;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.res.ColorStateList;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.StateListDrawable;
+import android.text.TextUtils;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+import java.util.List;
+import java.util.function.IntConsumer;
+
+/** Shared TV typography, dimensions and focus states. Every actionable view has a high-contrast focus. */
+final class TvUi {
+    static final int BG = 0xFF0D1017, TEXT = 0xFFF4F6FA, MINT = 0xFF6CF0C2,
+            PANEL = 0xFF1B2230, MUTED = 0xFFAFB9CC;
+    static final int FILL = -1, WRAP = -2;
+    private static final int[] FOCUSED = {android.R.attr.state_focused};
+    private static final int[] SELECTED = {android.R.attr.state_selected};
+    private static final int[] NORMAL = {};
+    private final Activity host;
+    private final float density;
+
+    TvUi(Activity host) {
+        this.host = host;
+        density = host.getResources().getDisplayMetrics().density;
+    }
+
+    int dp(float value) { return Math.round(value * density); }
+
+    LinearLayout row() {
+        LinearLayout line = new LinearLayout(host);
+        line.setGravity(Gravity.CENTER_VERTICAL);
+        return line;
+    }
+
+    LinearLayout column() {
+        LinearLayout layout = new LinearLayout(host);
+        layout.setOrientation(LinearLayout.VERTICAL);
+        return layout;
+    }
+
+    TextView text(String label, float sp, int color, boolean bold) {
+        TextView view = new TextView(host);
+        view.setText(label);
+        view.setTextColor(color);
+        view.setTextSize(sp);
+        view.setIncludeFontPadding(false);
+        view.setTypeface(Typeface.create(bold ? "sans-serif-medium" : "sans-serif", Typeface.NORMAL));
+        return view;
+    }
+
+    TextView line(String label, float sp, int color, boolean bold) {
+        TextView view = text(label, sp, color, bold);
+        view.setMaxLines(1);
+        view.setEllipsize(TextUtils.TruncateAt.END);
+        return view;
+    }
+
+    GradientDrawable box(int fill, float radius, int stroke) {
+        GradientDrawable drawable = new GradientDrawable();
+        drawable.setCornerRadius(dp(radius));
+        drawable.setColor(fill);
+        if (stroke != 0) drawable.setStroke(dp(2.5f), stroke);
+        return drawable;
+    }
+
+    StateListDrawable border() {
+        StateListDrawable draw = new StateListDrawable();
+        draw.addState(FOCUSED, box(0, 10, MINT));
+        draw.addState(SELECTED, box(0, 10, 0xAA6CF0C2));
+        draw.addState(NORMAL, box(0, 10, 0));
+        return draw;
+    }
+
+    TextView button(String label, Runnable onClick) {
+        TextView v = line(label, 15, TEXT, true);
+        v.setMinHeight(dp(35));
+        v.setPadding(dp(14), dp(6), dp(14), dp(6));
+        v.setGravity(Gravity.CENTER);
+        v.setFocusable(true);
+        v.setOnClickListener(ignored -> onClick.run());
+        buttonColors(v, PANEL);
+        return v;
+    }
+
+    void buttonColors(TextView v, int fill) {
+        StateListDrawable draw = new StateListDrawable();
+        draw.addState(FOCUSED, box(MINT, 10, 0));
+        draw.addState(SELECTED, box(0xFF213B39, 10, 0));
+        draw.addState(NORMAL, box(fill, 10, 0));
+        v.setBackground(draw);
+        v.setTextColor(new ColorStateList(new int[][]{FOCUSED,SELECTED,NORMAL}, new int[]{BG,MINT,TEXT}));
+    }
+
+    LinearLayout.LayoutParams weight() { return new LinearLayout.LayoutParams(0, WRAP, 1f); }
+    void gap(LinearLayout row, int amount) {
+        row.addView(new View(host), dp(amount), dp(amount));
+    }
+
+    void choose(String title, List<String> labels, int position, IntConsumer selected) {
+        AlertDialog dialog = new AlertDialog.Builder(host).setTitle(title)
+                .setSingleChoiceItems(labels.toArray(new String[0]), position, (d, index) -> {
+                    d.dismiss();
+                    selected.accept(index);
+                }).create();
+        dialog.show();
+        dialog.getListView().requestFocus();
+        dialog.getListView().setSelection(Math.max(0, position));
+    }
+}

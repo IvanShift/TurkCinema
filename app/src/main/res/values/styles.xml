@@ -1,0 +1,13 @@
+<resources>
+    <style name="CinemaTheme" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:colorAccent">#6CF0C2</item>
+        <item name="android:windowBackground">#0D1017</item>
+        <item name="android:windowFullscreen">true</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:colorBackground">#0D1017</item>
+        <item name="android:navigationBarColor">#0D1017</item>
+        <item name="android:windowActionModeOverlay">true</item>
+    </style>
+    <string name="app_name" translatable="false">Turk Cinema</string>
+</resources>

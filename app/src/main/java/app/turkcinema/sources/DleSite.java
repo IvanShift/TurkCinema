@@ -1,0 +1,153 @@
+package app.turkcinema.sources;
+
+import app.turkcinema.Models.Details;
+import app.turkcinema.Models.Episode;
+import app.turkcinema.Models.Show;
+import app.turkcinema.Models.Stream;
+
+import org.jsoup.nodes.Document;
+import org.jsoup.nodes.Element;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+import okhttp3.HttpUrl;
+
+/** Shared DataLife Engine navigation, markup conventions and player handling. */
+class DleSite implements SourceAdapter {
+    private static final Pattern YEAR = Pattern.compile("\\b(?:19|20)\\d\\d\\b");
+    private static final Pattern SUFFIX = Pattern.compile(
+            "(?iu)\\s*(?:\\[\\d+\\s*[-–—]\\s*\\d+\\s*сер[^]]*]|\\d+ сезон \\d+ серия(?: на русском)?)\\s*$");
+
+    private final String domain;
+    private final String name;
+
+    DleSite(String domain, String name) {
+        this.domain = domain;
+        this.name = name;
+    }
+
+    @Override public String domain() { return domain; }
+    @Override public String name() { return name; }
+
+    @Override public String catalogUrl(int page) {
+        return "https://" + domain + "/" + (page == 1 ? "" : paginationRoot() + "page/" + page + "/");
+    }
+
+    String paginationRoot() { return ""; }
+
+    @Override public String searchUrl(String query, int page) {
+        HttpUrl.Builder url = new HttpUrl.Builder().scheme("https").host(domain)
+                .addPathSegment("index.php").addQueryParameter("do", "search")
+                .addQueryParameter("subaction", "search").addQueryParameter("story", query);
+        if (page > 1) searchPage(url, page);
+        return url.build().toString();
+    }
+
+    void searchPage(HttpUrl.Builder url, int page) {
+        url.addQueryParameter("search_start", Integer.toString(page));
+    }
+
+    String links() {
+        return "h3 a[href*=.html], h2 a[href*=.html], .short-title[href], a.th-in, a.poster__link";
+    }
+
+    boolean accepts(String path) {
+        return path.matches(".*/\\d+-.+\\.html") && !path.endsWith("-episode.html");
+    }
+
+    @Override public List<Show> catalog(Document doc) {
+        Map<String, Show> result = new LinkedHashMap<>();
+        for (Element link : doc.select(links())) {
+            String target = link.absUrl("href");
+            if (!Pages.onSite(domain, target)) continue;
+            HttpUrl url = HttpUrl.get(target).newBuilder().fragment(null).build();
+            if (!accepts(url.encodedPath())) continue;
+            Element card = link.closest(".short-item, .poster, .th-item, a.th-in, article, .shortstory, .carousel_news");
+            if (card == null) card = link.parent() != null ? link.parent().parent() : null;
+            if (card == null) card = link;
+            String title = SUFFIX.matcher(first(text(link, ".th-title, .poster__title"),
+                    link.text(), link.attr("title"), attr(card, "img", "alt"))).replaceFirst("").trim();
+            if (title.isEmpty()) continue;
+            String href = url.toString();
+            result.putIfAbsent(href, new Show(domain, href, title, poster(card),
+                    text(card, ".short-story, .short-text, .short-description"), year(card), genres(card)));
+        }
+        return new ArrayList<>(result.values());
+    }
+
+    private String poster(Element card) {
+        Element image = card.selectFirst("img");
+        if (image == null) return "";
+        for (String key : new String[]{"data-src", "data-original", "data-lazy-src", "src"}) {
+            HttpUrl url = Pages.https(image.absUrl(key));
+            if (url != null && (url.host().equals(domain) || url.host().endsWith("." + domain)))
+                return url.toString();
+        }
+        return "";
+    }
+
+    @Override public Details details(Show show, Document doc, Pages pages) {
+        String plot = first(description(doc), attr(doc, "meta[property=og:description]", "content"),
+                show.description, attr(doc, "meta[name=description]", "content"));
+        Show full = new Show(show.source, doc.location(), show.title, show.poster, plot,
+                first(year(doc), show.year), first(genres(doc), show.genres));
+        return new Details(full, episodes(doc, pages));
+    }
+
+    List<Episode> episodes(Document doc, Pages pages) {
+        return MediaLinks.episodes(doc, pages);
+    }
+
+    String description(Document doc) {
+        Element e = doc.selectFirst("#serial-description, .fdesc.full-text, .ftext.full-text, "
+                + ".full-story, .fullstory-text, div[itemprop=description], .rtywwrrr section, .ws-lastbot");
+        if (e == null) return "";
+        e = e.clone();
+        e.select("h1, h2, .fsubtitle, #toggle-description").remove();
+        return e.text();
+    }
+
+    @Override public List<Stream> streams(Document doc, Pages pages) {
+        return MediaLinks.streams(doc, pages);
+    }
+
+    String year(Element card) {
+        String field = first(field(card, "Год"), attr(card, "meta[itemprop=datePublished]", "content"));
+        if (field.isEmpty() && !(card instanceof Document)) field = card.text();
+        Matcher m = YEAR.matcher(field);
+        return m.find() ? m.group() : "";
+    }
+
+    String genres(Element card) {
+        return first(field(card, "Жанр"), text(card, ".th-cat, [itemprop=genre]"));
+    }
+
+    private static String field(Element card, String key) {
+        for (Element e : card.select(".short-list li, .short-info, .pmovie__list li, .card__meta li")) {
+            String line = e.text();
+            int end = line.indexOf(':');
+            if (line.startsWith(key) && end > 0) return line.substring(end + 1).trim();
+        }
+        return "";
+    }
+
+    static String first(String... values) {
+        for (String value : values) if (!value.isEmpty()) return value;
+        return "";
+    }
+
+    static String text(Element card, String css) {
+        Element el = card.selectFirst(css);
+        return el == null ? "" : el.text();
+    }
+
+    private static String attr(Element card, String css, String key) {
+        Element el = card.selectFirst(css);
+        return el == null ? "" : el.attr(key);
+    }
+}

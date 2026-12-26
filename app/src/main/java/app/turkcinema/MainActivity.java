@@ -1,0 +1,261 @@
+package app.turkcinema;
+
+import android.app.AlertDialog;
+import android.content.Intent;
+import android.os.Bundle;
+import android.text.TextUtils;
+import android.view.Gravity;
+import android.view.KeyEvent;
+import android.view.View;
+import android.widget.*;
+import app.turkcinema.Models.Show;
+import java.util.*;
+import java.util.function.Consumer;
+import static app.turkcinema.TvUi.*;
+
+/** Coordinates library navigation. Source URLs and parsing belong to the sources package. */
+public final class MainActivity extends TvActivity {
+    private enum Tab { HOME, SEARCH, FAVORITES, HISTORY }
+    private final Map<Tab,TextView> tabs = new EnumMap<>(Tab.class);
+    private Tab tab = Tab.HOME;
+    private Feed feed;
+    private Spotlight spotlight;
+    private PosterGrid grid;
+    private TextView heading, source, genre, year, status, load, resume;
+    private LinearLayout filters;
+    private String site = "", category = "", date = "";
+    private boolean reset, firstResults;
+    private List<Show> raw = Collections.emptyList();
+
+    @Override protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        feed = new Feed(app, this::render);
+        LinearLayout screen = ui.column();
+        screen.addView(header(), FILL, ui.dp(61));
+        spotlight = new Spotlight(this);
+        screen.addView(spotlight, FILL, ui.dp(142));
+        screen.addView(toolbar(), FILL, ui.dp(56));
+        grid = new PosterGrid(this, item -> spotlight.show(item, ""), this::open);
+        screen.addView(grid, new LinearLayout.LayoutParams(FILL,0,1));
+        setContentView(screen);
+        tabs.get(Tab.HOME).requestFocus();
+        activate(Tab.HOME, "");
+    }
+
+    private LinearLayout header() {
+        LinearLayout nav = ui.row();
+        nav.setPadding(ui.dp(34),ui.dp(7),ui.dp(32),0);
+        ImageView mark = new ImageView(this);
+        mark.setImageResource(R.drawable.ic_cinema);
+        nav.addView(mark, ui.dp(36), ui.dp(36));
+        ui.gap(nav, 6);
+        nav.addView(ui.line(getString(R.string.app_name), 22, TEXT, true), ui.weight());
+        tab(nav, Tab.HOME, R.string.home, () -> activate(Tab.HOME, ""));
+        tab(nav, Tab.SEARCH, R.string.search, () -> SearchKeyboard.open(this, feed.query(), this::search));
+        tab(nav, Tab.FAVORITES, R.string.favorites, () -> activate(Tab.FAVORITES, ""));
+        tab(nav, Tab.HISTORY, R.string.history, () -> activate(Tab.HISTORY, ""));
+        tab(nav, null, R.string.settings, this::settings);
+        return nav;
+    }
+
+    private void tab(LinearLayout nav, Tab section, int label, Runnable action) {
+        TextView link = ui.button(getString(label), action);
+        ui.buttonColors(link, 0);
+        if (section != null) tabs.put(section, link);
+        ui.gap(nav, 4);
+        nav.addView(link);
+    }
+
+    private LinearLayout toolbar() {
+        LinearLayout bar = ui.row();
+        bar.setPadding(ui.dp(38),0,ui.dp(34),0);
+        heading = ui.line("", 20, TEXT, true);
+        bar.addView(heading, ui.weight());
+        resume = ui.button(getString(R.string.resume), this::continueWatching);
+        bar.addView(resume);
+        filters = ui.row();
+        bar.addView(filters);
+        source = control(this::chooseSource);
+        genre = control(() -> chooseFacet(R.string.genre, R.string.all_genres,
+                Catalog.genres(raw), category, value -> category = value));
+        year = control(() -> chooseFacet(R.string.year, R.string.all_years,
+                Catalog.years(raw), date, value -> date = value));
+        status = control(this::sourceStatus);
+        load = control(() -> {
+            if (feed.busy()) return;
+            if (feed.readyCount() == 0) feed.start(feed.query());
+            else feed.more();
+        });
+        return bar;
+    }
+
+    private TextView control(Runnable action) {
+        ui.gap(filters, 7);
+        TextView button = ui.button("", action);
+        button.setTextSize(14);
+        button.setMaxWidth(ui.dp(146));
+        filters.addView(button);
+        return button;
+    }
+
+    private boolean online() { return tab == Tab.HOME || tab == Tab.SEARCH; }
+
+    private void search(String value) {
+        String query = value.trim();
+        activate(query.isEmpty() ? Tab.HOME : Tab.SEARCH, query);
+    }
+
+    private void activate(Tab next, String query) {
+        tab = next;
+        for (Tab key : tabs.keySet()) tabs.get(key).setSelected(key == tab);
+        site = category = date = "";
+        firstResults = reset = true;
+        if (online()) {
+            heading.setText(tab == Tab.HOME ? getString(R.string.show_latest) : getString(R.string.search_title, query));
+            feed.start(query);
+        } else {
+            feed.cancel();
+            heading.setText(tabs.get(tab).getText());
+            render();
+        }
+    }
+
+    private void render() {
+        if (isFinishing() || isDestroyed()) return;
+        filters.setVisibility(online() ? View.VISIBLE : View.GONE);
+        resume.setVisibility(tab == Tab.HOME && !library.continuing().isEmpty() ? View.VISIBLE : View.GONE);
+        if (online()) {
+            raw = feed.items();
+            source.setText((site.isEmpty() ? getString(R.string.all_sources) : feed.sites.get(site)) + "  ▾");
+            genre.setText((category.isEmpty() ? getString(R.string.genre) : category) + "  ▾");
+            year.setText((date.isEmpty() ? getString(R.string.year) : date) + "  ▾");
+            status.setText(getString(R.string.status, feed.readyCount(), feed.sites.size()));
+            load.setText(feed.busy() ? "…" : getString(feed.readyCount() > 0 ? R.string.more : R.string.retry));
+            if (tab == Tab.HOME) heading.setText(feed.cached() && !feed.busy() ? R.string.cached : R.string.show_latest);
+        } else raw = tab == Tab.HISTORY ? library.history() : library.favorites();
+
+        List<Show> items = Catalog.filter(raw, site, category, date);
+        grid.update(items, tab == Tab.HISTORY, reset);
+        reset = false;
+        if (items.isEmpty()) {
+            spotlight.show(null, getString(emptyMessage()));
+            if (getCurrentFocus() == null || grid.hasFocus()) tabs.get(tab).requestFocus();
+        } else if (firstResults) {
+            firstResults = false;
+            if (getCurrentFocus() == null || getCurrentFocus() == tabs.get(tab)
+                    || getCurrentFocus() == tabs.get(Tab.SEARCH)) grid.requestFocus();
+        }
+    }
+
+    private int emptyMessage() {
+        if (tab == Tab.FAVORITES) return R.string.no_favorites;
+        if (tab == Tab.HISTORY) return R.string.no_history;
+        if (feed.busy()) return R.string.loading;
+        if (feed.readyCount() == 0) return R.string.no_network;
+        return raw.isEmpty() ? R.string.empty : R.string.no_filtered;
+    }
+
+    private void chooseSource() {
+        List<String> keys = new ArrayList<>(feed.sites.keySet());
+        keys.add(0, "");
+        List<String> values = new ArrayList<>(feed.sites.values());
+        values.add(0, getString(R.string.all_sources));
+        ui.choose(getString(R.string.source), values, keys.indexOf(site), i -> {
+            site = keys.get(i);
+            reset = true;
+            render();
+        });
+    }
+
+    private void chooseFacet(int title, int all, List<String> options, String current, Consumer<String> change) {
+        options.add(0, getString(all));
+        ui.choose(getString(title), options, Math.max(0, options.indexOf(current)), index -> {
+            change.accept(index == 0 ? "" : options.get(index));
+            reset = true;
+            render();
+        });
+    }
+
+    private void sourceStatus() {
+        List<String> labels = new ArrayList<>();
+        List<String> sites = new ArrayList<>(feed.sites.keySet());
+        for (String domain : sites) {
+            String problem = feed.status.get(domain);
+            String line = problem == null ? getString(R.string.loading) :
+                    problem.isEmpty() ? getString(R.string.loaded, Catalog.filter(raw,domain,"","").size()) :
+                            getString("403".equals(problem) ? R.string.blocked : R.string.unavailable);
+            labels.add(feed.sites.get(domain) + "    ·    " + line);
+        }
+        labels.add(getString(R.string.refresh));
+        ui.choose(getString(R.string.sources), labels, -1, index -> {
+            if (index == sites.size()) feed.start(feed.query());
+            else {
+                site = sites.get(index);
+                reset = true;
+                render();
+            }
+        });
+    }
+
+    private void continueWatching() {
+        List<Show> items = library.continuing();
+        if (items.size() == 1) { open(items.get(0)); return; }
+        List<String> titles = new ArrayList<>();
+        for (Show item : items) titles.add(item.title + "  ·  " + ShowText.progress(this, library.last(item)));
+        ui.choose(getString(R.string.resume), titles, 0, index -> open(items.get(index)));
+    }
+
+    private void settings() {
+        String language = "ru".equals(library.language()) ? "Русский" : "English";
+        List<String> choices = Arrays.asList(getString(R.string.language) + "   ·   " + language,
+                getString(R.string.autoplay) + "   ·   " + getString(library.autoplay() ? R.string.on_label : R.string.off_label),
+                getString(R.string.controls));
+        ui.choose(getString(R.string.settings), choices, -1, index -> {
+            if (index == 0) {
+                ui.choose(getString(R.string.language),Arrays.asList("Русский","English"),
+                        "ru".equals(library.language()) ? 0 : 1, selected -> {
+                    library.language(selected == 0 ? "ru" : "en");
+                    recreate();
+                });
+            } else if (index == 1) {
+                library.toggleAutoplay();
+                settings();
+            } else new AlertDialog.Builder(this).setTitle(R.string.controls).setMessage(R.string.help_text)
+                    .setPositiveButton(android.R.string.ok,null).show();
+        });
+    }
+
+    @Override public boolean dispatchKeyEvent(KeyEvent e) {
+        if (grid.hasFocus() && e.getAction() == KeyEvent.ACTION_DOWN
+                && e.getKeyCode() == KeyEvent.KEYCODE_DPAD_UP && grid.getSelectedItemPosition() < grid.getNumColumns()) {
+            (online() ? source : tabs.get(tab)).requestFocus();
+            return true;
+        }
+        return super.dispatchKeyEvent(e);
+    }
+
+    @Override public void onBackPressed() {
+        if (grid.hasFocus() || filters.hasFocus() || resume.hasFocus()) tabs.get(tab).requestFocus();
+        else if (tab != Tab.HOME) {
+            tabs.get(Tab.HOME).requestFocus();
+            activate(Tab.HOME, "");
+        } else super.onBackPressed();
+    }
+
+    @SuppressWarnings("deprecation")
+    private void open(Show show) {
+        startActivityForResult(DetailActivity.intent(this, show), 1);
+    }
+
+    @Override protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (result == RESULT_OK && data != null && data.hasExtra("search")) {
+            search(data.getStringExtra("search"));
+        } else render();
+    }
+
+    @Override protected void onDestroy() {
+        feed.cancel();
+        super.onDestroy();
+    }
+}

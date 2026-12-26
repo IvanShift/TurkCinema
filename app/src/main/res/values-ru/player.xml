@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="player_loading">Открываем серию…</string>
+    <string name="player_not_found">Для этой серии нет совместимого видео. Попробуйте другой источник.</string>
+    <string name="player_failed">Не удалось воспроизвести видео. Проверьте интернет или выберите другой источник.</string>
+    <string name="player_lost">Откройте серию заново из карточки сериала.</string>
+    <string name="player_retry">OK  ·  Повторить     Назад  ·  К сериалу</string>
+    <string name="player_season">%1$d сезон  ·  %2$d серия</string>
+    <string name="player_play">Смотреть</string>
+    <string name="player_pause">Пауза</string>
+    <string name="player_replay">Сначала</string>
+    <string name="player_next">Следующая серия</string>
+    <string name="player_auto">Авто</string>
+    <string name="player_fit">По размеру</string>
+    <string name="player_zoom">Заполнить</string>
+    <string name="player_stretch">Растянуть</string>
+    <string name="player_stream">Плеер %1$d/%2$d</string>
+    <string name="player_external">Открыть в другом плеере</string>
+    <string name="player_missing">Другой видеоплеер не найден.</string>
+    <string name="player_external_hint">↑  Открыть в другом плеере</string>
+    <string name="player_hint">← →  10 с     ↑ ↓  Настройки</string>
+    <string name="player_menu_hint">← →  Выбор     OK  Изменить     ↑ ↓  Перемотка</string>
+    <string name="player_embed">Управляйте встроенным плеером стрелками и кнопкой OK.</string>
+    <string name="player_embed_options">↑  Настройки</string>
+</resources>

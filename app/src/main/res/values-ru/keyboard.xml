@@ -1,0 +1,9 @@
+<resources>
+    <string name="keyboard_hint">Введите название сериала</string>
+    <string name="keyboard_search">Найти</string>
+    <string name="keyboard_space">Пробел</string>
+    <string name="keyboard_delete">Стереть</string>
+    <string name="keyboard_clear">Очистить</string>
+    <string name="keyboard_english">Перейти на английский</string>
+    <string name="keyboard_russian">Перейти на русский</string>
+</resources>
