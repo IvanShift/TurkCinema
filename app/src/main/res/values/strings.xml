@@ -4,6 +4,7 @@
     <string name="favorites">Favorites</string>
     <string name="history">History</string>
     <string name="settings">Settings</string>
+    <string name="settings_version">Settings · Turk Cinema %1$s</string>
     <string name="show_latest">Latest</string>
     <string name="all_sources">All sources</string>
     <string name="source">Source</string>

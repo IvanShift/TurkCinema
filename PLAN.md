@@ -38,7 +38,7 @@ Prioritize the first three providers. Initial HTTP requests returned 403 for two
 
 1. Test parsing, persistence, search and progression. Build the APK, run lint and verify the signature.
 2. Check TV navigation, search, filters, details, playback, language, favorites and history on an emulator. Record actual results per source.
-3. Provide installation instructions and a GitHub Actions workflow. Leave commands for creating a private repository and publishing the code. Exclude SDKs, local data and signing credentials.
+3. Prepare version 0.1 and display it in Settings. Provide commands to publish the repository and configure automated GitHub Releases for version tags. Check the version and certificate before uploading the APK, checksum and release notes. Exclude SDKs, local data and signing credentials.
 4. Before relying on the app on the target TV, check hardware decoding, audio and wake behavior. Recheck providers after markup or WebView changes.
 
 See the [technical plan](docs/superpowers/plans/2026-12-26-turk-cinema.md), [Android TV navigation](https://developer.android.com/training/tv/get-started/navigation), [TV setup](https://developer.android.com/training/tv/get-started/create) and [Media3](https://developer.android.com/media/media3/ui/androidtv).

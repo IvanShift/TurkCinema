@@ -1,81 +1,46 @@
-# Build Turk Cinema on GitHub
+# Publish Turk Cinema on GitHub
 
-The [Android TV workflow](../.github/workflows/android.yml) runs on every branch push, pull request and manual dispatch. It uses Java 17 and Android SDK 35. A successful run provides the `TurkCinema-debug` artifact with `app-debug.apk`. Failed runs collect any available test and lint reports under `TurkCinema-reports`. Artifacts expire after 14 days.
+The [workflow](../.github/workflows/android.yml) tests, checks and packages the application on GitHub. Development pushes, pull requests and manual runs produce temporary debug builds in **Actions**. A push of a version tag such as `v0.1` builds the release variant, then signs it on a separate runner. The [Releases page](https://github.com/IvanShift/TurkCinema/releases) hosts the signed APK, its SHA-256 checksum and the matching release notes. Download the APK under **Assets** for TV installation.
 
-## Create the private repository
+## First publication by the owner
 
-Run these commands in PowerShell on the development PC. Use `gh auth login` if needed. Check that the active GitHub account is `IvanShift`, the branch is `feature/turk-cinema` and the app and workflow are committed. Git pushes only committed files.
-
-```powershell
-Set-Location -LiteralPath 'E:\TurkSeries'
-$repo = 'IvanShift/TurkCinema'
-$branch = 'feature/turk-cinema'
-gh auth status
-git status --short --branch
-git remote -v
-git log -1 --oneline
-```
-
-For a **new repository** with no existing `origin`, [create the private repository](https://cli.github.com/manual/gh_repo_create) and register the remote. The first push is a separate step below.
+Run from the original checkout with Git, PowerShell and GitHub CLI signed in as `IvanShift`. The remote must point to `https://github.com/IvanShift/TurkCinema.git`. Run the local check before making the empty repository public. Making a repository public exposes its committed history, Actions logs and releases. Keep private keys, local SDKs and personal data out of Git.
 
 ```powershell
-gh repo create $repo --private --source=. --remote=origin
+.\scripts\Publish-Release.ps1 -Tag v0.1 -SetupSigning -CheckOnly
+gh repo edit IvanShift/TurkCinema --visibility public --accept-visibility-change-consequences
+.\scripts\Publish-Release.ps1 -Tag v0.1 -SetupSigning
 ```
 
-If the private repository already exists and `origin` is missing, use `git remote add origin https://github.com/IvanShift/TurkCinema.git` instead. Verify both the destination and visibility before uploading anything.
+The [publisher](../scripts/Publish-Release.ps1) verifies the local tag and main branch, checks the remote and admin permission, then pushes main. The setup option configures the `release` environment to accept only tags matching `v*`. It passes the project-specific keystore from `.tools/android-home/debug.keystore` to [GitHub CLI](https://cli.github.com/manual/gh_secret_set) through standard input as the encrypted environment secret `ANDROID_KEYSTORE_BASE64`. It checks the environment and secret name before pushing the tag. An ordinary branch or pull request does not receive the signing key.
+
+Keep a separate private backup of the original signing key. Its public certificate fingerprint is pinned in [Sign-Apk.ps1](../scripts/Sign-Apk.ps1) for compatibility with the original installation. The release APK has debugging disabled. Forks should create their own package name, signing identity and publishing configuration.
+
+The release environment assumes a single trusted maintainer. Before granting write access to others, [restrict creation and changes to version tags](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets#restrict-creations) and review signing workflow changes. See [GitHub environment rules](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments).
+
+## Subsequent releases
+
+1. On main, increment `versionCode` and set `versionName` in [app/build.gradle](../app/build.gradle). For example, use code 3 and name `0.2`. The Settings title reads the same value.
+2. Write `docs/releases/v0.2.md` using the [first release](releases/v0.1.md) as a guide. Commit the changes and create an annotated tag.
+3. Publish the tag from a clean checkout. The setup option is only needed when first configuring the original key.
 
 ```powershell
-git remote get-url origin
-gh repo view $repo --json nameWithOwner,visibility
+git add -- app/build.gradle docs/releases/v0.2.md
+git commit -m "Prepare Turk Cinema 0.2"
+git tag -a v0.2 -m "Turk Cinema 0.2"
+.\scripts\Publish-Release.ps1 -Tag v0.2
 ```
 
-## Optional signing key for family updates
+## Verify the result
 
-A test build works without any secrets. For the family TV, configure the matching key **before the first push** if you want GitHub builds to update the locally installed APK in place. Android checks the app ID, signing identity and version code when accepting an update. Changing keys can force a reinstall and cost the TV's local history and favorites. See [Android app signing](https://developer.android.com/studio/publish/app-signing).
-
-This project used `.tools\android-home\debug.keystore` on the original development PC. Keep a private backup. Run this only on that PC after confirming the private repository. The pipeline sends the Base64 value to [GitHub CLI through standard input](https://cli.github.com/manual/gh_secret_set). It does not print the value or write a Base64 file.
+Open [Actions](https://github.com/IvanShift/TurkCinema/actions) and select the tag run. Both build and publish must succeed. Check the release page and download the APK and checksum. The debug artifact on the branch run has a different signing identity. Do not install it as an update to a release.
 
 ```powershell
-$keyPath = (Resolve-Path -LiteralPath '.tools\android-home\debug.keystore' -ErrorAction Stop).Path
-[Convert]::ToBase64String([IO.File]::ReadAllBytes($keyPath)) |
-    gh secret set ANDROID_DEBUG_KEYSTORE_BASE64 --repo $repo
-if ($LASTEXITCODE -ne 0) { throw 'Could not save the signing secret.' }
-gh secret list --repo $repo
+gh release view v0.1 --repo IvanShift/TurkCinema
+gh release download v0.1 --repo IvanShift/TurkCinema --dir .\dist\github-v0.1
+$apk = '.\dist\github-v0.1\TurkCinema-0.1.apk'
+$expected = (Get-Content -LiteralPath "$apk.sha256" -Raw).Split(' ')[0]
+if ((Get-FileHash -LiteralPath $apk -Algorithm SHA256).Hash -ne $expected) { throw 'Checksum mismatch.' }
 ```
 
-The workflow restores this standard Android debug keystore only for pushes and manual runs on `feature/turk-cinema` and `main`. Pull request runs and other branches use a temporary key. Check the run summary before installing an update. Treat everyone with write access as trusted and review workflow changes. Keep the key and its Base64 text out of Git, logs and issues. These debug builds are intended for private testing. Use a dedicated release key for public distribution.
-
-## Push and download the APK
-
-```powershell
-git push --set-upstream origin $branch
-gh run list --repo $repo --branch $branch --limit 5
-```
-
-Open [GitHub Actions](https://github.com/IvanShift/TurkCinema/actions), select the matching commit and download **TurkCinema-debug** from the run's **Artifacts** section. Extract the archive to get `app-debug.apk`.
-
-For a command-line download, copy the matching run ID from the list above. If the run has just started, the list may take a few seconds to update.
-
-```powershell
-$runId = Read-Host 'GitHub Actions run ID'
-gh run watch $runId --repo $repo --exit-status
-if ($LASTEXITCODE -ne 0) { throw 'Check the run log and available reports.' }
-gh run download $runId --repo $repo --name TurkCinema-debug --dir ".\dist\$runId"
-```
-
-Future commits on the tracked branch only need `git push`. To rebuild without a new commit, use the following command once the workflow exists on the repository's [default branch](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_dispatch).
-
-```powershell
-gh workflow run android.yml --repo $repo --ref $branch
-```
-
-## Reproduce the checks locally
-
-With JDK 17 and Android SDK 35 configured, run the same Gradle tasks in PowerShell. Set `ANDROID_USER_HOME` to the original project-local directory to keep using its signing key.
-
-```powershell
-$env:ANDROID_USER_HOME = Join-Path $PWD.Path '.tools\android-home'
-.\gradlew.bat testDebugUnitTest lintDebug assembleDebug --continue --no-daemon
-```
-
-The local APK is `app\build\outputs\apk\debug\app-debug.apk`. The automated checks cover unit tests, lint and packaging. Verify remote control navigation and playback separately on Android TV.
+A tag that disagrees with the packaged version, missing notes, a mismatched certificate or a failed test stops publication. For a transient failure, rerun the failed job from Actions while its unsigned artifact is available. After the one-day retention period, rerun the entire tag workflow. Use a new version for changes to published code.

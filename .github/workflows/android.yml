@@ -3,6 +3,7 @@ name: Android TV APK
 on:
   push:
     branches: ['**']
+    tags: ['v*']
   pull_request:
   workflow_dispatch:
 
@@ -13,6 +14,8 @@ jobs:
   build:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    env:
+      VARIANT: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && 'Release' || 'Debug' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -23,38 +26,22 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Prepare Android SDK 35 and Gradle wrapper
+      - name: Prepare Android SDK and Gradle
         run: |
           sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
-          echo "ANDROID_USER_HOME=$RUNNER_TEMP/android-home" >> "$GITHUB_ENV"
           chmod +x gradlew
 
-      - name: Restore optional family debug signing key
-        if: >-
-          github.event_name != 'pull_request' &&
-          (github.ref == 'refs/heads/feature/turk-cinema' || github.ref == 'refs/heads/main')
-        env:
-          KEYSTORE_BASE64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_BASE64 }}
+      - name: Check the version tag and release notes
+        if: env.VARIANT == 'Release'
         run: |
-          if [[ -n "$KEYSTORE_BASE64" ]]; then
-            umask 077
-            mkdir -p "$ANDROID_USER_HOME"
-            printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$ANDROID_USER_HOME/debug.keystore"
-            test -s "$ANDROID_USER_HOME/debug.keystore"
-          fi
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+(\.[0-9]+){1,2}$ ]]
+          test -s "docs/releases/$GITHUB_REF_NAME.md"
 
-      - name: Record signing mode
-        run: |
-          if [[ -s "$ANDROID_USER_HOME/debug.keystore" ]]; then
-            echo 'Signing with the family debug key.' >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo 'Signing with a temporary debug key. Use this build for testing only.' >> "$GITHUB_STEP_SUMMARY"
-          fi
+      - name: Run unit tests, lint and assemble
+        run: ./gradlew "test${VARIANT}UnitTest" "lint${VARIANT}" "assemble${VARIANT}" --continue --no-daemon
 
-      - name: Run unit tests, lint and assemble the debug APK
-        run: ./gradlew testDebugUnitTest lintDebug assembleDebug --continue --no-daemon
-
-      - name: Upload the tested APK
+      - name: Upload the test build
+        if: env.VARIANT == 'Debug'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: TurkCinema-debug
@@ -63,14 +50,68 @@ jobs:
           compression-level: 0
           retention-days: 14
 
-      - name: Upload available test and lint reports on failure
+      - name: Pass the unsigned package to the release job
+        if: env.VARIANT == 'Release'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unsigned-release
+          path: app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
+      - name: Upload test and lint reports on failure
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: TurkCinema-reports
           path: |
-            app/build/reports/tests/testDebugUnitTest/
-            app/build/test-results/testDebugUnitTest/*.xml
-            app/build/reports/lint-results-debug.*
+            app/build/reports/tests/
+            app/build/reports/lint-results-*
           if-no-files-found: warn
           retention-days: 14
+
+  publish:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: release
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            scripts
+            docs/releases
+
+      - name: Prepare signing tools and retrieve the tested package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sdkmanager 'build-tools;35.0.0'
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name unsigned-release --dir staging
+
+      - name: Sign the APK and verify the version and original certificate
+        shell: pwsh
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if (!$env:KEYSTORE_BASE64) { throw 'Configure ANDROID_KEYSTORE_BASE64 in the release environment.' }
+          $key = Join-Path $env:RUNNER_TEMP 'turk-cinema.keystore'
+          [IO.File]::WriteAllBytes($key, [Convert]::FromBase64String($env:KEYSTORE_BASE64))
+          $env:KEYSTORE_BASE64 = $null
+          ./scripts/Sign-Apk.ps1 -Tag $env:GITHUB_REF_NAME -KeyStore $key -Apk staging/app-release-unsigned.apk
+
+      - name: Publish the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          apk="dist/TurkCinema-$version.apk"
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "Turk Cinema $version" --notes-file "docs/releases/$GITHUB_REF_NAME.md" \
+            "$apk" "$apk.sha256"

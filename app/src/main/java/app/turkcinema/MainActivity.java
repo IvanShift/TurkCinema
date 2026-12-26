@@ -219,7 +219,7 @@ public final class MainActivity extends TvActivity {
         List<String> choices = Arrays.asList(getString(R.string.language) + "   ·   " + language,
                 getString(R.string.autoplay) + "   ·   " + getString(library.autoplay() ? R.string.on_label : R.string.off_label),
                 getString(R.string.controls));
-        ui.choose(getString(R.string.settings), choices, -1, index -> {
+        ui.choose(getString(R.string.settings_version, BuildConfig.VERSION_NAME), choices, -1, index -> {
             if (index == 0) {
                 ui.choose(getString(R.string.language),Arrays.asList("Русский","English"),
                         "ru".equals(library.language()) ? 0 : 1, selected -> {

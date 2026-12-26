@@ -4,6 +4,7 @@
     <string name="favorites">Избранное</string>
     <string name="history">История</string>
     <string name="settings">Настройки</string>
+    <string name="settings_version">Настройки · Turk Cinema %1$s</string>
     <string name="show_latest">Новинки</string>
     <string name="all_sources">Все источники</string>
     <string name="source">Источник</string>

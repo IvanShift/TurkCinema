@@ -2,13 +2,15 @@
 
 A remote-first Android TV client for Turkish series. The app opens into a native catalogue. It combines five independent providers and uses Media3 for direct media. Compatible third-party embeds run in a restricted WebView.
 
+[Download the latest release](https://github.com/IvanShift/TurkCinema/releases/latest) · [Release notes for 0.1](docs/releases/v0.1.md) · [Build status](https://github.com/IvanShift/TurkCinema/actions)
+
 **Requirements** — Android 9 or newer, an internet connection, a D-pad remote with OK and Back, and a working Android System WebView for embedded players. The interface defaults to Russian. Choose **Настройки → Язык → English** to switch languages. Show names, plot summaries and provider-supplied video stay in their original language.
 
 ## Install on a TV
 
-For private testing, send only the signed `TurkCinema-debug.apk` file. The recipient needs no signing key, GitHub account or development tools. Keep the original developer keystore private and backed up. A fresh installation starts with an empty library.
+For installation or sharing, use the signed APK from **Releases → Assets**. The recipient needs no signing key, GitHub account or development tools. A fresh installation starts with an empty library. The Settings title shows the installed version.
 
-1. Download the APK from a successful build or use the locally built file. Extract the APK first if you downloaded a GitHub artifact.
+1. Download `TurkCinema-0.1.apk` or a newer release. The companion `.sha256` file is an optional checksum.
 2. Copy the APK to the TV box, for example via a USB drive. Open it with a file manager. If Android prompts for permission, allow installs for that file manager and revoke that permission afterwards.
 3. Launch **Turk Cinema** from the TV home screen. For updates, install the new APK over the existing app. If Android reports a signature conflict, ask for a build signed with the original key. Uninstalling clears local history and favorites.
 
@@ -60,7 +62,7 @@ On a fresh checkout, use JDK 17, Android SDK platform 35, build tools 35.0.0 and
 .\gradlew.bat testDebugUnitTest lintDebug assembleDebug --continue
 ```
 
-The installable test build is `app/build/outputs/apk/debug/app-debug.apk`. The project uses the checked-in Gradle wrapper. Machine-local SDKs and signing keys are ignored. The bundled workflow produces debug APKs for private testing. See [GitHub setup and compatible updates](docs/GITHUB.md).
+The installable test build is `app/build/outputs/apk/debug/app-debug.apk`. The project uses the checked-in Gradle wrapper. Machine-local SDKs and signing keys are ignored. Branch and pull request builds use temporary signing keys. Version tags publish non-debuggable APKs with a stable signing identity. See [GitHub setup and compatible updates](docs/GITHUB.md).
 
 ## Extend the catalogue
 
