@@ -1,42 +1,46 @@
-# Turk Cinema Implementation Plan
+# Turk Cinema implementation plan
 
-> План для параллельной разработки и проверки по Superpowers. Базовые сценарии и требования зафиксированы в [PLAN.md](../../../PLAN.md).
+> For agentic workers, use Superpowers for parallel tasks, test-driven development and verification. The [release plan](../../../PLAN.md) defines the scope.
 
-Цель — приложение для обычного пульта с русским и английским интерфейсами. Android 9+, Java 17, Android Views, OkHttp, Jsoup, Media3. Адаптер выдаёт данные, общая логика каталога их объединяет, экраны отвечают за фокус и действия. Новая площадка подключается в реестре. Ключи и кэш устройства остаются локальными.
+**Goal** — Build a bilingual TV experience that can be extended to new sites without changing application screens.
 
-## Review Focus
+**Architecture** — A registry supplies domain adapters. They map HTML to immutable models. Common catalogue and library rules manage results and local state. Activities own navigation and playback lifecycles.
 
-- Смена адреса с сохранением числового идентификатора не сбрасывает прогресс.
-- Две площадки с одинаковым номером сериала имеют независимую историю.
-- Поздний ответ поиска не меняет уже открытый другой запрос.
-- Завершение последней доступной серии не запускает её снова по кругу.
-- Внешнее приложение получает только выбранный прямой URL. При отсутствии обработчика сохраняется возможность вернуться к просмотру.
+**Stack** — Android API 28+, Java 17, Android Views, OkHttp, Jsoup and Media3.
 
-### Task 1. Контракт данных и медиатека
+## Review focus
 
-- [ ] В `app/src/test/java/app/turkcinema/ModelTest.java` проверить перенос пути `/a/42-test.html` → `/b/42-test.html`, разделение площадок, сериализацию эпизодов и выбор после окончания серии. Запустить до реализации и убедиться, что поведение отсутствует.
-- [ ] В `app/src/main/java/app/turkcinema/Models.java` определить Show, Details, Episode, Stream. В `Library.java` хранить закладки и историю с ключом Show.id(), номером сезона и серии. Выбор следующей серии проверить также на конце списка.
-- [ ] Прогнать `gradlew testDebugUnitTest`, ожидать зелёный ModelTest. Зафиксировать модели с тестами.
+- Moving a numeric article to a new path should retain its identity.
+- Matching numeric IDs from different domains should keep separate records.
+- An outdated request must not overwrite newer results.
+- Finishing the last episode must not loop to the beginning.
+- Only direct media URLs can go to installed apps. A missing handler must leave the player usable.
 
-### Task 2. Источники
+## Task 1. Model and library
 
-- [ ] Тесты в пакете `sources` на искусственных фрагментах HTML должны обнаруживать неверные ссылки, потерю серий, ошибочное распознавание трейлеров.
-- [ ] В том же пакете приложения реализовать `Sources.sites()`, `catalog(source,page)`, `search(source,query,page)`, `details(show)` и `resolve(episode)`. Реестр задаёт порядок и отображаемое имя. Классы парсеров не зависят от Android.
-- [ ] Прогнать модульные тесты, затем обычные HTTPS-запросы отдельно от тестов, зафиксировать код и статусы.
+- [x] Define ModelTest cases for an article moving from /a/42-test.html to /b/42-test.html, separate sites, playback session persistence and season boundaries.
+- [x] Implement Show, Details, Episode and Stream in Models.java, then save activity through Library.saveProgress. Use Show.id() and season/episode for progress keys.
+- [x] Verify the cases with JUnit before integrating the UI.
 
-### Task 3. Навигация и каталог
+## Task 2. Provider modules
 
-- [ ] Тестами CatalogTest закрепить порядок при смешивании выдач, отсутствие дублей при повторной странице, раздельную обработку жанров и поиск с ё/е.
-- [ ] В Catalog, MainActivity и DetailActivity реализовать фильтры, проверку актуальности ответа, фокус на карточках, избранное, историю и запуск PlayerActivity.open(Activity,Details,int,long).
-- [ ] Прогнать тесты и проверить на TV быстрые смены запросов, язык, «Назад», выбор серий и возврат к карточке с пульта.
+- [x] Cover URL validation, catalogue parsing, episode order and trailer-only pages using short synthetic fixtures in the sources test package.
+- [x] Implement Sources.sites(), catalog(source,page), search(source,query,page), details(show) and resolve(episode). Use a single registry for names, domain keys and adapters.
+- [x] Compare parser tests to real HTTPS responses and capture availability separately.
 
-### Task 4. Видео
+## Task 3. Catalogue and navigation
 
-- [ ] В PlayerRulesTest закрепить ограничение перемотки длительностью и запрет произвольных переходов встроенного плеера.
-- [ ] Реализовать PlayerActivity с отдельными обработчиками нативного и веб-видео. Сохранение через Library.saveProgress. Внешний выбор плеера через стандартный Android ACTION_VIEW только для прямых потоков.
-- [ ] Проверить пультом паузу, перемотку, автопереход при подтверждённом окончании, выход с сохранением, отсутствие внешнего плеера. Зафиксировать код и фактическое покрытие.
+- [x] Check that interleaving preserves unique shows, genre filters use exact entries, Russian search recognizes ё/е and stale responses are discarded.
+- [x] Build home, search, favorites, history and detail screens. Launch PlayerActivity.open(Activity,Details,int,long) for a selected episode.
+- [ ] Check remote-only transitions and focus restoration on Android TV.
 
-### Task 5. Приёмка
+## Task 4. Video
 
-- [ ] Выполнить `gradlew testDebugUnitTest lintDebug assembleDebug`, изучить результаты, проверить APK через apksigner и установить в тестовый Android TV.
-- [ ] Проверить изменения в Git, записать ограничения в README, выпустить локальную сборку и сохранить исходники в приватном проекте.
+- [x] Cover seek boundaries, unsafe embedded navigation, external intents and autoplay in PlayerRulesTest.
+- [x] Implement native and embedded playback, device-local progress and ACTION_VIEW for direct streams.
+- [ ] Exercise pause, seek, menu, resume, unavailable players and end-of-episode behavior where supported.
+
+## Task 5. Delivery
+
+- [ ] Run `./gradlew testDebugUnitTest lintDebug assembleDebug`. Verify the signed APK with apksigner and install in the TV emulator.
+- [ ] Review tracked files and record coverage and limitations in the README. Include GitHub Actions and provide commands for the first push.

@@ -1,44 +1,44 @@
-# Turk Cinema · план первой версии
+# Turk Cinema · first release plan
 
-Цель — с дивана выбрать сериал, продолжить с места остановки и перейти к следующей серии стрелками, OK и «Назад». Минимальная версия системы — Android 9 (API 28). Основной сценарий рассчитан на приставку с обычным пультом и телевизор 16∶9.
+Make it easy to find a series, resume an episode and move to the next one from a sofa. All the main actions must be reachable with a directional pad, OK and Back. Support Android TV and TV boxes running Android 9 (API 28) or later on a 16∶9 screen.
 
-## 1. Проверка источников
+## 1. Check the sources
 
-| Источник | Адрес | Что проверить |
-|---|---|---|
-| TurokTV | https://turoktv.com | Главная, карточка и плеер при доступе с устройства |
-| RuTurkSerial | https://ruturkserial.net | Редиректы, каталог, поиск, список серий |
-| TurSerial | https://turserial.ru | Каталог, серии, доступные потоки |
-| TurkishTV | https://turkishtv.cc | Карточки и совместимые встроенные плееры |
-| HD TurkSerial | https://hd.turkserial.pro | Каталог, карточки, разделение озвучек и серий |
+| Source | Address | What to verify |
+| --- | --- | --- |
+| TurokTV | https://turoktv.com | Latest titles, paged episodes and dynamic players |
+| RuTurkSerial | https://ruturkserial.net | Redirects, listings, search and episode metadata |
+| TurSerial | https://turserial.ru | Listings, episode pages and playable streams |
+| TurkishTV | https://turkishtv.cc | Series details and compatible embedded players |
+| HD TurkSerial | https://hd.turkserial.pro | Catalogue and actual episodes versus trailers |
 
-Приоритет у первых трёх. На первом локальном запросе два первых домена ответили HTTP 403, поэтому два дополнительных подключаем сразу. Проверяем каждый сайт независимо. При недоступности показываем состояние источника и повторную попытку, остальные результаты сохраняем. Не обходим проверки доступа, не храним учётные данные и не копируем видео.
+Prioritize the first three providers. Initial HTTP requests returned 403 for two of them, so include the other two in this iteration. Check each provider separately. Preserve other results when a source fails. Do not bypass access checks, store sign-in data or mirror videos.
 
-## 2. Основа приложения
+## 2. Establish the application
 
-- Создать локальный Git, проект Android, обёртку Gradle и TV-баннер. Проверить сборку с Java 17.
-- Определить общий формат сериала, сезона, серии и варианта просмотра. Отделить чтение сайтов от экранов, чтобы изменения вёрстки можно было исправлять отдельно.
-- Сделать тёмный интерфейс с крупным текстом, заметным фокусом и возвратом на выбранную карточку. Переключение русского и английского языков в настройках. Названия и описания остаются на языке источника.
+- Initialize Git and create a native Android TV project with a Gradle wrapper, launcher icon and banner. Use JDK 17.
+- Define a shared model for shows, episodes and playback options. Keep adapters independent of the UI.
+- Use legible typography, distinct focus and predictable Back behavior. Offer Russian and English for the app interface. Preserve the original language of source content.
 
-## 3. Главная и поиск
+## 3. Browse and search
 
-- Показывать продолжение просмотра и новинки. Загружать источники параллельно, отдельно обрабатывать пустой ответ, ошибку и тайм-аут.
-- Сделать выбор площадки, фильтры жанра и года по доступным данным, поиск по названию и переход к следующим страницам.
-- Кэшировать постеры и последние полученные записи. При медленной сети оставить доступ к истории и избранному.
+- Show recent updates and a path to resume watching. Load sites concurrently and handle empty responses, timeouts and failures separately.
+- Provide a remote-friendly keyboard, cross-source search, source selection, genre and year filters on available metadata, and pagination.
+- Cache posters and recent results. Keep history and favorites accessible when the network fails.
 
-## 4. Карточка и воспроизведение
+## 4. Watch and resume
 
-- Отобразить постер, данные сериала, описание, сезоны и серии. Предлагать продолжить просмотр с сохранённой позиции.
-- Воспроизводить открытые потоки в Media3 ExoPlayer. Для совместимых встроенных плееров предусмотреть WebView с ограниченной навигацией. Учитывать, что сайт может не отдавать позицию, события окончания или список качеств.
-- Реализовать паузу, перемотку, переключение варианта плеера, качество и масштаб по доступности. Автоматический переход при подтверждённом окончании серии можно выключить.
-- Для прямых потоков предложить системный выбор установленного видеоплеера. Позиция и окончание во внешнем приложении могут быть недоступны Turk Cinema.
-- Хранить избранное и историю на устройстве, раздельно по источнику, сериалу и серии.
+- Show a synopsis, poster and episode picker. Offer to continue from the saved position.
+- Use Media3 ExoPlayer for direct streams and WebView for compatible players. Some embeds may not expose playback progress, end events or quality options.
+- Support pause, seeking, player selection, size and quality where available. Allow users to disable automatic progression after confirmed completion.
+- Offer Android’s installed-player chooser for direct links. Third-party players may not return progress or end events.
+- Store favorites and progress locally with separate identifiers for sources, shows and episodes.
 
-## 5. Проверка и выдача
+## 5. Verify and deliver
 
-1. Прогнать модульные тесты разбора страниц, сохранения данных и выбора следующей серии, собрать APK и проверить подпись.
-2. Проверить на эмуляторе TV запуск, фокус стрелками, ввод, фильтры, карточку, историю, смену языка, возврат и воспроизведение. Зафиксировать отдельно результаты для каждого сайта.
-3. Подготовить инструкцию по установке на приставку и список ограничений. Исходники сохранить в приватном репозитории, без SDK, личных данных и ключей.
-4. Перед постоянной установкой проверить на целевом телевизоре звук, аппаратное декодирование, системную клавиатуру и восстановление после сна. Повторить при изменении сайта или WebView.
+1. Test parsing, persistence, search and progression. Build the APK, run lint and verify the signature.
+2. Check TV navigation, search, filters, details, playback, language, favorites and history on an emulator. Record actual results per source.
+3. Provide installation instructions and a GitHub Actions workflow. Leave commands for creating a private repository and publishing the code. Exclude SDKs, local data and signing credentials.
+4. Before relying on the app on the target TV, check hardware decoding, audio and wake behavior. Recheck providers after markup or WebView changes.
 
-Основные рекомендации — [навигация Android TV](https://developer.android.com/training/tv/get-started/navigation), [проект для телевизора](https://developer.android.com/training/tv/get-started/create) и [Media3 на Android TV](https://developer.android.com/media/media3/ui/androidtv).
+See the [technical plan](docs/superpowers/plans/2026-12-26-turk-cinema.md), [Android TV navigation](https://developer.android.com/training/tv/get-started/navigation), [TV setup](https://developer.android.com/training/tv/get-started/create) and [Media3](https://developer.android.com/media/media3/ui/androidtv).
