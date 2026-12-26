@@ -26,10 +26,8 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Prepare Android SDK and Gradle
-        run: |
-          sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
-          chmod +x gradlew
+      - name: Prepare Android SDK
+        run: bash scripts/prepare-android-sdk.sh
 
       - name: Check the version tag and release notes
         if: env.VARIANT == 'Release'
@@ -88,12 +86,13 @@ jobs:
             scripts
             docs/releases
 
-      - name: Prepare signing tools and retrieve the tested package
+      - name: Prepare Android SDK
+        run: bash scripts/prepare-android-sdk.sh
+
+      - name: Retrieve the tested package
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          sdkmanager 'build-tools;35.0.0'
-          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name unsigned-release --dir staging
+        run: gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name unsigned-release --dir staging
 
       - name: Sign the APK and verify the version and original certificate
         shell: pwsh
