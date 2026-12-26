@@ -18,6 +18,8 @@ For installation or sharing, use the signed APK from **Releases → Assets**. Th
 
 Version 0.1 needs one manual upgrade to 0.2 or later. From 0.2 onward, the app checks for stable releases on Home once a day. If a request fails, it can retry after an hour on a later visit. It does not run a background service or interrupt playback. Open **Settings → Check for updates** to check immediately. **Check automatically** turns scheduled checks on or off.
 
+Starting with 0.3, the update prompt shows the changes from the GitHub release in the selected app language. Use Up and Down to scroll the notes and Left and Right to choose an action. **Settings → What’s new** shows the notes packaged with the installed version, including when offline. Version 0.2 still uses its original update prompt when installing 0.3.
+
 Select **Update** to download the APK from GitHub. On the first update, Android may ask you to allow installation from this source. Allow Turk Cinema and press Back to continue. The app verifies the download, then Android asks you to confirm the installation. You can revoke this permission afterwards. Use **Later** to postpone or **Back** to cancel a download. If your device blocks installation from other apps, use the manual steps above.
 
 The [updater](app/src/main/java/app/turkcinema/updates) sends anonymous release requests to GitHub and stores the downloaded APK in the private app cache. No library or viewing data is sent to GitHub. It accepts only matching release assets with a verified checksum, the same package and signing certificate, and a higher Android version code. Only the system installer receives temporary read access to the verified file.

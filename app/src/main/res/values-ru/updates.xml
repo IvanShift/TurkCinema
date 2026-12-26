@@ -5,7 +5,11 @@
     <string name="update_checking">Проверяем обновления на GitHub…</string>
     <string name="update_current">Установлена последняя версия Turk Cinema.</string>
     <string name="update_available">Доступна новая версия Turk Cinema %1$s</string>
-    <string name="update_offer">Сейчас установлена версия %1$s. Скачать обновление с GitHub (%2$.1f МБ)? Android попросит подтвердить установку. Избранное и история сохранятся.</string>
+    <string name="update_offer">Установлена %1$s   ·   GitHub   ·   %2$.1f МБ</string>
+    <string name="update_changes">Что нового</string>
+    <string name="update_missing_notes">Описание этой версии на русском языке пока недоступно.</string>
+    <string name="update_scroll">↑ ↓  Прокрутка</string>
+    <string name="update_confirm">Android попросит подтвердить установку.</string>
     <string name="update_later">Позже</string>
     <string name="update_install">Обновить</string>
     <string name="update_progress">Скачиваем и проверяем обновление… %1$d%%</string>

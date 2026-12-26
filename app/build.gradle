@@ -15,8 +15,8 @@ android {
         applicationId 'app.turkcinema'
         minSdk 28
         targetSdk 35
-        versionCode 3
-        versionName '0.2'
+        versionCode 4
+        versionName '0.3'
         resourceConfigurations += ['en', 'ru']
     }
     compileOptions {
@@ -24,6 +24,16 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
 }
+
+// Bundle the exact Markdown published by the tag workflow for offline reading.
+def notesDirectory = layout.buildDirectory.dir('generated/releaseNotes')
+def stageReleaseNotes = tasks.register('stageReleaseNotes', Copy) {
+    from rootProject.file("docs/releases/v${android.defaultConfig.versionName}.md")
+    rename { 'release.md' }
+    into notesDirectory
+}
+android.sourceSets.main.assets.srcDir(notesDirectory)
+tasks.named('preBuild').configure { dependsOn stageReleaseNotes }
 
 dependencies {
     implementation 'androidx.core:core:1.15.0'

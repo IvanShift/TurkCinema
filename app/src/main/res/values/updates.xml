@@ -5,7 +5,11 @@
     <string name="update_checking">Checking GitHub for updates…</string>
     <string name="update_current">Turk Cinema is up to date.</string>
     <string name="update_available">Turk Cinema %1$s is available</string>
-    <string name="update_offer">Installed version: %1$s. Download the update from GitHub (%2$.1f MB)? Android will ask you to confirm installation. Your favorites and history will be kept.</string>
+    <string name="update_offer">Installed %1$s   ·   GitHub   ·   %2$.1f MB</string>
+    <string name="update_changes">What’s new</string>
+    <string name="update_missing_notes">No release notes are available in English.</string>
+    <string name="update_scroll">↑ ↓  Scroll</string>
+    <string name="update_confirm">Android will ask you to confirm installation.</string>
     <string name="update_later">Later</string>
     <string name="update_install">Update</string>
     <string name="update_progress">Downloading and checking the update… %1$d%%</string>

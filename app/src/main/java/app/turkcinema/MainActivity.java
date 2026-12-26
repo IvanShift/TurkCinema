@@ -228,6 +228,7 @@ public final class MainActivity extends TvActivity {
                 toggleLabel(R.string.autoplay, library.autoplay()),
                 getString(R.string.update_check),
                 toggleLabel(R.string.update_automatic, library.automaticChecks()),
+                getString(R.string.update_changes),
                 getString(R.string.controls));
         ui.choose(getString(R.string.settings_version, BuildConfig.VERSION_NAME), choices, -1, index -> {
             if (index == 0) {
@@ -245,6 +246,8 @@ public final class MainActivity extends TvActivity {
                 library.toggleChecks();
                 updates.onPreferenceChanged();
                 settings();
+            } else if (index == 4) {
+                updates.showInstalledNotes();
             } else new AlertDialog.Builder(this).setTitle(R.string.controls).setMessage(R.string.help_text)
                     .setPositiveButton(android.R.string.ok,null).show();
         });

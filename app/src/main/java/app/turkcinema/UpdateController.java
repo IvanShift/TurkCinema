@@ -101,13 +101,12 @@ final class UpdateController {
     }
 
     private void offer(Release release) {
-        dialog = new AlertDialog.Builder(host)
-                .setTitle(host.getString(R.string.update_available, release.version))
-                .setMessage(host.getString(R.string.update_offer, BuildConfig.VERSION_NAME,
-                        release.size / (1024.0 * 1024.0)))
-                .setNegativeButton(R.string.update_later, null)
-                .setPositiveButton(R.string.update_install, (d, which) -> prepare(release))
-                .show();
+        dialog = ReleaseDialog.offer(host, release, () -> prepare(release));
+    }
+
+    void showInstalledNotes() {
+        cancel();
+        dialog = ReleaseDialog.installed(host);
     }
 
     private void prepare(Release release) {

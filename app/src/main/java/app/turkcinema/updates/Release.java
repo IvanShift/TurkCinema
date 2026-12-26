@@ -18,14 +18,16 @@ public final class Release {
 
     public final String version;
     public final long size;
+    public final ReleaseNotes notes;
     final String url;
     final String digest;
 
-    private Release(String version, long size, String url, String digest) {
+    private Release(String version, long size, String url, String digest, ReleaseNotes notes) {
         this.version = version;
         this.size = size;
         this.url = url;
         this.digest = digest;
+        this.notes = notes;
     }
 
     static Release parse(String body, String installed) throws IOException {
@@ -51,7 +53,9 @@ public final class Release {
                 if (!value.matches("sha256:" + HASH)) throw new IOException("Invalid GitHub digest");
                 digest = value.substring(7).toLowerCase(Locale.ROOT);
             }
-            return new Release(version, apk.getLong("size"), url, digest);
+            Object markdown = data.opt("body");
+            ReleaseNotes notes = ReleaseNotes.parse(markdown instanceof String ? (String) markdown : null);
+            return new Release(version, apk.getLong("size"), url, digest, notes);
         } catch (JSONException e) {
             throw new IOException("Invalid release metadata", e);
         }
