@@ -111,7 +111,7 @@ final class PosterGrid extends GridView {
             title.setText(item.title);
             star.setVisibility(host.library.favorite(item) ? VISIBLE : GONE);
             Library.Record last = host.library.last(item);
-            subtitle.setText(history && last != null ? ShowText.progress(host, last) : ShowText.source(item));
+            subtitle.setText(history && last != null ? ShowText.shortProgress(host, last) : ShowText.source(item));
             progress.setVisibility(last != null && last.duration > 0 ? VISIBLE : GONE);
             if (last != null && last.duration > 0)
                 progress.setProgress(last.completed ? 1000 : (int)(1000d * last.position / last.duration));

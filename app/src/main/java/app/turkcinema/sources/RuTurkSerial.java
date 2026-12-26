@@ -1,8 +1,6 @@
 package app.turkcinema.sources;
 
-import app.turkcinema.Catalog;
 import app.turkcinema.Models.Episode;
-import app.turkcinema.Models.Show;
 import app.turkcinema.Models.Stream;
 
 import org.json.JSONException;
@@ -11,7 +9,6 @@ import org.json.JSONTokener;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
 
-import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
@@ -25,24 +22,17 @@ final class RuTurkSerial extends DleSite {
 
     RuTurkSerial() { super("ruturkserial.net", "RuTurkSerial"); }
 
-    @Override String links() {
+    @Override String links(Document doc) {
         // The same layout is reused for actors and news, but only shows have episode ranges.
         return "article h3 a[href*=.html]";
     }
 
-    @Override public List<Show> catalog(Document doc) {
-        for (Element link : doc.select(links())) {
-            if (!SERIES.matcher(link.text()).find()) link.removeAttr("href");
-        }
-        return super.catalog(doc);
+    @Override boolean accepts(Element link, String path) {
+        return super.accepts(link, path) && SERIES.matcher(link.text()).find();
     }
 
     // The site's search form sometimes returns a page of unrelated news. Match the actual titles.
-    @Override public String searchUrl(String query, int page) { return catalogUrl(page); }
-
-    @Override public List<Show> search(Pages pages, String query, int page) throws IOException {
-        return Catalog.match(loadCatalog(pages, page), query);
-    }
+    @Override boolean localSearch() { return true; }
 
     @Override List<Episode> episodes(Document doc, Pages pages) {
         Map<Integer, List<Stream>> episodes = new TreeMap<>();

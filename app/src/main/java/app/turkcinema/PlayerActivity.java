@@ -17,6 +17,7 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.Future;
@@ -218,8 +219,12 @@ public final class PlayerActivity extends TvActivity {
         failed = true;
         controls.setVisibility(View.GONE);
         status.setVisibility(View.VISIBLE);
-        String external = externalUrl() == null ? "" : "\n" + getString(R.string.player_external_hint);
-        status.setText(getString(message) + "\n\n" + getString(R.string.player_retry) + external);
+        List<String> hints = new ArrayList<>();
+        hints.add(getString(R.string.player_retry));
+        if (streams.size() > 1) hints.add(getString(R.string.player_retry_stream));
+        if (hasNext()) hints.add(getString(R.string.player_retry_next));
+        if (externalUrl() != null) hints.add(getString(R.string.player_external_hint));
+        status.setText(getString(R.string.player_error, getString(message), String.join("\n", hints)));
     }
 
     private void sample(long time, long length, boolean active, boolean ended) {
@@ -247,7 +252,7 @@ public final class PlayerActivity extends TvActivity {
 
     private void save() {
         if (!timeline) return;
-        library.saveProgress(details.show, episode(), position, duration, completed);
+        library.saveProgress(details.show, episode(), position, duration, completed, hasNext());
         savedAt = SystemClock.elapsedRealtime();
     }
 
@@ -264,12 +269,13 @@ public final class PlayerActivity extends TvActivity {
     }
 
     private String externalUrl() { return PlayerRules.externalUrl(streams, variant); }
+    private boolean hasNext() { return index + 1 < details.episodes.size(); }
 
     private void refreshOptions() {
         controls.option(Action.QUALITY, nativeVideo == null ? null : nativeVideo.qualityLabel());
         controls.option(Action.SIZE, timeline ? getString(SIZES[size]) : null);
         controls.option(Action.STREAM, streams.size() > 1 ? getString(R.string.player_stream, variant + 1, streams.size()) : null);
-        controls.option(Action.NEXT, index + 1 < details.episodes.size() ? getString(R.string.player_next) : null);
+        controls.option(Action.NEXT, hasNext() ? getString(R.string.player_next) : null);
         controls.option(Action.EXTERNAL, externalUrl() == null ? null : getString(R.string.player_external));
         controls.ready(timeline);
     }
@@ -288,7 +294,8 @@ public final class PlayerActivity extends TvActivity {
                     completed = false;
                     position = 0;
                 }
-                controls.toggleMenu();
+                if (controls.inMenu()) controls.toggleMenu();
+                failed = false;
                 loadStream((variant + 1) % streams.size());
                 return;
             }
@@ -339,7 +346,10 @@ public final class PlayerActivity extends TvActivity {
         int repeat = event.getRepeatCount();
         if (repeat > 0 && key != PlayerRemote.REWIND && key != PlayerRemote.FORWARD) return true;
         if (failed) {
+            if (repeat > 0) return true;
             if (key == PlayerRemote.MENU) openExternal();
+            if (key == PlayerRemote.REWIND && streams.size() > 1) activate(Action.STREAM);
+            if (key == PlayerRemote.FORWARD || key == PlayerRemote.NEXT_EPISODE) advance(true);
             if (key == PlayerRemote.TOGGLE_PLAY || key == PlayerRemote.PLAY) {
                 variant = 0;
                 playing = true;

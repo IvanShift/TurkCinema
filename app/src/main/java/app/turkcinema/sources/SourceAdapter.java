@@ -18,6 +18,7 @@ import java.util.List;
 interface SourceAdapter {
     String domain();
     String name();
+    default boolean paged() { return true; }
     String catalogUrl(int page);
     String searchUrl(String query, int page);
     List<Show> catalog(Document doc) throws IOException;

@@ -14,9 +14,6 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 
-import org.json.JSONArray;
-import org.json.JSONException;
-
 import java.util.Collections;
 
 import app.turkcinema.Models.Stream;
@@ -35,8 +32,8 @@ final class PlayerWeb {
     private final Listener listener;
     private final String pageUrl, frameQuery;
     private boolean closed, checking;
-    private long resume;
-    private boolean start;
+    private final PlayerWebState state;
+    private boolean start, started;
 
     @SuppressLint("SetJavaScriptEnabled")
     PlayerWeb(Context context, ViewGroup container, Stream stream, long position,
@@ -45,7 +42,7 @@ final class PlayerWeb {
         pageUrl = stream.url;
         String selector = Sources.embedSelector(stream);
         frameQuery = selector.isEmpty() ? null : PlayerFrames.query(selector);
-        resume = position;
+        state = new PlayerWebState(position);
         start = play;
         view = new WebView(context);
         view.setBackgroundColor(Color.BLACK);
@@ -114,6 +111,12 @@ final class PlayerWeb {
                 + action + "})()";
     }
 
+    private static final String SNAPSHOT = "(function(){var v=document.querySelector('video');"
+            + "if(!v)return ['page',document.title.slice(0,96),"
+            + "document.body?(document.body.innerText||'').slice(0,256):''];"
+            + "if(v.error)return ['error'];if(!v.readyState)return null;"
+            + "return [v.currentTime,v.duration,!v.paused,v.ended,v.seeking];})()";
+
     void poll() {
         if (checking || closed) return;
         if (resolving()) {
@@ -130,27 +133,20 @@ final class PlayerWeb {
             return;
         }
         checking = true;
-        view.evaluateJavascript(script("if(!v.readyState)return null;"
-                + "return [v.currentTime,v.duration,!v.paused,v.ended];"), result -> {
+        view.evaluateJavascript(SNAPSHOT, result -> {
             checking = false;
-            if (closed || result == null || !result.startsWith("[") || result.length() > 160) return;
-            try {
-                JSONArray data = new JSONArray(result);
-                double t = data.getDouble(0), d = data.optDouble(1, 0);
-                if (!Double.isFinite(t) || t < 0 || t > 86400 || d < 0 || d > 86400) return;
-                boolean playing = data.getBoolean(2), ended = data.getBoolean(3);
-                if (resume >= 0) {
-                    if (resume > 0 && resume < d * 1000) {
-                        t = resume / 1000d;
-                        seek(resume);
-                    }
-                    resume = -1;
-                    setPlaying(start);
-                    playing = start;
-                }
-                listener.video((long) (t * 1000), (long) (d * 1000), playing, ended);
-            } catch (JSONException ignored) {
-                // No accessible HTML5 video. The embed receives remote key events directly.
+            if (closed) return;
+            PlayerWebState.Result event = state.read(result);
+            switch (event) {
+                case WAIT -> { return; }
+                case ERROR -> { listener.failed(); return; }
+                case SEEK -> seek(state.position);
+                case SAMPLE -> { /* Publish only after applying the initial play/pause choice. */ }
+            }
+            if (!started) setPlaying(start);
+            started = true;
+            if (event == PlayerWebState.Result.SAMPLE) {
+                listener.video(state.position, state.duration, state.playing, state.ended);
             }
         });
     }

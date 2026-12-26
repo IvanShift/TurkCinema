@@ -1,13 +1,16 @@
 package app.turkcinema.sources;
 
+import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
 import org.jsoup.select.Elements;
 
 final class TurkishTv extends DleSite {
     TurkishTv() { super("turkishtv.cc", "TurkishTV"); }
 
-    @Override String links() { return ".poster a.poster__link[href]"; }
-    @Override boolean accepts(String path) { return path.startsWith("/serialy/") && super.accepts(path); }
+    @Override String links(Document doc) { return ".poster a.poster__link[href]"; }
+    @Override boolean accepts(Element link, String path) {
+        return path.startsWith("/serialy/") && super.accepts(link, path);
+    }
 
     @Override String genres(Element card) {
         Elements values = card.select(".has-overlay__meta");

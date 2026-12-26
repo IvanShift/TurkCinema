@@ -1,5 +1,6 @@
 package app.turkcinema.sources;
 
+import app.turkcinema.Catalog;
 import app.turkcinema.Models.Details;
 import app.turkcinema.Models.Episode;
 import app.turkcinema.Models.Show;
@@ -51,6 +52,11 @@ public final class Sources {
         return NAMES;
     }
 
+    public static boolean paged(String source) {
+        SourceAdapter site = ADAPTERS.get(source);
+        return site != null && site.paged();
+    }
+
     public static String embedSelector(Stream stream) {
         if (!stream.web) return "";
         try {
@@ -85,7 +91,9 @@ public final class Sources {
 
     public List<Show> search(String source, String query, int page) throws IOException {
         if (query.trim().isEmpty()) return catalog(source, page);
-        return adapter(source).search(pages, query.trim(), Math.max(1, page));
+        List<Show> results = adapter(source).search(pages, query.trim(), Math.max(1, page));
+        // Several search forms match actor biographies and plot descriptions as well as titles.
+        return Catalog.match(results, query);
     }
 
     public Details details(Show show) throws IOException {

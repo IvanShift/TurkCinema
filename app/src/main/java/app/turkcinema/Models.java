@@ -58,6 +58,13 @@ public final class Models {
             this.episodes = immutable(episodes);
         }
 
+        int startInSeason(int selected, int resume) {
+            if (resume >= 0 && resume < episodes.size() && episodes.get(resume).season == selected)
+                return resume;
+            for (int i = 0; i < episodes.size(); i++) if (episodes.get(i).season == selected) return i;
+            return -1;
+        }
+
         public int resumeIndex(int season, int number, boolean completed) {
             for (int i = 0; i < episodes.size(); i++) {
                 Episode current = episodes.get(i);
@@ -84,6 +91,7 @@ public final class Models {
     }
 
     public static final class Episode {
+        public static final String PROVISIONAL = "?";
         public final int season, number;
         public final String label, url;
         public final List<Stream> streams;

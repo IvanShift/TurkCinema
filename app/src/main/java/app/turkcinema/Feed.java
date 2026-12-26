@@ -23,8 +23,8 @@ final class Feed {
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Catalog.Session session = new Catalog.Session();
     private final Runnable changed;
-    private List<Show> fallback = Collections.emptyList();
-    private int token, page, remaining;
+    private final Map<String,Show> opened = new HashMap<>();
+    private int token, remaining;
 
     Feed(CinemaApp app, Runnable changed) {
         this.app = app;
@@ -35,8 +35,8 @@ final class Feed {
     void start(String query) {
         cancel();
         token = session.start(query);
-        fallback = Catalog.match(readCache(), query);
-        page = 0;
+        status.clear();
+        for (String site : sites.keySet()) session.seed(site, Catalog.match(readCache(site), query));
         more();
     }
 
@@ -55,29 +55,37 @@ final class Feed {
         return count;
     }
 
+    void remember(Show item) { opened.put(item.id(), item); }
+
     List<Show> items() {
-        List<Show> items = session.results();
-        return items.isEmpty() ? fallback : items;
+        List<Show> result = session.results();
+        if (!opened.isEmpty()) result.replaceAll(show -> Catalog.enrich(show, opened.get(show.id())));
+        return result;
     }
 
-    boolean cached() { return !fallback.isEmpty() && session.results().isEmpty(); }
+    boolean cached(String source) { return session.cached(source); }
+
+    private boolean hasPage(String site) {
+        int page = session.nextPage(site);
+        return page == 1 || (page > 1 && Sources.paged(site));
+    }
+
+    boolean canLoad() { return sites.keySet().stream().anyMatch(this::hasPage); }
 
     void more() {
         if (busy()) return;
-        int number = ++page;
         int request = token;
         String search = query();
-        remaining = sites.size();
-        status.clear();
         pending.clear();
         for (String site : sites.keySet()) {
-            // Reserve each place in the registry order, regardless of network timing.
-            session.accept(request, site, Collections.emptyList());
+            if (!hasPage(site)) continue;
+            int number = session.nextPage(site);
+            remaining++;
+            status.remove(site);
             pending.add(app.io.submit(() -> {
                 try {
                     List<Show> result = search.isEmpty() ? app.sources.catalog(site, number)
                             : app.sources.search(site, search, number);
-                    if (number == 1 && search.isEmpty() && !result.isEmpty()) store(site, result);
                     main.post(() -> completed(request, site, result, ""));
                 } catch (IOException | RuntimeException e) {
                     main.post(() -> completed(request, site, Collections.emptyList(),
@@ -89,7 +97,12 @@ final class Feed {
     }
 
     private void completed(int request, String site, List<Show> shows, String error) {
-        if (!session.accept(request, site, shows)) return;
+        if (!session.current(request)) return;
+        if (error.isEmpty()) {
+            boolean first = session.nextPage(site) == 1 && query().isEmpty();
+            session.accept(request, site, shows);
+            if (first && !shows.isEmpty()) store(site, shows);
+        }
         status.put(site, error);
         remaining--;
         changed.run();
@@ -103,16 +116,12 @@ final class Feed {
         } catch (JSONException ignored) { /* A cache write is optional. */ }
     }
 
-    private List<Show> readCache() {
-        List<List<Show>> rows = new ArrayList<>();
-        for (String site : sites.keySet()) {
-            try {
-                JSONArray data = new JSONArray(cache.getString(site, "[]"));
-                List<Show> entries = new ArrayList<>();
-                for (int i = 0; i < data.length(); i++) entries.add(Show.fromJson(data.getJSONObject(i)));
-                rows.add(entries);
-            } catch (JSONException ignored) { /* Ignore only the damaged site's cache. */ }
-        }
-        return Catalog.mix(rows);
+    private List<Show> readCache(String site) {
+        List<Show> entries = new ArrayList<>();
+        try {
+            JSONArray data = new JSONArray(cache.getString(site, "[]"));
+            for (int i = 0; i < data.length(); i++) entries.add(Show.fromJson(data.getJSONObject(i)));
+        } catch (JSONException ignored) { /* Keep the valid prefix of a damaged site cache. */ }
+        return entries;
     }
 }

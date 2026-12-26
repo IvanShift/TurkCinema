@@ -1,0 +1,74 @@
+# Turk Cinema
+
+A remote-first Android TV client for Turkish series. The app opens into a native catalogue. It combines five independent providers and uses Media3 for direct media. Compatible third-party embeds run in a restricted WebView.
+
+**Requirements** — Android 9 or newer, an internet connection, a D-pad remote with OK and Back, and a working Android System WebView for embedded players. The interface defaults to Russian. Choose **Настройки → Язык → English** to switch languages. Show names, plot summaries and provider-supplied video stay in their original language.
+
+## Install on a TV
+
+For private testing, send only the signed `TurkCinema-debug.apk` file. The recipient needs no signing key, GitHub account or development tools. Keep the original developer keystore private and backed up. A fresh installation starts with an empty library.
+
+1. Download the APK from a successful build or use the locally built file. Extract the APK first if you downloaded a GitHub artifact.
+2. Copy the APK to the TV box, for example via a USB drive. Open it with a file manager. If Android prompts for permission, allow installs for that file manager and revoke that permission afterwards.
+3. Launch **Turk Cinema** from the TV home screen. For updates, install the new APK over the existing app. If Android reports a signature conflict, ask for a build signed with the original key. Uninstalling clears local history and favorites.
+
+An ADB install on a test device already connected to your PC is also possible.
+
+```powershell
+adb install -r .\app\build\outputs\apk\debug\app-debug.apk
+```
+
+## Use the remote
+
+| Where | What to press |
+| --- | --- |
+| Home | Arrows move the mint focus. OK opens the selected show. Up from the first row opens the filters. Back from the grid jumps to the top navigation. |
+| Sources | Select one provider or all. The source counter opens loading status and refresh. Load more requests the next page where supported. |
+| Search | Use the on-screen keyboard. Switch layouts, enter spaces and numbers, delete or clear, then choose Search. |
+| Show | Choose a season and episode or select Continue. A question mark means that an older episode link is checked on demand. The heart toggles favorites. |
+| Playing | OK pauses or resumes. Left and right seek by ten seconds. Hold for longer jumps. |
+| Player menu | Up or down opens options. Left and right move between available actions. OK applies the action. Back closes the menu, then returns to the show. |
+| Settings | Change language, enable or disable autoplay, or view the controls. |
+
+Use **Find on other sites** if a provider has no playable episodes. The same title can have different numbering or voice tracks on each site. History is kept separately so that moving between providers does not corrupt a bookmark.
+
+## Provider coverage
+
+The following checks used a Windows-hosted Android TV API 36 emulator. Outcomes depend on the site, episode, region, connectivity and installed WebView. These checks are examples, not a guarantee for every episode.
+
+| Adapter | Catalogue and search | Playback observed |
+| --- | --- | --- |
+| TurokTV | Single listing with local title matching. Older episode links are verified when selected. | First episode of “Далекий город” started in the embedded player. |
+| RuTurkSerial | Local matching on provider listing pages. Use Load more to search additional pages. | First episode of “Невеста” started in the embedded player. |
+| TurSerial | Provider search with title filtering. | “Невеста” played in Media3. Tested pause, seek, resume, quality, scaling, manual next and automatic progression from episode 2 to 3. The alternate embed returned an error. |
+| TurkishTV | Provider search and a multi-season episode picker. | The tested Kodik embed for “Невеста” season 2 episode 1 reported that the page was unavailable. |
+| HD TurkSerial | Provider search and metadata. | Two tested entries exposed only trailers. They did not count as full episodes. |
+
+Genre and year filters use the information on loaded pages. Some listings omit these fields. Opening a show can fill in missing metadata during the current session. A single numbered sequence is displayed as season 1 if the provider publishes no separate seasons.
+
+A web player can implement its own controls and may not expose time, quality or completion. Autoplay requires a confirmed end event. The Android player chooser is offered for direct HTTPS media only. External apps can require additional headers, and Turk Cinema cannot rely on receiving their progress or completion events. No third-party video app was installed on the test emulator.
+
+Favorites, settings and history are local to the device. The app caches recent listing data and images, and stores the most recent playback session for process recovery. There is no account or video download feature. As with visiting a site, catalogue, image and video hosts receive network requests, and embedded players can load third-party content.
+
+## Develop and build
+
+On the original development PC, run `.\build-tv.ps1` in PowerShell to use the isolated toolchain and signing identity under `.tools`. It runs the checks and copies the APK to `dist/TurkCinema-debug.apk`.
+
+On a fresh checkout, use JDK 17, Android SDK platform 35, build tools 35.0.0 and platform tools. Set `ANDROID_HOME` or configure the SDK path in your local Android Studio installation. Run from the repository root.
+
+```powershell
+.\gradlew.bat testDebugUnitTest lintDebug assembleDebug --continue
+```
+
+The installable test build is `app/build/outputs/apk/debug/app-debug.apk`. The project uses the checked-in Gradle wrapper. Machine-local SDKs and signing keys are ignored. The bundled workflow produces debug APKs for private testing. See [GitHub setup and compatible updates](docs/GITHUB.md).
+
+## Extend the catalogue
+
+1. Read [SourceAdapter](app/src/main/java/app/turkcinema/sources/SourceAdapter.java). For another DataLife Engine template, extend [DleSite](app/src/main/java/app/turkcinema/sources/DleSite.java) and override the differing selectors. [TurSerial](app/src/main/java/app/turkcinema/sources/TurSerial.java) is a compact example.
+2. Register the adapter once in [Sources](app/src/main/java/app/turkcinema/sources/Sources.java). That registry supplies the application’s list of sites. Keep adapters stateless because requests run concurrently.
+3. Reuse [Pages](app/src/main/java/app/turkcinema/sources/Pages.java) for HTTPS and same-site redirect checks. Keep host-specific player extraction in the sources package. Return ordered episodes and label direct versus embedded streams explicitly. Never treat trailers as episodes.
+4. Add synthetic markup cases in [SourcesTest](app/src/test/java/app/turkcinema/sources/SourcesTest.java) and verify a live example separately. Unit tests must be independent of network availability.
+
+[Catalog](app/src/main/java/app/turkcinema/Catalog.java) owns title matching, filtering, merging and page state. [Feed](app/src/main/java/app/turkcinema/Feed.java) coordinates requests and cache replacement. [Library](app/src/main/java/app/turkcinema/Library.java) owns device storage. The TV activities use shared focus and style helpers. PlayerActivity owns the lifecycle and delegates to PlayerNative, PlayerWeb, PlayerRemote and PlayerControls.
+
+[Release plan](PLAN.md) · [Implementation checklist](docs/superpowers/plans/2026-12-26-turk-cinema.md) · [GitHub Actions](.github/workflows/android.yml)

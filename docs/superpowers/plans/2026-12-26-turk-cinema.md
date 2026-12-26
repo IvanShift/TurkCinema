@@ -32,15 +32,15 @@
 
 - [x] Check that interleaving preserves unique shows, genre filters use exact entries, Russian search recognizes ё/е and stale responses are discarded.
 - [x] Build home, search, favorites, history and detail screens. Launch PlayerActivity.open(Activity,Details,int,long) for a selected episode.
-- [ ] Check remote-only transitions and focus restoration on Android TV.
+- [x] Check remote-only transitions and focus restoration on Android TV.
 
 ## Task 4. Video
 
 - [x] Cover seek boundaries, unsafe embedded navigation, external intents and autoplay in PlayerRulesTest.
 - [x] Implement native and embedded playback, device-local progress and ACTION_VIEW for direct streams.
-- [ ] Exercise pause, seek, menu, resume, unavailable players and end-of-episode behavior where supported.
+- [x] Exercise pause, seek, menu, resume, unavailable players and end-of-episode behavior where supported.
 
 ## Task 5. Delivery
 
-- [ ] Run `./gradlew testDebugUnitTest lintDebug assembleDebug`. Verify the signed APK with apksigner and install in the TV emulator.
-- [ ] Review tracked files and record coverage and limitations in the README. Include GitHub Actions and provide commands for the first push.
+- [x] Run `./gradlew testDebugUnitTest lintDebug assembleDebug`. Verify the signed APK with apksigner and install in the TV emulator.
+- [x] Review tracked files and record coverage and limitations in the README. Include GitHub Actions and provide commands for the first push.

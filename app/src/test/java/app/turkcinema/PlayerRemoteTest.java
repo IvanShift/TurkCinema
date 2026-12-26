@@ -7,6 +7,15 @@ import static app.turkcinema.PlayerRemote.*;
 import static org.junit.Assert.assertEquals;
 
 public class PlayerRemoteTest {
+    @Test public void loadingTracksBeforeFirstMenuOpenSelectsFirstAvailableOption() {
+        int stream = focus(0, false, 5, i -> i == 2);
+        assertEquals(2, stream);
+        assertEquals(0, focus(stream, false, 5, i -> true));
+        assertEquals(2, focus(stream, true, 5, i -> true));
+        assertEquals(1, focus(stream, true, 5, i -> i == 1 || i == 3));
+        assertEquals(-1, focus(stream, false, 5, i -> false));
+    }
+
     @Test public void lastEmbedWithoutOptionsRetainsAllFourDirections() {
         assertEquals(EMBED, resolve(KEYCODE_DPAD_UP, false, true, false));
         assertEquals(EMBED, resolve(KEYCODE_DPAD_DOWN, false, true, false));

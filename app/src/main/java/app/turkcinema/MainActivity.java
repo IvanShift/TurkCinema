@@ -3,7 +3,6 @@ package app.turkcinema;
 import android.app.AlertDialog;
 import android.content.Intent;
 import android.os.Bundle;
-import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
@@ -24,7 +23,7 @@ public final class MainActivity extends TvActivity {
     private TextView heading, source, genre, year, status, load, resume;
     private LinearLayout filters;
     private String site = "", category = "", date = "";
-    private boolean reset, firstResults;
+    private boolean reset, firstResults, interacted;
     private List<Show> raw = Collections.emptyList();
 
     @Override protected void onCreate(Bundle state) {
@@ -83,7 +82,7 @@ public final class MainActivity extends TvActivity {
         status = control(this::sourceStatus);
         load = control(() -> {
             if (feed.busy()) return;
-            if (feed.readyCount() == 0) feed.start(feed.query());
+            if (!feed.canLoad()) feed.start(feed.query());
             else feed.more();
         });
         return bar;
@@ -109,6 +108,7 @@ public final class MainActivity extends TvActivity {
         tab = next;
         for (Tab key : tabs.keySet()) tabs.get(key).setSelected(key == tab);
         site = category = date = "";
+        interacted = false;
         firstResults = reset = true;
         if (online()) {
             heading.setText(tab == Tab.HOME ? getString(R.string.show_latest) : getString(R.string.search_title, query));
@@ -126,24 +126,26 @@ public final class MainActivity extends TvActivity {
         resume.setVisibility(tab == Tab.HOME && !library.continuing().isEmpty() ? View.VISIBLE : View.GONE);
         if (online()) {
             raw = feed.items();
-            source.setText((site.isEmpty() ? getString(R.string.all_sources) : feed.sites.get(site)) + "  ▾");
-            genre.setText((category.isEmpty() ? getString(R.string.genre) : category) + "  ▾");
-            year.setText((date.isEmpty() ? getString(R.string.year) : date) + "  ▾");
+            source.setText(getString(R.string.dropdown, site.isEmpty() ? getString(R.string.all_sources) : feed.sites.get(site)));
+            genre.setText(getString(R.string.dropdown, category.isEmpty() ? getString(R.string.genre)
+                    : Catalog.genreLabel(category, library.language())));
+            year.setText(getString(R.string.dropdown, date.isEmpty() ? getString(R.string.year) : date));
             status.setText(getString(R.string.status, feed.readyCount(), feed.sites.size()));
-            load.setText(feed.busy() ? "…" : getString(feed.readyCount() > 0 ? R.string.more : R.string.retry));
-            if (tab == Tab.HOME) heading.setText(feed.cached() && !feed.busy() ? R.string.cached : R.string.show_latest);
+            int action = !feed.canLoad() ? R.string.refresh : feed.readyCount() > 0 ? R.string.more : R.string.retry;
+            load.setText(feed.busy() ? "…" : getString(action));
+            boolean cached = site.isEmpty() ? feed.readyCount() == 0 && !raw.isEmpty() : feed.cached(site);
+            if (tab == Tab.HOME) heading.setText(cached && !feed.busy() ? R.string.cached : R.string.show_latest);
         } else raw = tab == Tab.HISTORY ? library.history() : library.favorites();
 
         List<Show> items = Catalog.filter(raw, site, category, date);
-        grid.update(items, tab == Tab.HISTORY, reset);
+        grid.update(items, tab == Tab.HISTORY, reset || !interacted);
         reset = false;
         if (items.isEmpty()) {
             spotlight.show(null, getString(emptyMessage()));
             if (getCurrentFocus() == null || grid.hasFocus()) tabs.get(tab).requestFocus();
         } else if (firstResults) {
             firstResults = false;
-            if (getCurrentFocus() == null || getCurrentFocus() == tabs.get(tab)
-                    || getCurrentFocus() == tabs.get(Tab.SEARCH)) grid.requestFocus();
+            if (!interacted) grid.requestFocus();
         }
     }
 
@@ -168,8 +170,11 @@ public final class MainActivity extends TvActivity {
     }
 
     private void chooseFacet(int title, int all, List<String> options, String current, Consumer<String> change) {
-        options.add(0, getString(all));
-        ui.choose(getString(title), options, Math.max(0, options.indexOf(current)), index -> {
+        options.add(0, "");
+        List<String> names = new ArrayList<>(options);
+        if (title == R.string.genre) names.replaceAll(value -> Catalog.genreLabel(value,library.language()));
+        names.set(0,getString(all));
+        ui.choose(getString(title), names, Math.max(0, options.indexOf(current)), index -> {
             change.accept(index == 0 ? "" : options.get(index));
             reset = true;
             render();
@@ -184,6 +189,7 @@ public final class MainActivity extends TvActivity {
             String line = problem == null ? getString(R.string.loading) :
                     problem.isEmpty() ? getString(R.string.loaded, Catalog.filter(raw,domain,"","").size()) :
                             getString("403".equals(problem) ? R.string.blocked : R.string.unavailable);
+            if (feed.cached(domain)) line += "   ·   " + getString(R.string.cached);
             labels.add(feed.sites.get(domain) + "    ·    " + line);
         }
         labels.add(getString(R.string.refresh));
@@ -201,7 +207,10 @@ public final class MainActivity extends TvActivity {
         List<Show> items = library.continuing();
         if (items.size() == 1) { open(items.get(0)); return; }
         List<String> titles = new ArrayList<>();
-        for (Show item : items) titles.add(item.title + "  ·  " + ShowText.progress(this, library.last(item)));
+        for (Show item : items) {
+            Library.Record last = library.last(item);
+            titles.add(item.title + "  ·  " + ShowText.source(item) + "\n" + ShowText.progress(this, last));
+        }
         ui.choose(getString(R.string.resume), titles, 0, index -> open(items.get(index)));
     }
 
@@ -226,6 +235,7 @@ public final class MainActivity extends TvActivity {
     }
 
     @Override public boolean dispatchKeyEvent(KeyEvent e) {
+        if (e.getAction() == KeyEvent.ACTION_DOWN) interacted = true;
         if (grid.hasFocus() && e.getAction() == KeyEvent.ACTION_DOWN
                 && e.getKeyCode() == KeyEvent.KEYCODE_DPAD_UP && grid.getSelectedItemPosition() < grid.getNumColumns()) {
             (online() ? source : tabs.get(tab)).requestFocus();
@@ -251,7 +261,13 @@ public final class MainActivity extends TvActivity {
         super.onActivityResult(request, result, data);
         if (result == RESULT_OK && data != null && data.hasExtra("search")) {
             search(data.getStringExtra("search"));
-        } else render();
+        } else {
+            if (data != null && data.hasExtra("item")) {
+                Show opened = DetailActivity.readItem(data);
+                if (opened != null) feed.remember(opened);
+            }
+            render();
+        }
     }
 
     @Override protected void onDestroy() {

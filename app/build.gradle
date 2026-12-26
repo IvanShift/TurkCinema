@@ -5,6 +5,9 @@ plugins {
 android {
     namespace 'app.turkcinema'
     compileSdk 35
+    bundle {
+        language { enableSplit = false }
+    }
     defaultConfig {
         applicationId 'app.turkcinema'
         minSdk 28

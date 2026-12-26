@@ -4,7 +4,11 @@
     <string name="player_not_found">No compatible video for this episode. Try another source.</string>
     <string name="player_failed">Playback failed. Check your connection or try another source.</string>
     <string name="player_lost">Reopen the episode from the series page.</string>
-    <string name="player_retry">OK  ·  Retry     Back  ·  Series</string>
+    <string name="player_retry">OK · Retry\nBack · Series</string>
+    <string name="player_error">%1$s\n\n%2$s</string>
+    <string name="player_retry_stream">←  Switch player</string>
+    <string name="player_retry_next">→  Next episode</string>
+    <string name="player_play_action">OK  ·  %1$s</string>
     <string name="player_season">Season %1$d  ·  Episode %2$d</string>
     <string name="player_play">Play</string>
     <string name="player_pause">Pause</string>
@@ -18,8 +22,8 @@
     <string name="player_external">Open in another player</string>
     <string name="player_missing">No other video player is available.</string>
     <string name="player_external_hint">↑  Open in another player</string>
-    <string name="player_hint">← →  10 s     ↑ ↓  Options</string>
-    <string name="player_menu_hint">← →  Choose     OK  Change     ↑ ↓  Seek</string>
+    <string name="player_hint">← → 10 s\u2003\u2003↑ ↓ Options</string>
+    <string name="player_menu_hint">← → Choose\u2003\u2003OK Change\u2003\u2003↑ ↓ Seek</string>
     <string name="player_embed">Use the arrows and OK in the embedded player.</string>
-    <string name="player_embed_options">↑  Options</string>
+    <string name="player_embed_options">%1$s    ↑  Options</string>
 </resources>

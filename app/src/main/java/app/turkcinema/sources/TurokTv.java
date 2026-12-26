@@ -1,6 +1,5 @@
 package app.turkcinema.sources;
 
-import app.turkcinema.Catalog;
 import app.turkcinema.Models.Episode;
 import app.turkcinema.Models.Show;
 import app.turkcinema.Models.Stream;
@@ -25,25 +24,23 @@ final class TurokTv extends DleSite {
 
     TurokTv() { super("turoktv.com", "TurokTV"); }
 
-    @Override String links() { return "article.navodchik > a[href], .carousel_mainnews .carousel_news a.thumbnail[href]"; }
+    @Override String links(Document doc) {
+        String cards = "article.navodchik > a[href], .carousel_mainnews .carousel_news a.thumbnail[href]";
+        return doc.selectFirst(cards) == null ? super.links(doc) : cards;
+    }
 
-    @Override boolean accepts(String path) { return path.matches("/[^/]+/"); }
-
-    @Override public List<Show> catalog(Document doc) {
-        if (!doc.select(links()).isEmpty()) return super.catalog(doc);
-        return new DleSite(domain(), name()).catalog(doc);
+    @Override boolean accepts(Element link, String path) {
+        return path.matches("/[^/]+/") || (super.accepts(link, path) && numberInUrl(link.absUrl("href")) == 0);
     }
 
     // All posters are on the front page. The site's search engine returns individual episodes.
+    @Override public boolean paged() { return false; }
+
     @Override public List<Show> loadCatalog(Pages pages, int page) throws IOException {
         return page == 1 ? super.loadCatalog(pages, page) : Collections.emptyList();
     }
 
-    @Override public String searchUrl(String query, int page) { return catalogUrl(1); }
-
-    @Override public List<Show> search(Pages pages, String query, int page) throws IOException {
-        return Catalog.match(loadCatalog(pages, page), query);
-    }
+    @Override boolean localSearch() { return true; }
 
     @Override List<Episode> episodes(Document doc, Pages pages) {
         TreeMap<Integer, Episode> entries = new TreeMap<>();
@@ -71,7 +68,7 @@ final class TurokTv extends DleSite {
                 if (!page.absUrl("href").equals(root + lastPage + "/")) continue;
                 for (int number = 1; number < earliest; number++) {
                     int index = 1 + (latest - number) / count;
-                    entries.put(number, new Episode(1, number, "?", root + index + "/", Collections.emptyList()));
+                    entries.put(number, new Episode(1, number, Episode.PROVISIONAL, root + index + "/", Collections.emptyList()));
                 }
                 break;
             }
@@ -81,7 +78,7 @@ final class TurokTv extends DleSite {
 
     @Override public List<Stream> resolve(Pages pages, Episode episode) throws IOException {
         String url = episode.url;
-        if ("?".equals(episode.label)) {
+        if (Episode.PROVISIONAL.equals(episode.label)) {
             for (Episode candidate : episodes(pages.get(domain(), url), null)) {
                 if (candidate.number == episode.number) {
                     url = candidate.url;

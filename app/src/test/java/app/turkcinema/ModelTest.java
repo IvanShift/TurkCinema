@@ -44,4 +44,11 @@ public class ModelTest {
         assertEquals(-1, details.resumeIndex(2,1,true));
         assertEquals(-1, details.resumeIndex(99,10,false));
     }
+
+    @Test public void primaryButtonAlwaysTargetsTheSelectedSeason() {
+        assertEquals(1, details.startInSeason(2,0));
+        assertEquals(0, details.startInSeason(1,1));
+        assertEquals(1, details.startInSeason(2,-1));
+        assertEquals(1, details.startInSeason(2,1));
+    }
 }

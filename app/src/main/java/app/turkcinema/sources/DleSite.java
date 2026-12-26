@@ -8,6 +8,7 @@ import app.turkcinema.Models.Stream;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -41,6 +42,7 @@ class DleSite implements SourceAdapter {
     String paginationRoot() { return ""; }
 
     @Override public String searchUrl(String query, int page) {
+        if (localSearch()) return catalogUrl(page);
         HttpUrl.Builder url = new HttpUrl.Builder().scheme("https").host(domain)
                 .addPathSegment("index.php").addQueryParameter("do", "search")
                 .addQueryParameter("subaction", "search").addQueryParameter("story", query);
@@ -48,25 +50,31 @@ class DleSite implements SourceAdapter {
         return url.build().toString();
     }
 
+    boolean localSearch() { return false; }
+
+    @Override public List<Show> search(Pages pages, String query, int page) throws IOException {
+        return localSearch() ? loadCatalog(pages, page) : SourceAdapter.super.search(pages, query, page);
+    }
+
     void searchPage(HttpUrl.Builder url, int page) {
         url.addQueryParameter("search_start", Integer.toString(page));
     }
 
-    String links() {
+    String links(Document doc) {
         return "h3 a[href*=.html], h2 a[href*=.html], .short-title[href], a.th-in, a.poster__link";
     }
 
-    boolean accepts(String path) {
+    boolean accepts(Element link, String path) {
         return path.matches(".*/\\d+-.+\\.html") && !path.endsWith("-episode.html");
     }
 
     @Override public List<Show> catalog(Document doc) {
         Map<String, Show> result = new LinkedHashMap<>();
-        for (Element link : doc.select(links())) {
+        for (Element link : doc.select(links(doc))) {
             String target = link.absUrl("href");
             if (!Pages.onSite(domain, target)) continue;
             HttpUrl url = HttpUrl.get(target).newBuilder().fragment(null).build();
-            if (!accepts(url.encodedPath())) continue;
+            if (!accepts(link, url.encodedPath())) continue;
             Element card = link.closest(".short-item, .poster, .th-item, a.th-in, article, .shortstory, .carousel_news");
             if (card == null) card = link.parent() != null ? link.parent().parent() : null;
             if (card == null) card = link;

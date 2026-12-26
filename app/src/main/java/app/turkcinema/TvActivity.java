@@ -5,7 +5,7 @@ import android.content.Context;
 import android.os.Bundle;
 import android.view.View;
 
-/** Common configuration for the library and series screens. */
+/** Shared locale, display and application services for all TV screens. */
 abstract class TvActivity extends Activity {
     TvUi ui;
     CinemaApp app;

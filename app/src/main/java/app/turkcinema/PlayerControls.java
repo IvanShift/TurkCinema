@@ -15,6 +15,7 @@ import static app.turkcinema.TvUi.*;
 final class PlayerControls extends LinearLayout {
     enum Action { QUALITY, SIZE, STREAM, NEXT, EXTERNAL }
 
+    private static final Action[] ACTIONS = Action.values();
     private final TvUi ui;
     private final TextView title, subtitle, hint, elapsed, total, play;
     private final LinearLayout timeline, options;
@@ -55,7 +56,7 @@ final class PlayerControls extends LinearLayout {
         play = actionLabel();
         addView(play, new LayoutParams(WRAP, ui.dp(36)));
         options = ui.row();
-        for (Action action : Action.values()) {
+        for (Action action : ACTIONS) {
             TextView button = actionLabel();
             button.setVisibility(GONE);
             buttons.put(action, button);
@@ -93,15 +94,16 @@ final class PlayerControls extends LinearLayout {
 
     void ready(boolean hasTimeline) {
         timeline.setVisibility(hasTimeline ? VISIBLE : GONE);
-        if (selected() == null) move(1);
-        if (selected() == null) menu = false;
+        selection = PlayerRemote.focus(selection, menu, ACTIONS.length,
+                i -> buttons.get(ACTIONS[i]).getVisibility() == VISIBLE);
+        if (selection < 0) menu = false;
         render();
     }
 
     void update(long position, long duration, boolean isPlaying, boolean completed) {
         playing = isPlaying;
-        play.setText("OK   " + getContext().getString(completed ? R.string.player_replay :
-                isPlaying ? R.string.player_pause : R.string.player_play));
+        int label = completed ? R.string.player_replay : isPlaying ? R.string.player_pause : R.string.player_play;
+        play.setText(getContext().getString(R.string.player_play_action, getContext().getString(label)));
         elapsed.setText(PlayerRules.time(position));
         total.setText(duration > 0 ? PlayerRules.time(duration) : "–:–");
         LayoutParams p = (LayoutParams) progress.getLayoutParams();
@@ -112,7 +114,8 @@ final class PlayerControls extends LinearLayout {
     boolean inMenu() { return menu; }
 
     Action selected() {
-        Action action = Action.values()[selection];
+        if (selection < 0) return null;
+        Action action = ACTIONS[selection];
         return buttons.get(action).getVisibility() == VISIBLE ? action : null;
     }
 
@@ -140,8 +143,9 @@ final class PlayerControls extends LinearLayout {
         }
         if (menu) hint.setText(R.string.player_menu_hint);
         else if (hasTimeline) hint.setText(R.string.player_hint);
-        else hint.setText(getContext().getString(R.string.player_embed)
-                + (selected() != null ? "     " + getContext().getString(R.string.player_embed_options) : ""));
+        else if (selected() == null) hint.setText(R.string.player_embed);
+        else hint.setText(getContext().getString(R.string.player_embed_options,
+                    getContext().getString(R.string.player_embed)));
     }
 
     private void highlight(TextView button, boolean focused) {

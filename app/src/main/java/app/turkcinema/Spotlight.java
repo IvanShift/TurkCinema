@@ -1,5 +1,7 @@
 package app.turkcinema;
 
+import android.graphics.Matrix;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.text.TextUtils;
 import android.view.Gravity;
@@ -20,8 +22,22 @@ final class Spotlight extends FrameLayout {
         super(host);
         this.host = host;
         TvUi ui = host.ui;
-        art = new ImageView(host);
-        art.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        // Most posters put the cast above the centre. Keep that region visible in a wide TV crop.
+        art = new ImageView(host) {
+            private final Matrix crop = new Matrix();
+
+            @Override protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+                super.onLayout(changed,left,top,right,bottom);
+                Drawable image = getDrawable();
+                if (image == null || image.getIntrinsicHeight() < 1 || image.getIntrinsicWidth() < 1) return;
+                float width = image.getIntrinsicWidth(), height = image.getIntrinsicHeight();
+                float scale = Math.max(getWidth()/width, getHeight()/height);
+                crop.setScale(scale, scale);
+                crop.postTranslate((getWidth()-width*scale)*0.5f, (getHeight()-height*scale)*0.30f);
+                setImageMatrix(crop);
+            }
+        };
+        art.setScaleType(ImageView.ScaleType.MATRIX);
         addView(art, new LayoutParams(ui.dp(470), FILL, Gravity.END));
         FrameLayout shade = new FrameLayout(host);
         shade.setBackground(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
@@ -48,9 +64,11 @@ final class Spotlight extends FrameLayout {
 
     void show(Show item, String message) {
         host.app.posters.bind(art, item);
-        meta.setText(item == null ? "" : ShowText.metadata(item));
+        meta.setText(item == null ? "" : ShowText.metadata(item,host.library.language()));
         title.setText(item == null ? host.getString(R.string.app_name) : item.title);
         Library.Record record = item == null ? null : host.library.last(item);
-        summary.setText(item == null ? message : record != null ? ShowText.progress(host, record) : item.description);
+        String description = item == null ? message : item.description;
+        if (description.isEmpty()) description = host.getString(R.string.details_hint);
+        summary.setText(record == null ? description : ShowText.progress(host, record));
     }
 }

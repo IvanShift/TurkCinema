@@ -50,11 +50,13 @@ final class Library {
         return "pos:" + show.id() + ":" + episode.season + ":" + episode.number;
     }
 
-    void saveProgress(Show show, Episode episode, long positionMs, long durationMs, boolean completed) {
+    void saveProgress(Show show, Episode episode, long positionMs, long durationMs,
+                      boolean completed, boolean hasNext) {
         try {
             long position = completed ? 0 : PlayerRules.resume(positionMs, durationMs);
             JSONObject value = entry(show).put("season", episode.season).put("number", episode.number)
-                    .put("position", position).put("duration", durationMs).put("completed", completed);
+                    .put("position", position).put("duration", durationMs).put("completed", completed)
+                    .put("hasNext", hasNext);
             progress.edit().putString(show.id(), value.toString())
                     .putLong(episodeKey(show, episode), position).apply();
         } catch (JSONException e) { throw new IllegalStateException(e); }
@@ -68,7 +70,7 @@ final class Library {
         final Show show;
         final int season, number;
         final long time, position, duration;
-        final boolean completed;
+        final boolean completed, hasNext;
 
         private Record(JSONObject obj) throws JSONException {
             show = Show.fromJson(obj.getJSONObject("show"));
@@ -78,6 +80,7 @@ final class Library {
             position = obj.optLong("position");
             duration = obj.optLong("duration");
             completed = obj.optBoolean("completed");
+            hasNext = obj.optBoolean("hasNext");
         }
 
         static Record read(String data) {
@@ -98,7 +101,7 @@ final class Library {
         for (Object raw : store.getAll().values()) {
             if (!(raw instanceof String)) continue;
             Record item = Record.read((String) raw);
-            if (item != null && !(unfinishedOnly && item.completed)) records.add(item);
+            if (item != null && (!unfinishedOnly || !item.completed || item.hasNext)) records.add(item);
         }
         records.sort(Comparator.comparingLong((Record item) -> item.time).reversed());
         List<Show> items = new ArrayList<>();

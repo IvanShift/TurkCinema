@@ -1,10 +1,17 @@
 package app.turkcinema;
 
 import static android.view.KeyEvent.*;
+import java.util.function.IntPredicate;
 
 enum PlayerRemote {
     SYSTEM, MENU, EMBED, REWIND, FORWARD, PREVIOUS_ACTION, NEXT_ACTION, ACTIVATE,
     TOGGLE_PLAY, PLAY, PAUSE, NEXT_EPISODE;
+
+    static int focus(int selected, boolean open, int count, IntPredicate visible) {
+        if (open && selected >= 0 && selected < count && visible.test(selected)) return selected;
+        for (int i = 0; i < count; i++) if (visible.test(i)) return i;
+        return -1;
+    }
 
     static PlayerRemote resolve(int key, boolean menu, boolean embed, boolean hasOptions) {
         menu &= hasOptions;

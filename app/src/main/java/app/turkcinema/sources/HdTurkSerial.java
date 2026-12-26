@@ -1,11 +1,13 @@
 package app.turkcinema.sources;
 
+import org.jsoup.nodes.Document;
+
 import okhttp3.HttpUrl;
 
 final class HdTurkSerial extends DleSite {
     HdTurkSerial() { super("hd.turkserial.pro", "HD TurkSerial"); }
 
-    @Override String links() { return "a.th-in[href]"; }
+    @Override String links(Document doc) { return "a.th-in[href]"; }
 
     @Override void searchPage(HttpUrl.Builder url, int page) {
         super.searchPage(url, page);

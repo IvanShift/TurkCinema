@@ -31,17 +31,29 @@ public final class DetailActivity extends TvActivity {
     private final List<Integer> seasons = new ArrayList<>();
     private final List<Integer> visible = new ArrayList<>();
     private int startIndex;
+    private int selectedSeason;
 
     static Intent intent(Context host, Show item) {
+        return withItem(new Intent(host, DetailActivity.class), item);
+    }
+
+    private static Intent withItem(Intent intent, Show item) {
         try {
-            return new Intent(host, DetailActivity.class).putExtra("item", item.toJson().toString());
+            return intent.putExtra("item", item.toJson().toString());
         } catch (JSONException invalid) { throw new IllegalArgumentException(invalid); }
+    }
+
+    static Show readItem(Intent intent) {
+        String data = intent.getStringExtra("item");
+        if (data == null) return null;
+        try { return Show.fromJson(new JSONObject(data)); }
+        catch (JSONException invalid) { return null; }
     }
 
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
-        try { item = Show.fromJson(new JSONObject(getIntent().getStringExtra("item"))); }
-        catch (JSONException invalid) { finish(); return; }
+        item = readItem(getIntent());
+        if (item == null) { finish(); return; }
         layout();
         load();
     }
@@ -130,7 +142,10 @@ public final class DetailActivity extends TvActivity {
     private void display(Details result) {
         if (isFinishing() || isDestroyed()) return;
         details = result;
-        if (result != null) item = result.show;
+        if (result != null) {
+            item = result.show;
+            setResult(RESULT_OK, withItem(new Intent(),item));
+        }
         updateLabels();
         play.setEnabled(true);
         if (details == null || details.episodes.isEmpty()) {
@@ -149,30 +164,37 @@ public final class DetailActivity extends TvActivity {
 
     private void updateLabels() {
         title.setText(item.title);
-        meta.setText(ShowText.metadata(item));
+        meta.setText(ShowText.metadata(item, library.language()));
         plot.setText(item.description.isEmpty() ? getString(R.string.no_plot) : item.description);
         synopsis.setVisibility(item.description.isEmpty() ? View.GONE : View.VISIBLE);
         boolean marked = library.favorite(item);
-        star.setText((marked ? "♥  " : "♡  ") + getString(marked ? R.string.marked : R.string.mark));
+        star.setText(marked ? R.string.marked : R.string.mark);
         star.setSelected(marked);
         if (details == null || details.episodes.isEmpty()) return;
         Library.Record record = library.last(item);
         int next = record == null ? -1 : details.resumeIndex(record.season,record.number,record.completed);
-        startIndex = Math.max(0,next);
+        startIndex = selectedSeason == 0 ? Math.max(0,next) : details.startInSeason(selectedSeason,next);
         Episode episode = details.episodes.get(startIndex);
-        String action = getString(next < 0 ? R.string.player_play : R.string.resume);
-        play.setText("▶  " + action + "  ·  " + getString(R.string.episode,episode.number));
-        message.setText(record == null ? getString(R.string.episodes) + "   ·   " + details.episodes.size()
-                : ShowText.progress(this,record));
+        boolean resume = next == startIndex || library.position(item,episode) > 0;
+        String action = getString(resume ? R.string.resume : R.string.player_play);
+        play.setText(getString(R.string.play_label, action, episode.number));
+        String info = record == null ? getString(R.string.episode_count, details.episodes.size())
+                : ShowText.progress(this,record);
+        if (details.episodes.stream().anyMatch(e -> Episode.PROVISIONAL.equals(e.label))) {
+            info += "   ·   " + getString(R.string.provisional);
+        }
+        message.setText(info);
         episodes.notifyDataSetChanged();
     }
 
     private void selectSeason(int selected) {
-        season.setText(getString(R.string.season, selected) + (seasons.size() > 1 ? "  ▾" : ""));
+        selectedSeason = selected;
+        String name = getString(R.string.season, selected);
+        season.setText(seasons.size() > 1 ? getString(R.string.dropdown, name) : name);
         visible.clear();
         for (int i = 0; i < details.episodes.size(); i++)
             if (details.episodes.get(i).season == selected) visible.add(i);
-        episodes.notifyDataSetChanged();
+        updateLabels();
         grid.setSelection(Math.max(0, visible.indexOf(startIndex)));
     }
 
@@ -218,8 +240,9 @@ public final class DetailActivity extends TvActivity {
             Episode episode = getItem(position);
             long resume = library.position(item,episode);
             label.setTextColor(resume > 0 ? MINT : TEXT);
-            label.setText(getString(R.string.episode,episode.number) +
-                    (resume > 0 ? "  ·  " + PlayerRules.time(resume) : ""));
+            String name = getString(R.string.episode,episode.number);
+            if (resume == 0 && !episode.label.isEmpty()) name += "  " + episode.label;
+            label.setText(resume > 0 ? getString(R.string.watched_time,name,PlayerRules.time(resume)) : name);
             return label;
         }
     }
