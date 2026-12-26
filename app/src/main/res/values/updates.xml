@@ -1,0 +1,19 @@
+<resources>
+    <string name="update_check">Check for updates</string>
+    <string name="update_automatic">Check automatically</string>
+    <string name="update_title">Turk Cinema update</string>
+    <string name="update_checking">Checking GitHub for updates…</string>
+    <string name="update_current">Turk Cinema is up to date.</string>
+    <string name="update_available">Turk Cinema %1$s is available</string>
+    <string name="update_offer">Installed version: %1$s. Download the update from GitHub (%2$.1f MB)? Android will ask you to confirm installation. Your favorites and history will be kept.</string>
+    <string name="update_later">Later</string>
+    <string name="update_install">Update</string>
+    <string name="update_progress">Downloading and checking the update… %1$d%%</string>
+    <string name="update_permission">Allow updates from Turk Cinema</string>
+    <string name="update_permission_help">In Android settings, allow Turk Cinema to install apps from this source. Then press Back to continue. You can turn this permission off after updating.</string>
+    <string name="update_denied">Installation is disabled for Turk Cinema. To try again, select Check for updates.</string>
+    <string name="update_unsupported">This TV could not open the Android installer or its settings. You can install the APK from GitHub Releases manually.</string>
+    <string name="update_check_failed">Could not check GitHub. Check your connection and try again later.</string>
+    <string name="update_download_failed">Could not download or verify the file. Check your connection and free storage, then try again.</string>
+    <string name="update_invalid">The package, version or signature did not match. Installation has been blocked.</string>
+</resources>

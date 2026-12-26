@@ -33,6 +33,20 @@ final class Library {
     boolean autoplay() { return prefs.getBoolean("autoplay", true); }
     void toggleAutoplay() { prefs.edit().putBoolean("autoplay", !autoplay()).apply(); }
 
+    boolean automaticChecks() { return prefs.getBoolean("checkUpdates", true); }
+    void toggleChecks() { prefs.edit().putBoolean("checkUpdates", !automaticChecks()).apply(); }
+    boolean checkDue() {
+        return UpdateSchedule.due(automaticChecks(), System.currentTimeMillis(),
+                prefs.getLong("updateSuccess", 0), prefs.getLong("updateAttempt", 0));
+    }
+
+    void recordCheck(boolean success) {
+        long now = System.currentTimeMillis();
+        SharedPreferences.Editor editor = prefs.edit().putLong("updateAttempt", now);
+        if (success) editor.putLong("updateSuccess", now);
+        editor.apply();
+    }
+
     boolean favorite(Show show) { return stars.contains(show.id()); }
 
     void toggle(Show show) {

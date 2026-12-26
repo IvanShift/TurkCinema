@@ -2,7 +2,7 @@
 
 A remote-first Android TV client for Turkish series. The app opens into a native catalogue. It combines five independent providers and uses Media3 for direct media. Compatible third-party embeds run in a restricted WebView.
 
-[Download the latest release](https://github.com/IvanShift/TurkCinema/releases/latest) · [Release notes for 0.1](docs/releases/v0.1.md) · [Build status](https://github.com/IvanShift/TurkCinema/actions)
+[Download the latest release](https://github.com/IvanShift/TurkCinema/releases/latest) · [Release notes](docs/releases) · [Build status](https://github.com/IvanShift/TurkCinema/actions)
 
 **Requirements** — Android 9 or newer, an internet connection, a D-pad remote with OK and Back, and a working Android System WebView for embedded players. The interface defaults to Russian. Choose **Настройки → Язык → English** to switch languages. Show names, plot summaries and provider-supplied video stay in their original language.
 
@@ -10,9 +10,17 @@ A remote-first Android TV client for Turkish series. The app opens into a native
 
 For installation or sharing, use the signed APK from **Releases → Assets**. The recipient needs no signing key, GitHub account or development tools. A fresh installation starts with an empty library. The Settings title shows the installed version.
 
-1. Download `TurkCinema-0.1.apk` or a newer release. The companion `.sha256` file is an optional checksum.
+1. Download the latest `TurkCinema-<version>.apk`. The companion `.sha256` file is an optional checksum.
 2. Copy the APK to the TV box, for example via a USB drive. Open it with a file manager. If Android prompts for permission, allow installs for that file manager and revoke that permission afterwards.
 3. Launch **Turk Cinema** from the TV home screen. For updates, install the new APK over the existing app. If Android reports a signature conflict, ask for a build signed with the original key. Uninstalling clears local history and favorites.
+
+## Update from the remote
+
+Version 0.1 needs one manual upgrade to 0.2 or later. From 0.2 onward, the app checks for stable releases on Home once a day. If a request fails, it can retry after an hour on a later visit. It does not run a background service or interrupt playback. Open **Settings → Check for updates** to check immediately. **Check automatically** turns scheduled checks on or off.
+
+Select **Update** to download the APK from GitHub. On the first update, Android may ask you to allow installation from this source. Allow Turk Cinema and press Back to continue. The app verifies the download, then Android asks you to confirm the installation. You can revoke this permission afterwards. Use **Later** to postpone or **Back** to cancel a download. If your device blocks installation from other apps, use the manual steps above.
+
+The [updater](app/src/main/java/app/turkcinema/updates) sends anonymous release requests to GitHub and stores the downloaded APK in the private app cache. No library or viewing data is sent to GitHub. It accepts only matching release assets with a verified checksum, the same package and signing certificate, and a higher Android version code. Only the system installer receives temporary read access to the verified file.
 
 An ADB install on a test device already connected to your PC is also possible.
 
@@ -30,7 +38,7 @@ adb install -r .\app\build\outputs\apk\debug\app-debug.apk
 | Show | Choose a season and episode or select Continue. A question mark means that an older episode link is checked on demand. The heart toggles favorites. |
 | Playing | OK pauses or resumes. Left and right seek by ten seconds. Hold for longer jumps. |
 | Player menu | Up or down opens options. Left and right move between available actions. OK applies the action. Back closes the menu, then returns to the show. |
-| Settings | Change language, enable or disable autoplay, or view the controls. |
+| Settings | Change language, adjust autoplay, check for updates, toggle automatic checks or view the controls. |
 
 Use **Find on other sites** if a provider has no playable episodes. The same title can have different numbering or voice tracks on each site. History is kept separately so that moving between providers does not corrupt a bookmark.
 

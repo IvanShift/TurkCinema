@@ -18,6 +18,7 @@ public final class MainActivity extends TvActivity {
     private final Map<Tab,TextView> tabs = new EnumMap<>(Tab.class);
     private Tab tab = Tab.HOME;
     private Feed feed;
+    private UpdateController updates;
     private Spotlight spotlight;
     private PosterGrid grid;
     private TextView heading, source, genre, year, status, load, resume;
@@ -28,6 +29,7 @@ public final class MainActivity extends TvActivity {
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
+        updates = new UpdateController(this, state);
         feed = new Feed(app, this::render);
         LinearLayout screen = ui.column();
         screen.addView(header(), FILL, ui.dp(61));
@@ -97,7 +99,8 @@ public final class MainActivity extends TvActivity {
         return button;
     }
 
-    private boolean online() { return tab == Tab.HOME || tab == Tab.SEARCH; }
+    boolean onHomeScreen() { return tab == Tab.HOME; }
+    private boolean online() { return onHomeScreen() || tab == Tab.SEARCH; }
 
     private void search(String value) {
         String query = value.trim();
@@ -113,6 +116,7 @@ public final class MainActivity extends TvActivity {
         if (online()) {
             heading.setText(tab == Tab.HOME ? getString(R.string.show_latest) : getString(R.string.search_title, query));
             feed.start(query);
+            if (onHomeScreen() && hasWindowFocus()) updates.homeFocused();
         } else {
             feed.cancel();
             heading.setText(tabs.get(tab).getText());
@@ -214,10 +218,16 @@ public final class MainActivity extends TvActivity {
         ui.choose(getString(R.string.resume), titles, 0, index -> open(items.get(index)));
     }
 
+    private String toggleLabel(int label, boolean enabled) {
+        return getString(label) + "   ·   " + getString(enabled ? R.string.on_label : R.string.off_label);
+    }
+
     private void settings() {
         String language = "ru".equals(library.language()) ? "Русский" : "English";
         List<String> choices = Arrays.asList(getString(R.string.language) + "   ·   " + language,
-                getString(R.string.autoplay) + "   ·   " + getString(library.autoplay() ? R.string.on_label : R.string.off_label),
+                toggleLabel(R.string.autoplay, library.autoplay()),
+                getString(R.string.update_check),
+                toggleLabel(R.string.update_automatic, library.automaticChecks()),
                 getString(R.string.controls));
         ui.choose(getString(R.string.settings_version, BuildConfig.VERSION_NAME), choices, -1, index -> {
             if (index == 0) {
@@ -229,9 +239,35 @@ public final class MainActivity extends TvActivity {
             } else if (index == 1) {
                 library.toggleAutoplay();
                 settings();
+            } else if (index == 2) {
+                updates.checkNow();
+            } else if (index == 3) {
+                library.toggleChecks();
+                updates.onPreferenceChanged();
+                settings();
             } else new AlertDialog.Builder(this).setTitle(R.string.controls).setMessage(R.string.help_text)
                     .setPositiveButton(android.R.string.ok,null).show();
         });
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        updates.resume();
+    }
+
+    @Override public void onWindowFocusChanged(boolean focused) {
+        super.onWindowFocusChanged(focused);
+        if (focused && updates != null) updates.homeFocused();
+    }
+
+    @Override protected void onPause() {
+        updates.pause();
+        super.onPause();
+    }
+
+    @Override protected void onSaveInstanceState(Bundle state) {
+        updates.save(state);
+        super.onSaveInstanceState(state);
     }
 
     @Override public boolean dispatchKeyEvent(KeyEvent e) {

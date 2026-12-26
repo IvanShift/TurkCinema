@@ -1,0 +1,19 @@
+<resources>
+    <string name="update_check">Проверить обновления</string>
+    <string name="update_automatic">Проверять автоматически</string>
+    <string name="update_title">Обновление Turk Cinema</string>
+    <string name="update_checking">Проверяем обновления на GitHub…</string>
+    <string name="update_current">Установлена последняя версия Turk Cinema.</string>
+    <string name="update_available">Доступна новая версия Turk Cinema %1$s</string>
+    <string name="update_offer">Сейчас установлена версия %1$s. Скачать обновление с GitHub (%2$.1f МБ)? Android попросит подтвердить установку. Избранное и история сохранятся.</string>
+    <string name="update_later">Позже</string>
+    <string name="update_install">Обновить</string>
+    <string name="update_progress">Скачиваем и проверяем обновление… %1$d%%</string>
+    <string name="update_permission">Разрешите обновления из Turk Cinema</string>
+    <string name="update_permission_help">В настройках Android выберите Turk Cinema и разрешите установку из этого источника. Затем нажмите «Назад», чтобы продолжить. После обновления разрешение можно отключить.</string>
+    <string name="update_denied">Установка из Turk Cinema запрещена. Чтобы повторить попытку, выберите «Проверить обновления».</string>
+    <string name="update_unsupported">На этом телевизоре не удалось открыть установщик или настройки Android. Можно установить APK вручную из раздела Releases на GitHub.</string>
+    <string name="update_check_failed">Не удалось проверить обновления на GitHub. Проверьте интернет и попробуйте позже.</string>
+    <string name="update_download_failed">Не удалось скачать или проверить файл. Проверьте подключение к интернету и свободное место, затем попробуйте ещё раз.</string>
+    <string name="update_invalid">Приложение, версия или подпись не совпадают. Установка заблокирована.</string>
+</resources>

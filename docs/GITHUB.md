@@ -20,18 +20,20 @@ The release environment assumes a single trusted maintainer. Before granting wri
 
 ## Subsequent releases
 
-1. On main, increment `versionCode` and set `versionName` in [app/build.gradle](../app/build.gradle). For example, use code 3 and name `0.2`. The Settings title reads the same value.
-2. Write `docs/releases/v0.2.md` using the [first release](releases/v0.1.md) as a guide. Commit the changes and create an annotated tag.
+1. On main, increment `versionCode` and set `versionName` in [app/build.gradle](../app/build.gradle). For example, use code 4 and name `0.3`. The Settings title and the updater read the same value.
+2. Write `docs/releases/v0.3.md` using the [previous release](releases/v0.2.md) as a guide. Commit the changes and create an annotated tag.
 3. Publish the tag from a clean checkout. The setup option is only needed when first configuring the original key.
 
 ```powershell
-git add -- app/build.gradle docs/releases/v0.2.md
-git commit -m "Prepare Turk Cinema 0.2"
-git tag -a v0.2 -m "Turk Cinema 0.2"
-.\scripts\Publish-Release.ps1 -Tag v0.2
+git add -- app/build.gradle docs/releases/v0.3.md
+git commit -m "Prepare Turk Cinema 0.3"
+git tag -a v0.3 -m "Turk Cinema 0.3"
+.\scripts\Publish-Release.ps1 -Tag v0.3
 ```
 
 ## Verify the result
+
+Keep the tag, filenames and release status consistent. The in-app updater reads the latest stable release from `IvanShift/TurkCinema`, expects `v<version>`, `TurkCinema-<version>.apk` and a SHA-256 digest, and validates the APK against the installed app. Forks must update the repository, allowed release asset path and signing identity together.
 
 Open [Actions](https://github.com/IvanShift/TurkCinema/actions) and select the tag run. Both build and publish must succeed. Check the release page and download the APK and checksum. The debug artifact on the branch run has a different signing identity. Do not install it as an update to a release.
 
