@@ -26,6 +26,15 @@ import java.util.Set;
 
 /** The OS owns permission changes, update confirmation and final package verification. */
 public final class ApkInstaller {
+    // Android 9 and 10 need GET_SIGNATURES to collect certificates for an APK on disk.
+    // Only SigningInfo is trusted for comparisons, including rotated and multiple signers.
+    @SuppressWarnings("deprecation")
+    static final int ARCHIVE_FLAGS = PackageManager.GET_SIGNATURES | PackageManager.GET_SIGNING_CERTIFICATES;
+
+    public enum Verification {
+        VERIFIED, UNREADABLE, DEBUG_BUILD, WRONG_PACKAGE, WRONG_VERSION, WRONG_SIGNATURE
+    }
+
     private ApkInstaller() {}
 
     public static final class UpdateFiles extends FileProvider {}
@@ -102,18 +111,26 @@ public final class ApkInstaller {
     }
 
     /** Parse the signed archive on a worker thread. Fail closed on incomplete package metadata. */
-    public static boolean verify(Context context, File apk, String expectedVersion) {
+    public static Verification verify(Context context, File apk, String expectedVersion) {
         try {
-            if (!privateApk(context, apk)) return false;
+            if (!privateApk(context, apk)) return Verification.UNREADABLE;
             PackageManager pm = context.getPackageManager();
-            int flags = PackageManager.GET_SIGNING_CERTIFICATES;
-            PackageInfo current = pm.getPackageInfo(context.getPackageName(), flags);
-            PackageInfo candidate = pm.getPackageArchiveInfo(apk.getAbsolutePath(), flags);
-            Identity installed = Identity.read(current);
-            return installed != null && installed.accepts(Identity.read(candidate), expectedVersion);
+            PackageInfo current = pm.getPackageInfo(context.getPackageName(), PackageManager.GET_SIGNING_CERTIFICATES);
+            PackageInfo candidate = pm.getPackageArchiveInfo(apk.getAbsolutePath(), ARCHIVE_FLAGS);
+            return compare(Identity.read(current), Identity.read(candidate), expectedVersion);
         } catch (PackageManager.NameNotFoundException | RuntimeException invalid) {
-            return false;
+            return Verification.UNREADABLE;
         }
+    }
+
+    static Verification compare(Identity installed, Identity candidate, String expectedVersion) {
+        if (installed == null || candidate == null || installed.signers.isEmpty() || candidate.signers.isEmpty())
+            return Verification.UNREADABLE;
+        if (installed.debug || candidate.debug) return Verification.DEBUG_BUILD;
+        if (installed.name == null || !installed.name.equals(candidate.name)) return Verification.WRONG_PACKAGE;
+        if (candidate.code <= installed.code || expectedVersion == null || expectedVersion.trim().isEmpty()
+                || !expectedVersion.equals(candidate.version)) return Verification.WRONG_VERSION;
+        return installed.signers.equals(candidate.signers) ? Verification.VERIFIED : Verification.WRONG_SIGNATURE;
     }
 
     static final class Identity {
@@ -144,14 +161,6 @@ public final class ApkInstaller {
             }
             boolean debug = (info.applicationInfo.flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
             return new Identity(info.packageName, info.versionName, info.getLongVersionCode(), debug, signers);
-        }
-
-        boolean accepts(Identity candidate, String expectedVersion) {
-            return candidate != null && !debug && !candidate.debug && name != null
-                    && name.equals(candidate.name) && candidate.code > code
-                    && expectedVersion != null && !expectedVersion.trim().isEmpty()
-                    && expectedVersion.equals(candidate.version)
-                    && !signers.isEmpty() && signers.equals(candidate.signers);
         }
     }
 }

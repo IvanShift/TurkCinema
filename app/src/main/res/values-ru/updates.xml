@@ -19,5 +19,9 @@
     <string name="update_unsupported">На этом телевизоре не удалось открыть установщик или настройки Android. Можно установить APK вручную из раздела Releases на GitHub.</string>
     <string name="update_check_failed">Не удалось проверить обновления на GitHub. Проверьте интернет и попробуйте позже.</string>
     <string name="update_download_failed">Не удалось скачать или проверить файл. Проверьте подключение к интернету и свободное место, затем попробуйте ещё раз.</string>
-    <string name="update_invalid">Приложение, версия или подпись не совпадают. Установка заблокирована.</string>
+    <string name="update_unreadable">Android не смог прочитать данные приложения или его подписи. Установка заблокирована.</string>
+    <string name="update_debug_build">Обновление доступно только для обычных версий Turk Cinema. Обнаружена отладочная сборка.</string>
+    <string name="update_wrong_package">Скачанный APK относится к другому приложению. Установка заблокирована.</string>
+    <string name="update_wrong_version">Версия APK не совпадает с релизом или не новее установленной. Установка заблокирована.</string>
+    <string name="update_wrong_signature">Подпись APK не совпадает с подписью установленного приложения. Установка заблокирована.</string>
 </resources>

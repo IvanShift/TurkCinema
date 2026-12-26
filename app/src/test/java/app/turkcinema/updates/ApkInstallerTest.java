@@ -1,5 +1,7 @@
 package app.turkcinema.updates;
 
+import android.content.pm.PackageManager;
+
 import org.junit.Test;
 
 import java.io.File;
@@ -8,6 +10,8 @@ import java.util.HashSet;
 
 import app.turkcinema.updates.ApkInstaller.Identity;
 
+import static app.turkcinema.updates.ApkInstaller.Verification.*;
+import static app.turkcinema.updates.ApkInstaller.compare;
 import static org.junit.Assert.*;
 
 public class ApkInstallerTest {
@@ -18,27 +22,39 @@ public class ApkInstallerTest {
     private final Identity installed = release("example.tv", "1.2", 8, false, "a", "b");
     private final Identity update = release("example.tv", "1.3", 9, false, "b", "a");
 
+    @SuppressWarnings("deprecation")
+    @Test public void androidNineNeedsBothCertificateCollectionAndSigningInfo() {
+        int flags = ApkInstaller.ARCHIVE_FLAGS;
+        assertTrue("Android 9 skips certificate collection", (flags & PackageManager.GET_SIGNATURES) != 0);
+        assertTrue("SigningInfo would be missing", (flags & PackageManager.GET_SIGNING_CERTIFICATES) != 0);
+    }
+
+    @Test public void missingMetadataBlocksInstallWithoutClaimingASignerMismatch() {
+        assertEquals(UNREADABLE, compare(null, update, "1.3"));
+        assertEquals(UNREADABLE, compare(installed, null, "1.3"));
+        assertEquals(UNREADABLE, compare(installed, release("example.tv", "1.3", 9, false), "1.3"));
+        assertEquals(UNREADABLE, compare(release("example.tv", "1.2", 8, false), update, "1.3"));
+    }
+
     @Test public void currentSignersMustMatchAsNonEmptySets() {
-        assertTrue(installed.accepts(update, "1.3"));
-        assertFalse(installed.accepts(release("example.tv", "1.3", 9, false, "a"), "1.3"));
-        assertFalse(installed.accepts(release("example.tv", "1.3", 9, false, "b", "c"), "1.3"));
-        assertFalse(installed.accepts(release("example.tv", "1.3", 9, false, "a", "b", "c"), "1.3"));
-        assertFalse(release("example.tv", "1.2", 8, false)
-                .accepts(release("example.tv", "1.3", 9, false), "1.3"));
+        assertEquals(VERIFIED, compare(installed, update, "1.3"));
+        assertEquals(WRONG_SIGNATURE, compare(installed, release("example.tv", "1.3", 9, false, "a"), "1.3"));
+        assertEquals(WRONG_SIGNATURE, compare(installed, release("example.tv", "1.3", 9, false, "b", "c"), "1.3"));
+        assertEquals(WRONG_SIGNATURE, compare(installed, release("example.tv", "1.3", 9, false, "a", "b", "c"), "1.3"));
     }
 
     @Test public void updateMustBeForThisPackageAndTheRequestedRelease() {
-        assertFalse(installed.accepts(update, null));
-        assertFalse(installed.accepts(update, "1.3.1"));
-        assertFalse(installed.accepts(release("another.tv", "1.3", 9, false, "a", "b"), "1.3"));
-        assertFalse(installed.accepts(release("example.tv", "1.3", 9, true, "a", "b"), "1.3"));
-        assertFalse(release("example.tv", "1.2", 8, true, "a", "b").accepts(update, "1.3"));
+        assertEquals(WRONG_VERSION, compare(installed, update, null));
+        assertEquals(WRONG_VERSION, compare(installed, update, "1.3.1"));
+        assertEquals(WRONG_PACKAGE, compare(installed, release("another.tv", "1.3", 9, false, "a", "b"), "1.3"));
+        assertEquals(DEBUG_BUILD, compare(installed, release("example.tv", "1.3", 9, true, "a", "b"), "1.3"));
+        assertEquals(DEBUG_BUILD, compare(release("example.tv", "1.2", 8, true, "a", "b"), update, "1.3"));
     }
 
     @Test public void strictUpgradeIncludesTheHighVersionCodeBits() {
-        assertFalse(installed.accepts(release("example.tv", "1.3", 8, false, "a", "b"), "1.3"));
-        assertFalse(installed.accepts(release("example.tv", "1.3", 7, false, "a", "b"), "1.3"));
-        assertTrue(installed.accepts(release("example.tv", "1.3", 1L << 32, false, "a", "b"), "1.3"));
+        assertEquals(WRONG_VERSION, compare(installed, release("example.tv", "1.3", 8, false, "a", "b"), "1.3"));
+        assertEquals(WRONG_VERSION, compare(installed, release("example.tv", "1.3", 7, false, "a", "b"), "1.3"));
+        assertEquals(VERIFIED, compare(installed, release("example.tv", "1.3", 1L << 32, false, "a", "b"), "1.3"));
     }
 
     @Test public void onlyDirectApkChildrenOfUpdateCacheAreEligible() {

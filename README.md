@@ -16,6 +16,8 @@ For installation or sharing, use the signed APK from **Releases → Assets**. Th
 
 ## Update from the remote
 
+**Android 9 and other affected TVs** — If versions 0.2 through 0.4 block a valid download with a package, version or signature message, install the signed APK from 0.4.1 or later over the existing app once. Keep the app installed to preserve your library. The currently installed version performs the check, so it needs this one-time manual update.
+
 Version 0.1 needs one manual upgrade to 0.2 or later. From 0.2 onward, the app checks for stable releases on Home once a day. If a request fails, it can retry after an hour on a later visit. It does not run a background service or interrupt playback. Open **Settings → Check for updates** to check immediately. **Check automatically** turns scheduled checks on or off.
 
 Starting with 0.3, the update prompt shows the changes from the GitHub release in the selected app language. Use Up and Down to scroll the notes and Left and Right to choose an action. **Settings → What’s new** shows the notes packaged with the installed version, including when offline. Version 0.2 still uses its original update prompt when installing 0.3.

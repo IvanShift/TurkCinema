@@ -138,22 +138,29 @@ final class UpdateController {
                 client.download(release, file, percent -> host.runOnUiThread(() -> {
                     if (request == client) dialog.setMessage(host.getString(R.string.update_progress, percent));
                 }));
-                boolean valid = ApkInstaller.verify(host, file, release.version);
-                finish(client, () -> {
-                    if (!valid) {
-                        message(R.string.update_invalid);
-                        return;
-                    }
-                    try {
-                        ApkInstaller.install(host, file);
-                    } catch (RuntimeException unavailable) {
-                        message(R.string.update_unsupported);
-                    }
-                });
+                ApkInstaller.Verification result = ApkInstaller.verify(host, file, release.version);
+                finish(client, () -> handleVerification(result, file));
             } catch (IOException | RuntimeException error) {
                 finish(client, () -> message(R.string.update_download_failed));
             }
         });
+    }
+
+    private void handleVerification(ApkInstaller.Verification result, File file) {
+        switch (result) {
+            case UNREADABLE -> message(R.string.update_unreadable);
+            case DEBUG_BUILD -> message(R.string.update_debug_build);
+            case WRONG_PACKAGE -> message(R.string.update_wrong_package);
+            case WRONG_VERSION -> message(R.string.update_wrong_version);
+            case WRONG_SIGNATURE -> message(R.string.update_wrong_signature);
+            case VERIFIED -> {
+                try {
+                    ApkInstaller.install(host, file);
+                } catch (RuntimeException unavailable) {
+                    message(R.string.update_unsupported);
+                }
+            }
+        }
     }
 
     private ReleaseClient begin(String progress) {

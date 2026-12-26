@@ -19,5 +19,9 @@
     <string name="update_unsupported">This TV could not open the Android installer or its settings. You can install the APK from GitHub Releases manually.</string>
     <string name="update_check_failed">Could not check GitHub. Check your connection and try again later.</string>
     <string name="update_download_failed">Could not download or verify the file. Check your connection and free storage, then try again.</string>
-    <string name="update_invalid">The package, version or signature did not match. Installation has been blocked.</string>
+    <string name="update_unreadable">Android could not read the app or signing information. Installation has been blocked.</string>
+    <string name="update_debug_build">Updates require release versions of Turk Cinema. A debug build was detected.</string>
+    <string name="update_wrong_package">The downloaded APK belongs to another app. Installation has been blocked.</string>
+    <string name="update_wrong_version">The APK version does not match the release or is not newer than the installed version. Installation has been blocked.</string>
+    <string name="update_wrong_signature">The APK signature does not match the installed app. Installation has been blocked.</string>
 </resources>
