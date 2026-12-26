@@ -7,7 +7,7 @@
     <string name="settings_version">Settings · Turk Cinema %1$s</string>
     <string name="show_latest">Latest</string>
     <string name="all_sources">All sources</string>
-    <string name="source">Source</string>
+    <string name="selected_sites">Selected %1$d/%2$d</string>
     <string name="genre">Genre</string>
     <string name="all_genres">All genres</string>
     <string name="year">Year</string>

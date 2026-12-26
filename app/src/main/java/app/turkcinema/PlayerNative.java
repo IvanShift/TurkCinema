@@ -9,7 +9,9 @@ import androidx.media3.common.C;
 import androidx.media3.common.MediaItem;
 import androidx.media3.common.Player;
 import androidx.media3.common.TrackSelectionOverride;
+import androidx.media3.common.TrackSelectionParameters;
 import androidx.media3.common.Tracks;
+import androidx.media3.common.VideoSize;
 import androidx.media3.datasource.DefaultHttpDataSource;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
@@ -27,8 +29,11 @@ import app.turkcinema.Models.Stream;
 final class PlayerNative {
     private final PlayerView view;
     private final ExoPlayer exo;
+    private final TrackSelectionParameters automatic;
     private final TreeMap<Integer, TrackSelectionOverride> heights = new TreeMap<>();
-    private int quality;
+    private final PlayerQuality quality;
+    private int renderedHeight;
+    private boolean firstFrame;
 
     PlayerNative(Context context, ViewGroup container, Stream stream,
                  long position, boolean play, Runnable onTracks) {
@@ -42,6 +47,12 @@ final class PlayerNative {
                 .setAudioAttributes(AudioAttributes.DEFAULT, true)
                 .setHandleAudioBecomingNoisy(true)
                 .build();
+        // A labelled fallback playlist can itself be adaptive. Keep the requested rendition.
+        quality = new PlayerQuality(stream.label);
+        automatic = exo.getTrackSelectionParameters();
+        exo.setTrackSelectionParameters(automatic.buildUpon()
+                .setMinVideoSize(0, quality.preferred())
+                .setMaxVideoSize(Integer.MAX_VALUE, quality.preferred()).build());
         view = new PlayerView(context);
         view.setUseController(false);
         view.setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING);
@@ -49,7 +60,16 @@ final class PlayerNative {
         view.setPlayer(exo);
         view.requestFocus();
         exo.addListener(new Player.Listener() {
+            @Override public void onRenderedFirstFrame() { firstFrame = true; }
+            @Override public void onVideoSizeChanged(VideoSize size) {
+                if (size.height <= 0 || renderedHeight == size.height) return;
+                renderedHeight = size.height;
+                onTracks.run();
+            }
+
             @Override public void onTracksChanged(Tracks tracks) {
+                // A stop or error can temporarily clear the tracks needed for recovery.
+                if (!tracks.containsType(C.TRACK_TYPE_VIDEO)) return;
                 heights.clear();
                 for (Tracks.Group group : tracks.getGroups()) {
                     if (group.getType() != C.TRACK_TYPE_VIDEO) continue;
@@ -60,7 +80,8 @@ final class PlayerNative {
                         }
                     }
                 }
-                if (!heights.containsKey(quality)) quality = 0;
+                quality.tracks(heights.navigableKeySet());
+                applyQuality();
                 onTracks.run();
             }
         });
@@ -70,7 +91,16 @@ final class PlayerNative {
     }
 
     boolean failed() { return exo.getPlayerError() != null; }
-    boolean ready() { return exo.getPlaybackState() == Player.STATE_READY; }
+    int renderedHeight() { return renderedHeight; }
+    boolean waitingForFrame() {
+        return !firstFrame && exo.getCurrentTracks().containsType(C.TRACK_TYPE_VIDEO);
+    }
+    boolean ready() {
+        if (exo.getPlaybackState() != Player.STATE_READY) return false;
+        if (firstFrame || !exo.getPlayWhenReady()) return true;
+        Tracks tracks = exo.getCurrentTracks();
+        return tracks.containsType(C.TRACK_TYPE_AUDIO) && !tracks.containsType(C.TRACK_TYPE_VIDEO);
+    }
     boolean ended() { return exo.getPlaybackState() == Player.STATE_ENDED; }
     boolean playing() { return exo.getPlayWhenReady() && !ended(); }
     long position() { return Math.max(0, exo.getCurrentPosition()); }
@@ -85,7 +115,7 @@ final class PlayerNative {
 
     String qualityLabel() {
         if (heights.size() < 2) return null;
-        return quality == 0 ? view.getContext().getString(R.string.player_auto) : quality + "p";
+        return quality.height() == 0 ? view.getContext().getString(R.string.player_auto) : quality.height() + "p";
     }
 
     Map<String, Integer> qualities() {
@@ -97,10 +127,29 @@ final class PlayerNative {
 
     void selectQuality(int height) {
         if (height != 0 && !heights.containsKey(height)) return;
-        quality = height;
-        var builder = exo.getTrackSelectionParameters().buildUpon().clearOverridesOfType(C.TRACK_TYPE_VIDEO);
-        if (height != 0) builder.setOverrideForType(heights.get(height));
-        exo.setTrackSelectionParameters(builder.build());
+        quality.select(height);
+        applyQuality();
+    }
+
+    private void applyQuality() {
+        TrackSelectionOverride track = heights.get(quality.height());
+        var params = track == null ? automatic : automatic.buildUpon().setOverrideForType(track).build();
+        if (!params.equals(exo.getTrackSelectionParameters())) exo.setTrackSelectionParameters(params);
+    }
+
+    String lowerLabel() {
+        int lower = quality.nextHeight(heights.navigableKeySet(), renderedHeight);
+        return lower > 0 ? lower + "p" : null;
+    }
+
+    boolean retryLower() {
+        if (!quality.retryLower(heights.navigableKeySet(), renderedHeight)) return false;
+        // stop() retains the item, position and play intent, even on a buffering timeout.
+        exo.stop();
+        firstFrame = false;
+        applyQuality();
+        exo.prepare();
+        return true;
     }
 
     void release() {

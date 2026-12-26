@@ -22,6 +22,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 import app.turkcinema.Models.Stream;
+import app.turkcinema.sources.KodikEmbed;
 import app.turkcinema.sources.Sources;
 
 /** The embed is a separate, fullscreen player. No browser chrome or JavaScript-to-Java bridge. */
@@ -32,18 +33,20 @@ final class PlayerWeb {
         void ad();
         void nested();
         boolean direct(Stream media);
-        void failed();
+        void failed(boolean denied);
         void video(long time, long duration, boolean playing, boolean ended);
     }
 
     private final WebView view;
     private final Listener listener;
     private final Stream frame;
+    private final KodikPlayer kodik;
     private final String pageUrl, frameQuery;
     private static final String LOCAL_PLAYER = "https://player.turkcinema.invalid/";
     private static final byte[] EMPTY_VAST = "<VAST version=\"3.0\"></VAST>".getBytes(StandardCharsets.UTF_8);
+    private static final byte[] EMPTY_VMAP = ("<vmap:VMAP xmlns:vmap=\"http://www.iab.net/videosuite/vmap\" "
+            + "version=\"1.0\"/>").getBytes(StandardCharsets.UTF_8);
     private final boolean filter;
-    private volatile boolean blocked;
     private boolean closed, checking, visible, inAd, passKeys;
     private int startPolls;
     private final PlayerWebState state;
@@ -55,12 +58,14 @@ final class PlayerWeb {
         this.listener = listener;
         frame = stream;
         this.filter = filter;
-        pageUrl = stream.web ? stream.url : LOCAL_PLAYER;
+        KodikEmbed hosted = KodikEmbed.forStream(stream);
+        pageUrl = hosted != null ? stream.referer : stream.web ? stream.url : LOCAL_PLAYER;
         String selector = Sources.embedSelector(stream);
         frameQuery = selector.isEmpty() ? null : PlayerFrames.query(selector);
         state = new PlayerWebState(position);
         start = play;
         view = new WebView(context);
+        kodik = hosted == null ? null : new KodikPlayer(hosted, view, listener);
         view.setBackgroundColor(Color.BLACK);
         WebSettings settings = view.getSettings();
         settings.setAllowFileAccess(false);
@@ -82,15 +87,19 @@ final class PlayerWeb {
             }
 
             @Override public WebResourceResponse shouldInterceptRequest(WebView w, WebResourceRequest req) {
-                if (!filter || req.isForMainFrame() || !"GET".equals(req.getMethod())
-                        || !AdFilter.block(req.getUrl().toString())) return null;
+                if (req.isForMainFrame() || !"GET".equals(req.getMethod())) return null;
+                if (kodik != null) kodik.observe(req);
+                if (!filter) return null;
+                AdFilter.Type ad = AdFilter.match(req.getUrl().toString());
+                if (ad == null) return null;
                 // This callback runs off the UI thread. Never fetch or log the matched URL.
-                blocked = true;
                 Map<String, String> headers = new HashMap<>();
                 headers.put("Access-Control-Allow-Origin", "*");
                 headers.put("Cache-Control", "no-store");
+                if (ad == AdFilter.Type.META)
+                    return new WebResourceResponse("application/json", "UTF-8", 204, "No Content", headers, null);
                 return new WebResourceResponse("application/xml", "UTF-8", 200, "OK", headers,
-                        new ByteArrayInputStream(EMPTY_VAST));
+                        new ByteArrayInputStream(ad == AdFilter.Type.VMAP ? EMPTY_VMAP : EMPTY_VAST));
             }
 
             @Override public void onPageCommitVisible(WebView webView, String url) {
@@ -100,7 +109,7 @@ final class PlayerWeb {
             @Override public void onPageFinished(WebView webView, String url) {
                 if (closed) return;
                 if (!PlayerRules.allowsNavigation(pageUrl, url)) {
-                    listener.failed();
+                    listener.failed(false);
                     return;
                 }
                 showPlayer();
@@ -108,15 +117,15 @@ final class PlayerWeb {
             }
 
             @Override public void onReceivedError(WebView w, WebResourceRequest r, WebResourceError e) {
-                if (!closed && r.isForMainFrame()) listener.failed();
+                if (!closed && r.isForMainFrame()) listener.failed(false);
             }
 
             @Override public void onReceivedHttpError(WebView w, WebResourceRequest r, WebResourceResponse e) {
-                if (!closed && r.isForMainFrame()) listener.failed();
+                if (!closed && r.isForMainFrame()) listener.failed(e.getStatusCode() == 403);
             }
 
             @Override public boolean onRenderProcessGone(WebView webView, RenderProcessGoneDetail detail) {
-                if (!closed) listener.failed();
+                if (!closed) listener.failed(false);
                 return true;
             }
         });
@@ -127,7 +136,10 @@ final class PlayerWeb {
         }
         container.addView(view);
         if (!resolving()) view.requestFocus();
-        if (!stream.web) {
+        if (kodik != null) {
+            view.setAlpha(0f);
+            view.loadUrl(pageUrl);
+        } else if (!stream.web) {
             String html = "<body style='margin:0;background:black'><video controls playsinline "
                     + "style='width:100%;height:100%' src=\"" + TextUtils.htmlEncode(stream.url)
                     + "\"></video></body>";
@@ -141,16 +153,19 @@ final class PlayerWeb {
 
     boolean resolving() { return frameQuery != null; }
 
-    boolean blockedRequest() { return blocked; }
+    boolean needsPlayButton() { return kodik != null; }
+
+    boolean nestedControls() { return kodik != null && kodik.startedByUser(); }
 
     private void showPlayer() {
-        if (closed || visible || resolving()) return;
+        if (closed || visible || resolving() || kodik != null) return;
         visible = true;
         listener.loaded();
     }
 
     // A nested cross-origin player still needs the original key events.
     boolean requestPlay() {
+        if (kodik != null) return kodik.requestPlay();
         if (passKeys) return false;
         start = true;
         startPolls = 0;
@@ -160,6 +175,10 @@ final class PlayerWeb {
 
     void poll() {
         if (checking || closed || !PlayerRules.allowsNavigation(pageUrl, view.getUrl())) return;
+        if (kodik != null) {
+            kodik.poll();
+            return;
+        }
         if (resolving()) {
             checking = true;
             view.evaluateJavascript(frameQuery, result -> {
@@ -191,7 +210,7 @@ final class PlayerWeb {
                     startPolls = 0;
                     return;
                 }
-                case ERROR -> { listener.failed(); return; }
+                case ERROR -> { listener.failed(false); return; }
                 case SEEK -> { seek(state.position); setPlaying(start); return; }
                 case SAMPLE -> {
                     if (!started && state.duration > 120_000 && !state.media.isEmpty()) {
@@ -233,6 +252,7 @@ final class PlayerWeb {
     void release() {
         if (closed) return;
         closed = true;
+        if (kodik != null) kodik.close();
         ((ViewGroup) view.getParent()).removeView(view);
         view.destroy();
     }

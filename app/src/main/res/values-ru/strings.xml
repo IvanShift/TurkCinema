@@ -7,7 +7,7 @@
     <string name="settings_version">Настройки · Turk Cinema %1$s</string>
     <string name="show_latest">Новинки</string>
     <string name="all_sources">Все источники</string>
-    <string name="source">Источник</string>
+    <string name="selected_sites">Выбрано %1$d из %2$d</string>
     <string name="genre">Жанр</string>
     <string name="all_genres">Все жанры</string>
     <string name="year">Год</string>

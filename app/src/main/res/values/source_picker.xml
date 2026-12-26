@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="source_picker_apply">Apply</string>
+    <string name="source_picker_count">%1$d / %2$d</string>
+    <string name="source_picker_hint">OK  Toggle selection\u2003\u2003Back  Cancel</string>
+    <string name="source_picker_required">Select at least one source</string>
+</resources>

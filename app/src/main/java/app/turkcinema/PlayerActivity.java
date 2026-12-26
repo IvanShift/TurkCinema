@@ -31,6 +31,7 @@ import static android.view.ViewGroup.LayoutParams.MATCH_PARENT;
 import static android.view.ViewGroup.LayoutParams.WRAP_CONTENT;
 
 public final class PlayerActivity extends TvActivity {
+    private static final long NATIVE_TIMEOUT_MS = 30_000;
     private static final int[] SIZES = {R.string.player_fit, R.string.player_zoom, R.string.player_stretch};
     private final Handler main = new Handler(Looper.getMainLooper());
     private Future<?> lookup;
@@ -46,6 +47,7 @@ public final class PlayerActivity extends TvActivity {
     private FrameLayout surface;
     private TextView status;
     private PlayerControls controls;
+    private PlayerStartup startup;
 
     public static void open(Activity host, Details details, int episodeIndex, long positionMs) {
         host.startActivity(new Intent(host, PlayerActivity.class)
@@ -76,6 +78,10 @@ public final class PlayerActivity extends TvActivity {
         root.addView(status, new FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER));
         controls = new PlayerControls(this);
         root.addView(controls, new FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM));
+        startup = new PlayerStartup(this, this::fallback, () -> {
+            if (plan.canOpenWeb() && plan.openWeb()) startVariant();
+        });
+        root.addView(startup);
         setContentView(root);
         PlayerSession.load(this, getIntent().getStringExtra("session"), result -> runOnUiThread(() -> {
             if (isDestroyed() || isFinishing()) return;
@@ -138,7 +144,7 @@ public final class PlayerActivity extends TvActivity {
                     if (request != generation) return;
                     if (frame == null && result.size() == 1 && !Sources.embedSelector(result.get(0)).isEmpty()) {
                         // This page only locates an iframe. Never offer it as a playable variant.
-                        startPlayer(result.get(0), true, preferences.skipAds());
+                        startPlayer(result.get(0), true);
                         return;
                     }
                     String choice = preferences.preferred();
@@ -151,9 +157,10 @@ public final class PlayerActivity extends TvActivity {
                     restoreVariant = 0;
                     startPreferred();
                 });
-            } catch (IOException | RuntimeException ignored) {
+            } catch (IOException | RuntimeException failure) {
                 runOnUiThread(() -> {
-                    if (request == generation) error(R.string.player_failed);
+                    if (request == generation) error(Sources.accessDenied(failure)
+                            ? R.string.player_access_denied : R.string.player_failed);
                 });
             }
         });
@@ -166,27 +173,34 @@ public final class PlayerActivity extends TvActivity {
     }
 
     private void startVariant() {
-        startPlayer(plan.stream(), plan.web(), preferences.skipAds());
+        startPlayer(plan.stream(), plan.web());
     }
 
-    private void startPlayer(Stream stream, boolean web, boolean filter) {
+    private String episodeSubtitle(String engine) {
+        return getString(R.string.pref_value, getString(R.string.player_season, episode().season, episode().number), engine);
+    }
+
+    private boolean promptForMedia3() {
+        return embed != null && embed.needsPlayButton() && plan.acceptsDiscovery()
+                && PlayerPreferences.MEDIA3.equals(preferences.preferred());
+    }
+
+    private void startPlayer(Stream stream, boolean web) {
         release();
         if (!PlayerRules.https(stream.url)) {
             fallback();
             return;
         }
-        status.setVisibility(View.VISIBLE);
+        status.setVisibility(web ? View.VISIBLE : View.GONE);
         boolean resolving = !Sources.embedSelector(stream).isEmpty();
         String engine = getString(web ? R.string.pref_web : R.string.pref_media3);
-        if (!web && stream.label.matches("[0-9]{2,4}p")) engine += "  ·  " + stream.label;
         status.setText(resolving ? getString(R.string.player_loading) : getString(R.string.player_starting, engine));
-        controls.episode(details.show.title, getString(R.string.pref_value,
-                getString(R.string.player_season, episode().season, episode().number), engine));
+        controls.episode(details.show.title, episodeSubtitle(engine));
         refreshOptions();
         surface.setKeepScreenOn(playing);
         try {
             if (web) {
-                embed = new PlayerWeb(this, surface, stream, position, playing, filter, new PlayerWeb.Listener() {
+                embed = new PlayerWeb(this, surface, stream, position, playing, preferences.skipAds(), new PlayerWeb.Listener() {
                     @Override public void found(Stream frame) {
                         release();
                         status.setText(R.string.player_resolving);
@@ -195,7 +209,11 @@ public final class PlayerActivity extends TvActivity {
                     @Override public void loaded() {
                         status.setVisibility(View.GONE);
                         if (!timeline) {
-                            armTimeout(45_000);
+                            if (promptForMedia3()) {
+                                controls.subtitle(episodeSubtitle(getString(R.string.startup_discovery)));
+                            }
+                            // Some ad pods span two spots before the first episode frame.
+                            armTimeout(90_000);
                             refreshOptions();
                             controls.reveal();
                         }
@@ -211,21 +229,63 @@ public final class PlayerActivity extends TvActivity {
                         startPreferred();
                         return true;
                     }
-                    @Override public void failed() { fallback(); }
+                    @Override public void failed(boolean denied) {
+                        fallback(denied ? R.string.player_access_denied : R.string.player_failed);
+                    }
                     @Override public void video(long t, long d, boolean active, boolean ended) {
                         sample(t, d, active, ended);
                     }
                 });
+                if (promptForMedia3()) status.setText(R.string.player_loading);
             } else {
-                nativeVideo = new PlayerNative(this, surface, stream, position, playing, this::refreshOptions);
+                nativeVideo = new PlayerNative(this, surface, stream, position, playing, this::tracksChanged);
                 nativeVideo.resize(size);
             }
         } catch (RuntimeException unavailable) {
             fallback();
             return;
         }
-        armTimeout(resolving ? 20_000 : web ? 35_000 : 18_000);
+        if (web) armTimeout(resolving ? 20_000 : 35_000);
+        else showStartup();
         main.post(tick);
+    }
+
+    private String startingQuality() {
+        String track = nativeVideo.qualityLabel();
+        if (track != null) return track;
+        String label = plan.stream().label;
+        return PlayerQuality.fixed(label) ? label : null;
+    }
+
+    private String lowerQuality() {
+        String track = nativeVideo.lowerLabel();
+        return track != null ? track : plan.lowerLabel();
+    }
+
+    private void showStartup() {
+        timeline = false;
+        status.setVisibility(View.GONE);
+        controls.setVisibility(View.GONE);
+        if (!playing) {
+            main.removeCallbacks(timeout);
+            startup.hide();
+            status.setText(getString(R.string.player_play_action, getString(R.string.player_play)));
+            status.setVisibility(View.VISIBLE);
+            return;
+        }
+        String episode = getString(R.string.player_season, episode().season, episode().number);
+        startup.show(details.show.title + "  ·  " + episode, startingQuality(), lowerQuality(),
+                plan, NATIVE_TIMEOUT_MS);
+        armTimeout(NATIVE_TIMEOUT_MS);
+    }
+
+    private void tracksChanged() {
+        if (nativeVideo == null) return;
+        if (!timeline && playing) startup.choices(startingQuality(), lowerQuality(), plan);
+        // Provider labels describe requests. The decoder reports what is actually playing.
+        int height = nativeVideo.renderedHeight();
+        if (height > 0) controls.subtitle(episodeSubtitle(getString(R.string.pref_media3) + "  ·  " + height + "p"));
+        refreshOptions();
     }
 
     private void armTimeout(long delay) {
@@ -234,9 +294,9 @@ public final class PlayerActivity extends TvActivity {
     }
 
     private final Runnable timeout = () -> {
-        if (nativeVideo == null) fallback();
-        else if (plan.advanceAfterTimeout()) startVariant();
-        else error(R.string.player_failed);
+        // A frame can arrive between the last half-second poll and the deadline.
+        if (nativeVideo != null && (!playing || nativeVideo.ready() || nativeVideo.ended())) return;
+        fallback();
     };
     private final Runnable tick = new Runnable() {
         @Override public void run() {
@@ -251,6 +311,7 @@ public final class PlayerActivity extends TvActivity {
     };
 
     private void release() {
+        startup.hide();
         main.removeCallbacks(tick);
         main.removeCallbacks(timeout);
         surface.setKeepScreenOn(false);
@@ -262,12 +323,23 @@ public final class PlayerActivity extends TvActivity {
     }
 
     private void fallback() {
+        fallback(R.string.player_failed);
+    }
+
+    private void fallback(int failureMessage) {
         save();
-        if (embed != null && !embed.resolving() && !timeline && embed.blockedRequest()) {
-            // Retry once without interception. The user's setting stays intact.
-            startPlayer(plan.stream(), true, false);
-        } else if (plan.advance()) startVariant();
-        else error(R.string.player_failed);
+        if (nativeVideo != null) {
+            try {
+                if (nativeVideo.retryLower()) {
+                    showStartup();
+                    return;
+                }
+            } catch (RuntimeException unavailable) {
+                // A failed decoder may require a fresh player for the next URL.
+            }
+        }
+        if (plan.advance()) startVariant();
+        else error(failureMessage);
     }
 
     private void error(int message) {
@@ -288,6 +360,7 @@ public final class PlayerActivity extends TvActivity {
         boolean reveal = !timeline || playing != active || ended;
         if (!timeline) {
             timeline = true;
+            startup.hide();
             main.removeCallbacks(timeout);
             status.setVisibility(View.GONE);
             if (embed != null) embed.resize(size);
@@ -419,12 +492,16 @@ public final class PlayerActivity extends TvActivity {
         }
         playing = play;
         surface.setKeepScreenOn(play);
-        if (nativeVideo != null) nativeVideo.setPlaying(play);
+        if (nativeVideo != null) {
+            nativeVideo.setPlaying(play);
+            if (!timeline || play && nativeVideo.waitingForFrame()) showStartup();
+        }
         if (embed != null) embed.setPlaying(play);
         if (!play) save();
     }
 
     @Override public boolean dispatchKeyEvent(KeyEvent event) {
+        if (startup != null && startup.handle(event)) return true;
         boolean raw = embed != null && !embed.resolving() && !timeline;
         PlayerRemote key = PlayerRemote.resolve(event.getKeyCode(), controls.inMenu(), raw,
                 !failed && controls.selected() != null);
@@ -435,11 +512,20 @@ public final class PlayerActivity extends TvActivity {
             consumedOk = false;
             return true;
         }
+        if (raw && embed.nestedControls() && !controls.inMenu()
+                && (key == PlayerRemote.PLAY || key == PlayerRemote.PAUSE || key == PlayerRemote.TOGGLE_PLAY)) {
+            embed.key(event);
+            return true;
+        }
+        if (!timeline && nativeVideo != null && key == PlayerRemote.PAUSE) {
+            if (event.getAction() == KeyEvent.ACTION_DOWN) setPlaying(false);
+            return true;
+        }
         if (!timeline && !failed && !controls.inMenu() && (ok || key == PlayerRemote.PLAY)
                 && event.getAction() == KeyEvent.ACTION_DOWN) {
             if (event.getRepeatCount() > 0) return true;
-            playing = true;
-            if (nativeVideo != null) nativeVideo.setPlaying(true);
+            if (!playing && nativeVideo != null) setPlaying(true);
+            else playing = true;
             consumedOk = !raw || embed.requestPlay();
             if (consumedOk) {
                 if (status.getVisibility() == View.VISIBLE) status.setText(R.string.player_requested);

@@ -8,6 +8,7 @@ import app.turkcinema.Models.Stream;
 import org.junit.Test;
 
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -60,6 +61,55 @@ public class SourcesTest {
     }
 
     private final Sources offline = source(Collections.emptyMap());
+
+    @Test public void blockedEpisodePagesAreReportedSeparatelyFromPlaybackFailures() {
+        String url = "https://turoktv.com/123-show-seria-151.html";
+        Sources blocked = source(Map.of(url, "<title>Attention Required!</title><div id='cf-error-details'></div>"));
+        Episode episode = new Episode(1, 151, "", url, Collections.emptyList());
+        assertTrue(Sources.accessDenied(assertThrows(IOException.class, () -> blocked.resolve(episode))));
+        assertFalse(Sources.accessDenied(new IOException("HTTP 503")));
+        assertFalse(Sources.accessDenied(new IOException("Timeout")));
+    }
+
+    @Test public void sourcePreferencesKeepRegistryOrderAndIgnoreRetiredEntries() {
+        java.util.Set<String> selected = new java.util.LinkedHashSet<>(
+                java.util.Arrays.asList("turkishtv.cc", "hd.turkserial.pro", "turoktv.com", "unknown.test"));
+        Map<String, String> enabled = Sources.selected(selected);
+        assertEquals(java.util.Arrays.asList("turoktv.com", "turkishtv.cc"), new ArrayList<>(enabled.keySet()));
+        selected.clear();
+        assertEquals(2, enabled.size());
+        assertEquals(4, Sources.sites().size());
+    }
+
+    @Test public void freshOrObsoleteSelectionUsesAllAvailableSources() {
+        assertEquals(Sources.sites(), Sources.selected(Collections.emptySet()));
+        assertEquals(Sources.sites(), Sources.selected(Collections.singleton("hd.turkserial.pro")));
+        assertEquals(Collections.singletonMap(TUR, "TurSerial"), Sources.selected(Collections.singleton(TUR)));
+    }
+
+    @Test public void activeSitesMatchTheCatalogSearchAndFilterOrder() {
+        assertEquals(List.of("turoktv.com", "ruturkserial.net", "turserial.ru", "turkishtv.cc"),
+                new ArrayList<>(Sources.sites().keySet()));
+        assertEquals(List.of("TurokTV", "RuTurkSerial", "TurSerial", "TurkishTV"),
+                new ArrayList<>(Sources.sites().values()));
+        assertThrows(UnsupportedOperationException.class, () -> Sources.sites().clear());
+    }
+
+    @Test public void inactiveSourceSkipsNetworkSearchButSavedShowsStillOpen() throws Exception {
+        String domain = "hd.turkserial.pro";
+        assertFalse(Sources.paged(domain));
+        assertTrue(offline.catalog(domain, 1).isEmpty());
+        assertTrue(offline.search(domain, "Море", 1).isEmpty());
+        assertTrue(offline.search(domain, "", 1).isEmpty());
+
+        Show saved = new Show(domain, "https://hd.turkserial.pro/1-show.html", "Море", "", "", "", "");
+        Show restored = Show.fromJson(saved.toJson());
+        Details details = source(Map.of(saved.url, "<div class='fdesc full-text'>Сюжет</div>")).details(restored);
+        assertEquals("HD TurkSerial", Sources.name(restored.source));
+        assertEquals("legacy.example", Sources.name("legacy.example"));
+        assertEquals(saved.id(), details.show.id());
+        assertEquals("Сюжет", details.show.description);
+    }
 
     @Test public void visibleMediaKeepsTheApprovedPlayerAsReferer() {
         Stream frame = MediaLinks.frame(PAGE, "https://armdb.org/player/123");
@@ -133,10 +183,12 @@ public class SourcesTest {
             String html = "<script>const player = new Playerjs({id: 'player', file: " + expression + ", hlsconfig:{}});</script>";
             List<Stream> variants = source(Map.of(frame, html)).resolveEmbed(MediaLinks.frame(PAGE, frame));
             assertEquals(3, variants.size());
-            assertEquals("720p", variants.get(0).label);
-            assertEquals("https://hls.armdb.org/b.m3u8", variants.get(0).url);
+            // Parsers preserve the published order. PlayerPlan owns the startup policy.
+            assertEquals("480p", variants.get(0).label);
+            assertEquals("https://hls.armdb.org/a.m3u8", variants.get(0).url);
             assertEquals(frame, variants.get(0).referer);
-            assertEquals("480p", variants.get(1).label);
+            assertEquals("720p", variants.get(1).label);
+            assertEquals("https://hls.armdb.org/b.m3u8", variants.get(1).url);
             assertTrue(variants.get(2).web);
         }
     }

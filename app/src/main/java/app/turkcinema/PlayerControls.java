@@ -80,11 +80,13 @@ final class PlayerControls extends LinearLayout {
 
     void episode(String name, String detail) {
         title.setText(name);
-        subtitle.setText(detail);
+        subtitle(detail);
         selection = 0;
         menu = false;
         setVisibility(GONE);
     }
+
+    void subtitle(String detail) { subtitle.setText(detail); }
 
     void option(Action type, String text) {
         TextView button = buttons.get(type);

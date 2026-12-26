@@ -1,6 +1,6 @@
 # Turk Cinema
 
-A remote-first Android TV client for Turkish series. The app opens into a native catalogue. It combines five independent providers and uses Media3 for direct media. Compatible third-party embeds run in a restricted WebView.
+Turk Cinema brings four providers of Turkish series into one native Android TV catalogue. Browse and search with a remote, save favorites and resume an episode where you left off. Media3 plays direct streams. Compatible embedded players run in a restricted WebView.
 
 [Download the latest release](https://github.com/IvanShift/TurkCinema/releases/latest) · [Release notes](docs/releases) · [Build status](https://github.com/IvanShift/TurkCinema/actions)
 
@@ -37,36 +37,41 @@ adb install -r .\app\build\outputs\apk\debug\app-debug.apk
 | Where | What to press |
 | --- | --- |
 | Home | Arrows move the mint focus. OK opens the selected show. Up from the first row opens the filters. Back from the grid jumps to the top navigation. |
-| Sources | Select one provider or all. The source counter opens loading status and refresh. Load more requests the next page where supported. |
+| Sources | Open the source filter or **Settings → Sources**. Toggle sites with OK, then select **Apply**. Back discards changes. Home and Search use the saved set, including after restart. History and favorites remain available for all sites. The counter opens loading status and refresh. |
 | Search | Use the on-screen keyboard. Switch layouts, enter spaces and numbers, delete or clear, then choose Search. |
 | Show | Choose a season and episode or select Continue. A question mark means that an older episode link is checked on demand. The heart toggles favorites. |
+| Media3 countdown | Wait for playback or press an arrow to highlight a lower quality or WebView, then press OK to switch immediately. OK alone leaves the current attempt running. |
+| TurkishTV with Kodik | Wait for the play button to appear, then press OK once to start the episode. |
 | Playing | OK pauses or resumes. Left and right seek by ten seconds. Hold for longer jumps. |
 | Player menu | Up or down opens options. Choose Quality to select a resolution when available. Player switches between available playback options. Back closes the menu, then returns to the show. |
 | Settings | Change language, autoplay, default player or video ad filtering. Check for updates, toggle automatic checks or view the controls. |
 
 ## Playback preferences
 
-Media3 is the default across all five sources. The resolver checks the selected episode for a published video file or playlist. Some sites require a temporary background WebView to locate the player. If native playback fails, the app tries the available alternatives, including WebView. A web-only episode opens its player directly. Press OK once to start. Additional presses during loading request playback without opening another copy.
+Media3 is the default for all four sources. When both resolutions are available, it waits up to **30 seconds for 720p to start**. If that attempt times out, it gives **480p another 30 seconds** to start. A playback error triggers the next attempt immediately. If 480p is missing, the app can try the next lower resolution. After the native attempts, it can switch to an available WebView player. Use the arrows and OK during the countdown to switch early.
+
+Some sites need WebView to locate the video. On TurkishTV, the app opens Kodik inside the original show page. Wait for the play button and press **OK**. With the default settings, a compatible stream then opens in Media3. Episodes available only in a web player stay in WebView.
 
 Use **Settings → Default player** to prefer WebView or a compatible installed video app. External players receive only a direct HTTPS media URL. If the chosen app is missing or cannot open that type of link, Turk Cinema tries its built-in players. After a successful handoff, the other app controls video playback, seeking and quality. Turk Cinema cannot reliably track progress, detect a failure or advance to the next episode in another app.
 
-**Quality** lists the available renditions of the current video. Adaptive tracks include Auto. Switching between separate playlists keeps the playback position. When only one resolution is available the quality option stays hidden.
+**Quality** lists the available resolutions. Adaptive playlists also offer **Auto**. The provider's quality label can differ from the actual video frame size. Switching between playlists keeps the playback position. The quality option stays hidden when only one resolution is available.
 
-Video ad filtering is on by default. The web player can return an empty response to identified ad requests and press an enabled skip control in compatible layouts. A failed startup after a filtered request gets one retry without filtering. Recognized ads do not update playback history. Advertising included in the video itself may remain. Disable filtering in Settings if a provider behaves unexpectedly.
+**Settings → Block and skip ads** is on by default. The web player blocks recognized ad requests and presses enabled skip buttons in compatible players. Retries keep your chosen setting. If a site has trouble starting, you can turn filtering off yourself. Recognized ads do not update playback history. Ads included in the video itself may remain.
 
 Use **Find on other sites** if a provider has no playable episodes. The same title can have different numbering or voice tracks on each site. History is kept separately so that moving between providers does not corrupt a bookmark.
 
 ## Provider coverage
 
-The following checks used a Windows-hosted Android TV API 36 emulator. Outcomes depend on the site, episode, region, connectivity and installed WebView. These checks are examples, not a guarantee for every episode.
+The following checks used a Windows-hosted Android TV API 36 emulator. Results can vary by episode, region, connection and installed WebView version.
 
 | Adapter | Catalogue and search | Playback observed |
 | --- | --- | --- |
-| TurokTV | Single listing with local title matching. Older episode links are verified when selected. | First episode of “Далекий город” started in the embedded player. |
-| RuTurkSerial | Local matching on provider listing pages. Use Load more to search additional pages. | First episode of “Невеста” started in the embedded player. |
+| TurokTV | Single listing with local title matching. Older episode links are verified when selected. | Episode 76 of “Далёкий город” played at 720p in Media3. |
+| RuTurkSerial | Local matching on provider listing pages. Use Load more to search additional pages. | An earlier check confirmed 720p playback in Media3. |
 | TurSerial | Provider search with title filtering. | “Невеста” played in Media3. Tested pause, seek, resume, quality, scaling, manual next and automatic progression from episode 2 to 3. The alternate embed returned an error. |
-| TurkishTV | Provider search and a multi-season episode picker. | The tested Kodik embed for “Невеста” season 2 episode 1 reported that the page was unavailable. |
-| HD TurkSerial | Provider search and metadata. | Two tested entries exposed only trailers. They did not count as full episodes. |
+| TurkishTV | Provider search and a multi-season episode picker. | Pressing OK in Kodik started “Невеста” (S1E1) and “Между” (S2E1 and S2E2) in Media3 at 360p. |
+
+Version 0.5 removes **HD TurkSerial** from the catalogue and search. All four shows checked offered only trailers or empty players. Existing favorites and viewing history remain on the device.
 
 Genre and year filters use the information on loaded pages. Some listings omit these fields. Opening a show can fill in missing metadata during the current session. A single numbered sequence is displayed as season 1 if the provider publishes no separate seasons.
 
@@ -90,7 +95,7 @@ The installable test build is `app/build/outputs/apk/debug/app-debug.apk`. The p
 ## Extend the catalogue
 
 1. Read [SourceAdapter](app/src/main/java/app/turkcinema/sources/SourceAdapter.java). For another DataLife Engine template, extend [DleSite](app/src/main/java/app/turkcinema/sources/DleSite.java) and override the differing selectors. [TurSerial](app/src/main/java/app/turkcinema/sources/TurSerial.java) is a compact example.
-2. Register the adapter once in [Sources](app/src/main/java/app/turkcinema/sources/Sources.java). That registry supplies the application’s list of sites. Keep adapters stateless because requests run concurrently.
+2. Register the adapter once in [Sources](app/src/main/java/app/turkcinema/sources/Sources.java). Mark it active to include it in the catalogue and search. Retired adapters can still resolve saved shows. Keep adapters stateless because requests run concurrently.
 3. Reuse [Pages](app/src/main/java/app/turkcinema/sources/Pages.java) for HTTPS and same-site redirect checks. Keep host-specific player extraction in the sources package. Return ordered episodes and label direct versus embedded streams explicitly. Never treat trailers as episodes.
 4. Add synthetic markup cases in [SourcesTest](app/src/test/java/app/turkcinema/sources/SourcesTest.java) and verify a live example separately. Unit tests must be independent of network availability.
 

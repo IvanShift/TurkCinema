@@ -59,7 +59,7 @@ public final class DetailActivity extends TvActivity {
     }
 
     private void layout() {
-        LinearLayout screen = ui.column();
+        LinearLayout screen = ui.screen();
         screen.setPadding(ui.dp(38), ui.dp(30), ui.dp(38), ui.dp(12));
         LinearLayout top = ui.row();
         top.setGravity(Gravity.TOP);

@@ -36,6 +36,29 @@ final class PlayerWebScript {
                   if(visible(candidate)){v=candidate;break;}
                 }
               }
+              // PlayerJS renders controls in custom elements. Scope both labels to this video.
+              var player=v&&v.closest('pjsdiv'),controls;
+              function playerControl(label,button){
+                for(var i=controls.length-1;i>=0&&i>=controls.length-256;i--){
+                  var el=controls[i];
+                  if(!label.test((el.textContent||'').trim())||!visible(el)||
+                      !label.test((el.innerText||'').trim()))continue;
+                  if(!button)return el;
+                  // The skip text can be a child of a button that still shows a countdown.
+                  while(el.parentElement!==player&&el.parentElement.matches('pjsdiv')&&
+                      (getComputedStyle(el.parentElement).cursor==='pointer'||
+                       el.parentElement.getAttribute('role')==='button'))el=el.parentElement;
+                  var cursor=getComputedStyle(el).cursor;
+                  if(cursor==='pointer'||(el.getAttribute('role')==='button'&&
+                      (cursor==='auto'||cursor==='default')))return el;
+                }
+                return null;
+              }
+              if(player){
+                while(player.parentElement&&player.parentElement.matches('pjsdiv'))player=player.parentElement;
+                controls=player.querySelectorAll('pjsdiv');
+                ad=playerControl(/^реклама\\s*[·•]\\s*\\d{1,2}\\s+из\\s+\\d{1,2}$/i,false);
+              }
             """;
 
     private static final String POLL = """
@@ -50,7 +73,8 @@ final class PlayerWebScript {
               }
               if(ad){
                 if(skipAds){
-                  var b=first('.jwplayer .jw-skip.jw-skippable,button.skip_adv,[role="button"].skip_adv,'+
+                  var b=player?playerControl(/^пропустить$/i,true):
+                      first('.jwplayer .jw-skip.jw-skippable,button.skip_adv,[role="button"].skip_adv,'+
                       '.vjs-ad-playing button.vjs-skip-ad,.ima-ad-container button.ima-ad-skip-button');
                   if(clickable(b)){
                     var label=(b.innerText||'').trim(),aria=b.getAttribute('aria-label')||'';

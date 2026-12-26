@@ -20,15 +20,15 @@ The release environment assumes a single trusted maintainer. Before granting wri
 
 ## Subsequent releases
 
-1. On main, increment `versionCode` and set `versionName` in [app/build.gradle](../app/build.gradle). For example, use code 7 and name `0.5`. The Settings title and the updater read the same value.
-2. Write `docs/releases/v0.5.md` using the [bilingual release](releases/v0.4.md) as a guide. Commit the changes and create an annotated tag.
+1. On main, increment `versionCode` and set `versionName` in [app/build.gradle](../app/build.gradle). For example, use code 8 and name `0.6`. The Settings title and the updater read the same value.
+2. Write `docs/releases/v0.6.md` using the [bilingual release notes](releases/v0.4.1.md) as a guide. Commit the changes and create an annotated tag.
 3. Publish the tag from a clean checkout. The setup option is only needed when first configuring the original key.
 
 ```powershell
-git add -- app/build.gradle docs/releases/v0.5.md
-git commit -m "Prepare Turk Cinema 0.5"
-git tag -a v0.5 -m "Turk Cinema 0.5"
-.\scripts\Publish-Release.ps1 -Tag v0.5
+git add -- app/build.gradle docs/releases/v0.6.md
+git commit -m "Prepare Turk Cinema 0.6"
+git tag -a v0.6 -m "Turk Cinema 0.6"
+.\scripts\Publish-Release.ps1 -Tag v0.6
 ```
 
 ## Write notes for the TV
@@ -54,9 +54,9 @@ Keep the tag, filenames and release status consistent. The in-app updater reads 
 Open [Actions](https://github.com/IvanShift/TurkCinema/actions) and select the tag run. Both build and publish must succeed. Check the release page and download the APK and checksum. The debug artifact on the branch run has a different signing identity. Do not install it as an update to a release.
 
 ```powershell
-gh release view v0.1 --repo IvanShift/TurkCinema
-gh release download v0.1 --repo IvanShift/TurkCinema --dir .\dist\github-v0.1
-$apk = '.\dist\github-v0.1\TurkCinema-0.1.apk'
+gh release view v0.6 --repo IvanShift/TurkCinema
+gh release download v0.6 --repo IvanShift/TurkCinema --dir .\dist\github-v0.6
+$apk = '.\dist\github-v0.6\TurkCinema-0.6.apk'
 $expected = (Get-Content -LiteralPath "$apk.sha256" -Raw).Split(' ')[0]
 if ((Get-FileHash -LiteralPath $apk -Algorithm SHA256).Hash -ne $expected) { throw 'Checksum mismatch.' }
 ```

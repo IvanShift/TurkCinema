@@ -12,7 +12,7 @@ final class ShowText {
     private ShowText() {}
 
     static String source(Show item) {
-        return Sources.sites().getOrDefault(item.source, item.source);
+        return Sources.name(item.source);
     }
 
     static String metadata(Show item, String language) {

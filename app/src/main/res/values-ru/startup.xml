@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="player_access_denied">Сайт ограничил доступ к странице серии. Попробуйте позже или нажмите «Искать на других сайтах» в карточке сериала.</string>
+    <string name="startup_discovery">Нажмите OK для поиска потока Media3</string>
+    <string name="startup_next">Переключимся на %1$s через</string>
+    <string name="startup_wait">Ждём загрузки ещё</string>
+    <string name="startup_seconds">%1$d с</string>
+    <string name="startup_switch">Перейти на %1$s</string>
+    <string name="startup_hint">← →  Выбор\u2003\u2003OK  Перейти\u2003\u2003Назад  Выйти</string>
+</resources>

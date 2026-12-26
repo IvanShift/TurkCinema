@@ -16,6 +16,9 @@ import okhttp3.ResponseBody;
 
 /** Restricted HTML transport. Validate the destination before every request, including redirects. */
 final class Pages {
+    static final class AccessDenied extends IOException {
+        AccessDenied() { super("HTTP 403"); }
+    }
     private static final int MAX_BYTES = 4 * 1024 * 1024;
     private final OkHttpClient client;
 
@@ -46,7 +49,7 @@ final class Pages {
         if (html.length() > MAX_BYTES) throw new IOException("HTML too large");
         Document doc = Jsoup.parse(html, link);
         if (doc.selectFirst("#cf-error-details, #challenge-form, #cf-challenge-running") != null
-                || doc.title().equalsIgnoreCase("Just a moment...")) throw new IOException("HTTP 403");
+                || doc.title().equalsIgnoreCase("Just a moment...")) throw new AccessDenied();
         return doc;
     }
 
@@ -76,6 +79,7 @@ final class Pages {
                     link = next.toString();
                     continue;
                 }
+                if (response.code() == 403) throw new AccessDenied();
                 if (!response.isSuccessful()) throw new IOException("HTTP " + response.code());
                 try (ResponseBody body = response.peekBody(MAX_BYTES + 1)) {
                     if (body.contentLength() > MAX_BYTES) throw new IOException("HTML too large");

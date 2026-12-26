@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="player_access_denied">The site restricted access to this episode page. Try again later or select “Find on other sites” on the series page.</string>
+    <string name="startup_discovery">Press OK to look for a Media3 stream</string>
+    <string name="startup_next">Switching to %1$s in</string>
+    <string name="startup_wait">Time left to start playback</string>
+    <string name="startup_seconds">%1$d s</string>
+    <string name="startup_switch">Switch to %1$s</string>
+    <string name="startup_hint">← →  Choose\u2003\u2003OK  Switch now\u2003\u2003Back  Exit</string>
+</resources>

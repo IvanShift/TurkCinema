@@ -5,6 +5,7 @@ import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import app.turkcinema.Models.Episode;
 import app.turkcinema.Models.Show;
+import app.turkcinema.sources.Sources;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -14,6 +15,7 @@ import java.util.*;
 final class Library {
     private final SharedPreferences prefs, progress, stars;
     private static final String LANGUAGE = "language";
+    private static final String SOURCES = "enabledSources";
 
     Library(Context context) {
         prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE);
@@ -32,6 +34,16 @@ final class Library {
     void language(String locale) { prefs.edit().putString(LANGUAGE, locale).apply(); }
     boolean autoplay() { return prefs.getBoolean("autoplay", true); }
     void toggleAutoplay() { prefs.edit().putBoolean("autoplay", !autoplay()).apply(); }
+
+    Map<String, String> enabledSources() {
+        return Sources.selected(prefs.getStringSet(SOURCES, Collections.emptySet()));
+    }
+
+    void selectSources(Set<String> domains) {
+        // "All" follows future registry additions without a preference migration.
+        if (domains.containsAll(Sources.sites().keySet())) prefs.edit().remove(SOURCES).apply();
+        else prefs.edit().putStringSet(SOURCES, new HashSet<>(domains)).apply();
+    }
 
     boolean automaticChecks() { return prefs.getBoolean("checkUpdates", true); }
     void toggleChecks() { prefs.edit().putBoolean("checkUpdates", !automaticChecks()).apply(); }

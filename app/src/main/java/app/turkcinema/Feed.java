@@ -15,7 +15,8 @@ import java.util.concurrent.Future;
 
 /** Federated catalogue. Requests run independently, and a failed site never clears other results. */
 final class Feed {
-    final Map<String, String> sites = Sources.sites();
+    Map<String, String> sites = Collections.emptyMap();
+    private final Library library;
     final Map<String, String> status = new LinkedHashMap<>();
     private final List<Future<?>> pending = new ArrayList<>();
     private final CinemaApp app;
@@ -26,14 +27,17 @@ final class Feed {
     private final Map<String,Show> opened = new HashMap<>();
     private int token, remaining;
 
-    Feed(CinemaApp app, Runnable changed) {
+    Feed(CinemaApp app, Library library, Runnable changed) {
         this.app = app;
+        this.library = library;
         this.changed = changed;
         cache = app.getSharedPreferences("catalog", Context.MODE_PRIVATE);
     }
 
     void start(String query) {
         cancel();
+        // Freeze the same selection for cache reads, network requests and pagination.
+        sites = library.enabledSources();
         token = session.start(query);
         status.clear();
         for (String site : sites.keySet()) session.seed(site, Catalog.match(readCache(site), query));
@@ -89,7 +93,7 @@ final class Feed {
                     main.post(() -> completed(request, site, result, ""));
                 } catch (IOException | RuntimeException e) {
                     main.post(() -> completed(request, site, Collections.emptyList(),
-                            "HTTP 403".equals(e.getMessage()) ? "403" : "error"));
+                            Sources.accessDenied(e) ? "403" : "error"));
                 }
             }));
         }

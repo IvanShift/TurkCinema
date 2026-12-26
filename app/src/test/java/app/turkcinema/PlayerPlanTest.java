@@ -9,6 +9,7 @@ import static org.junit.Assert.*;
 public class PlayerPlanTest {
     private final Stream video = new Stream("https://media.example/one.m3u8", "", false, "1080p");
     private final Stream other = new Stream("https://media.example/two.mp4", "", false, "720p");
+    private final Stream low = new Stream("https://media.example/low.m3u8", "", false, "480p");
     private final Stream web = new Stream("https://player.example/embed", "", true, "");
 
     @Test public void aLateVideoCanBePromotedOnlyOnceAndNeverOverridesWebPreference() {
@@ -26,8 +27,8 @@ public class PlayerPlanTest {
 
     @Test public void fixedQualitiesBelongToOnePlayerAndPreserveTheOtherEngine() {
         PlayerPlan plan = new PlayerPlan(Arrays.asList(video, other, web), false);
-        assertEquals(Arrays.asList("1080p", "720p"), new java.util.ArrayList<>(plan.qualities().keySet()));
-        assertEquals(1, (int) plan.qualities().get("720p"));
+        assertEquals(Arrays.asList("720p", "1080p"), new java.util.ArrayList<>(plan.qualities().keySet()));
+        assertEquals(0, (int) plan.qualities().get("720p"));
         plan.select(1);
         assertEquals(2, plan.nextPlayer());
         assertEquals(2, plan.playerCount());
@@ -38,24 +39,82 @@ public class PlayerPlanTest {
         assertEquals(2, plan.playerNumber());
     }
 
-    @Test public void timeoutSkipsOtherRenditionsAndNeverLoopsToTheFailedPlayer() {
-        PlayerPlan plan = new PlayerPlan(Arrays.asList(video, other, web), false);
-        assertTrue(plan.advanceAfterTimeout());
+    @Test public void nativeTimeoutAndErrorsUseOneRoundWithALowerQualityBeforeWeb() {
+        PlayerPlan plan = new PlayerPlan(Arrays.asList(video, low, web, other), false);
+        assertSame(other, plan.stream());
+        assertEquals("480p", plan.lowerLabel());
+        assertTrue(plan.advance());
+        assertSame(low, plan.stream());
+        assertNull(plan.lowerLabel());
+        assertTrue(plan.advance());
         assertTrue(plan.web());
+        assertFalse(plan.advance());
+    }
+
+    @Test public void manualWebActionConsumesRemainingNativeAttempts() {
+        PlayerPlan plan = new PlayerPlan(Arrays.asList(low, web, other), false);
+        assertTrue(plan.canOpenWeb());
+        assertTrue(plan.openWeb());
+        assertTrue(plan.web());
+        assertFalse(plan.canOpenWeb());
+        assertFalse(plan.advance());
+    }
+
+    @Test public void nonCanonicalHeightDoesNotCrashOrScheduleAnInvalidChoice() {
+        Stream unusual = new Stream("https://media.example/f.m3u8", "", false, "0480p");
+        PlayerPlan plan = new PlayerPlan(Arrays.asList(unusual, web, other), false);
+        assertSame(other, plan.stream());
+        assertNull(plan.lowerLabel());
+    }
+
+    @Test public void noImaginary480AndNoLoopBackToFailedWebPlayer() {
+        Stream sd = new Stream("https://media.example/sd.mp4", "", false, "360p");
+        PlayerPlan plan = new PlayerPlan(Arrays.asList(other, sd, web), true);
+        assertTrue(plan.web());
+        assertTrue(plan.advance());
+        assertSame(other, plan.stream());
+        assertEquals("360p", plan.lowerLabel());
+        assertFalse(plan.canOpenWeb());
+        assertTrue(plan.advance());
+        assertSame(sd, plan.stream());
+        assertFalse(plan.advance());
+    }
+
+    @Test public void onePlayerRetainsPriorityEvenWithInterleavedAlternatives() {
+        Stream alternate = new Stream("https://media.example/two.m3u8", "https://player.example/b", false, "720p");
+        PlayerPlan plan = new PlayerPlan(Arrays.asList(other, alternate, low, web), false);
+        assertTrue(plan.advance());
+        assertSame(low, plan.stream());
+        assertTrue(plan.canOpenWeb());
+        assertFalse(plan.webNext());
+        assertTrue(plan.advance());
+        assertSame(alternate, plan.stream());
+        assertTrue(plan.webNext());
+        assertTrue(plan.advance());
+        assertTrue(plan.web());
+        assertFalse(plan.advance());
+    }
+
+    @Test public void aMasterAndOtherHeightsCannotDelayExplicit720And480() {
+        Stream master = new Stream("https://media.example/master.m3u8", "", false, "");
+        PlayerPlan plan = new PlayerPlan(Arrays.asList(master, low, video, other, web), false);
+        assertSame(other, plan.stream());
+        assertTrue(plan.advance());
+        assertSame(low, plan.stream());
+        assertTrue(plan.advance());
+        assertSame(web, plan.stream());
         assertFalse(plan.advance());
     }
 
     @Test public void nativeFirstKeepsTheOriginalEmbedAsTheFinalFallback() {
         PlayerPlan plan = new PlayerPlan(Arrays.asList(web, video, other, video), false);
         assertEquals(3, plan.size());
-        assertSame(video, plan.stream());
-        assertFalse(plan.web());
-        assertTrue(plan.advance());
         assertSame(other, plan.stream());
+        assertFalse(plan.web());
         assertTrue(plan.advance());
         assertSame(web, plan.stream());
         assertTrue(plan.web());
-        assertEquals(video.url, plan.externalUrl());
+        assertEquals(other.url, plan.externalUrl());
         assertFalse(plan.advance());
     }
 

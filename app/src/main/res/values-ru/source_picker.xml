@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="source_picker_apply">Применить</string>
+    <string name="source_picker_count">%1$d / %2$d</string>
+    <string name="source_picker_hint">OK  Изменить выбор\u2003\u2003Назад  Отмена</string>
+    <string name="source_picker_required">Выберите хотя бы один источник</string>
+</resources>

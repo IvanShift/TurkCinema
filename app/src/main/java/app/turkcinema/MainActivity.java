@@ -8,6 +8,7 @@ import android.view.KeyEvent;
 import android.view.View;
 import android.widget.*;
 import app.turkcinema.Models.Show;
+import app.turkcinema.sources.Sources;
 import java.util.*;
 import java.util.function.Consumer;
 import static app.turkcinema.TvUi.*;
@@ -30,8 +31,8 @@ public final class MainActivity extends TvActivity {
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         updates = new UpdateController(this, state);
-        feed = new Feed(app, this::render);
-        LinearLayout screen = ui.column();
+        feed = new Feed(app, library, this::render);
+        LinearLayout screen = ui.screen();
         screen.addView(header(), FILL, ui.dp(61));
         spotlight = new Spotlight(this);
         screen.addView(spotlight, FILL, ui.dp(142));
@@ -130,7 +131,7 @@ public final class MainActivity extends TvActivity {
         resume.setVisibility(tab == Tab.HOME && !library.continuing().isEmpty() ? View.VISIBLE : View.GONE);
         if (online()) {
             raw = feed.items();
-            source.setText(getString(R.string.dropdown, site.isEmpty() ? getString(R.string.all_sources) : feed.sites.get(site)));
+            source.setText(getString(R.string.dropdown, site.isEmpty() ? sourceLabel(feed.sites) : feed.sites.get(site)));
             genre.setText(getString(R.string.dropdown, category.isEmpty() ? getString(R.string.genre)
                     : Catalog.genreLabel(category, library.language())));
             year.setText(getString(R.string.dropdown, date.isEmpty() ? getString(R.string.year) : date));
@@ -161,15 +162,22 @@ public final class MainActivity extends TvActivity {
         return raw.isEmpty() ? R.string.empty : R.string.no_filtered;
     }
 
+    private String sourceLabel(Map<String, String> selected) {
+        if (selected.size() == Sources.sites().size()) return getString(R.string.all_sources);
+        if (selected.size() == 1) return selected.values().iterator().next();
+        return getString(R.string.selected_sites, selected.size(), Sources.sites().size());
+    }
+
     private void chooseSource() {
-        List<String> keys = new ArrayList<>(feed.sites.keySet());
-        keys.add(0, "");
-        List<String> values = new ArrayList<>(feed.sites.values());
-        values.add(0, getString(R.string.all_sources));
-        ui.choose(getString(R.string.source), values, keys.indexOf(site), i -> {
-            site = keys.get(i);
+        Set<String> current = library.enabledSources().keySet();
+        SourcePicker.open(this, Sources.sites(), current, selected -> {
+            boolean changed = !selected.equals(current);
+            if (changed) library.selectSources(selected);
+            if (!online()) return;
+            site = "";
             reset = true;
-            render();
+            if (changed) feed.start(feed.query());
+            else render();
         });
     }
 
@@ -242,6 +250,7 @@ public final class MainActivity extends TvActivity {
                 getString(R.string.update_check),
                 toggleLabel(R.string.update_automatic, library.automaticChecks()),
                 getString(R.string.update_changes),
+                settingLabel(R.string.sources, sourceLabel(library.enabledSources())),
                 getString(R.string.controls));
         ui.choose(getString(R.string.settings_version, BuildConfig.VERSION_NAME), choices, focused, index -> {
             if (index == 0) {
@@ -271,6 +280,8 @@ public final class MainActivity extends TvActivity {
                 settings(index);
             } else if (index == 6) {
                 updates.showInstalledNotes();
+            } else if (index == 7) {
+                chooseSource();
             } else new AlertDialog.Builder(this).setTitle(R.string.controls).setMessage(R.string.help_text)
                     .setPositiveButton(android.R.string.ok,null).show();
         });

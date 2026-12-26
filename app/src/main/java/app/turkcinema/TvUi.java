@@ -45,6 +45,13 @@ final class TvUi {
         return layout;
     }
 
+    /** Repaint the full background when older TV renderers recycle a frame during navigation. */
+    LinearLayout screen() {
+        LinearLayout layout = column();
+        layout.setBackgroundColor(BG);
+        return layout;
+    }
+
     TextView text(String label, float sp, int color, boolean bold) {
         TextView view = new TextView(host);
         view.setText(label);

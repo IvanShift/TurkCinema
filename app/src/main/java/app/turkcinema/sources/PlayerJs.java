@@ -6,10 +6,7 @@ import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
 
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
 import java.util.Base64;
-import java.util.Comparator;
-import java.util.List;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -44,18 +41,15 @@ final class PlayerJs {
             }
             String[] items = value.replace("\\/", "/").split(",(?=\\s*\\[)", 13);
             if (items.length > 12) continue;
-            // Prefer the TV rendition when the player supplies no adaptive manifest.
-            List<Stream> files = new ArrayList<>();
             for (String item : items) {
                 Matcher match = RENDITION.matcher(item.trim());
                 if (!match.matches()) continue;
                 HttpUrl media = Pages.https(match.group(2));
                 if (!MediaLinks.allowedMedia(domain, media)) continue;
                 String label = match.group(1) == null ? "" : match.group(1);
-                files.add(new Stream(media.toString(), doc.location(), false, label));
+                String link = media.toString();
+                result.putIfAbsent(link, new Stream(link, doc.location(), false, label));
             }
-            files.sort(Comparator.comparingInt(s -> "720p".equals(s.label) ? 0 : 1));
-            for (Stream stream : files) result.putIfAbsent(stream.url, stream);
         }
     }
 }

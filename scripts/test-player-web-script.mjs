@@ -36,6 +36,7 @@ function node(selectors, properties = {}) {
         matches(css) { return css.split(',').some(s => this.selectors.includes(s)); },
         closest(css) { return this.matches(css) ? this : this.parentElement?.closest(css); },
         querySelector(css) { return this.child?.matches(css) ? this.child : null; },
+        querySelectorAll(css) { return (this.children || []).filter(el => el.matches(css)); },
         getBoundingClientRect() { return { left: 0, top: 0, width: 200, height: 80, right: 200, bottom: 80 }; },
         getAttribute(key) { return this[key] || null; },
         contains(hit) { return hit === this; },
@@ -81,6 +82,56 @@ for (const marker of [ad, node('.vjs-ad-playing'), node('#vpaid_video'), node('.
     run(seek, marker, movie);
     assert.equal(movie.currentTime, 12);
 }
+
+// PlayerJS uses custom elements for the counter, the skip control and the advertiser link.
+const player = node('pjsdiv');
+const preroll = node('video', { ...movie, parentElement: node('pjsdiv', { parentElement: player }) });
+const pjs = (text, properties) => node('pjsdiv', {
+    parentElement: player, innerText: text, textContent: text, style: { cursor: 'pointer' }, ...properties
+});
+const counter = pjs('Реклама · 1 из 2');
+const visit = pjs('Перейти');
+const plainSkip = pjs('Пропустить');
+player.children = [counter, visit, plainSkip];
+assert.deepEqual(run(poll, plainSkip, visit, counter, preroll), ['ad']);
+assert.equal(plainSkip.clicks, 0);
+run(seek, plainSkip, counter, preroll);
+assert.equal(preroll.currentTime, 12);
+assert.deepEqual(run(both, plainSkip, visit, counter, preroll), ['ad']);
+assert.equal(plainSkip.clicks, 1);
+assert.equal(visit.clicks, 0);
+const second = pjs('Реклама • 2 из 2');
+const pausedAd = node('video', { parentElement: player, paused: true, src: 'https://cdn.example/ad.mp4' });
+const secondSkip = pjs('Пропустить', { role: 'button', style: { cursor: 'auto' } });
+player.children = [second, visit, secondSkip];
+assert.deepEqual(run(both, secondSkip, visit, second, pausedAd), ['ad']);
+assert.equal(secondSkip.clicks, 1);
+for (const props of [
+    { hidden: true }, { covered: true }, { style: { cursor: 'default' } }, { disabled: true },
+    { parentElement: node('a', { parentElement: player }) }, { child: node('[href]') },
+    { style: { cursor: 'pointer', pointerEvents: 'none' } }, { 'aria-label': 'Пропустить через 5' },
+    { title: 'Ещё 3 секунды' }, { innerText: 'Пропустить через 4' }, { textContent: 'Пропустить 3' },
+    { parentElement: pjs('Пропустить через 5') },
+    { role: 'button', style: { cursor: 'not-allowed' } }
+]) {
+    const control = pjs('Пропустить', props);
+    player.children = [second, visit, control];
+    assert.deepEqual(run(both, control, visit, second, pausedAd), ['ad']);
+    assert.equal(control.clicks, 0);
+}
+assert.equal(pausedAd.plays, 0);
+assert.equal(visit.clicks, 0);
+player.children = [second, visit];
+const unrelated = pjs('Пропустить', { parentElement: node('pjsdiv') });
+assert.deepEqual(run(skip, unrelated, visit, second, preroll), ['ad']);
+assert.equal(unrelated.clicks, 0);
+for (const other of [pjs('Реклама'), pjs('Серия 1 из 2'), pjs('Реклама · 1 из 2', { hidden: true })]) {
+    player.children = [other, plainSkip];
+    assert.deepEqual(run(skip, plainSkip, other, preroll), [12, 4800, true, false, false, 3, '']);
+}
+assert.deepEqual(run(skip, plainSkip, counter, movie), [12, 4800, true, false, false, 3, '']);
+assert.equal(plainSkip.clicks, 1);
+
 const hidden = node('video', { hidden: true, error: true });
 assert.deepEqual(run(both, hidden, node('.jw-flag-ads', { hidden: true }), movie), [12, 4800, true, false, false, 3, '']);
 assert.deepEqual(run(poll, { ...movie, readyState: 1 }), [12, 4800, true, false, false, 1, '']);

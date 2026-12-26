@@ -2,10 +2,60 @@ package app.turkcinema;
 
 import org.junit.Test;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 public class AdFilterTest {
+    @Test public void selectsResponseFormatForEachVideoAdEndpoint() {
+        assertEquals(AdFilter.Type.VMAP, AdFilter.match("https://yandex.ru/ads/vmap/1711598?test=1"));
+        assertEquals(AdFilter.Type.META, AdFilter.match("https://yandex.ru/ads/meta/1711598?test=1"));
+        assertEquals(AdFilter.Type.VAST, AdFilter.match("https://yandex.ru/ads/adfox/309667/getCode"));
+        assertEquals(AdFilter.Type.VAST, AdFilter.match("https://an.yandex.ru/meta?format=vast"));
+        assertNull(AdFilter.match("https://yandex.ru/ads/system/adsdk.js"));
+    }
+
+    @Test public void turokTvPlacementExcludesOtherSlotsSignedUrlsAndMedia() {
+        for (String path : new String[] {"/ads/vmap/1711598", "/ads/meta/1711598"}) {
+            String url = "https://yandex.ru" + path;
+            assertTrue(url, AdFilter.block(url));
+            assertFalse(url, AdFilter.block(url.replace("1711598", "1711599")));
+            assertFalse(url, AdFilter.block(url + "?placement=test&sig=signed"));
+            assertFalse(url, AdFilter.block(url + "/episode.m3u8"));
+            assertFalse(url, AdFilter.block("https://an.yandex.ru" + path));
+            assertFalse(url, AdFilter.block("https://yandex.ru/ads/system/adsdk.js?path=" + path));
+        }
+    }
+
+    @Test public void kodikVideoPlacementsMatchOnlyTheirObservedHostAndPath() {
+        for (String url : new String[] {
+                "https://yandex.ru/ads/adfox/12359998/getCode",
+                "https://a.snsv.ru/vast/0123456789abcdefAbCdEf12",
+                "https://a.snsv.ru/vast/0123456789ABCDEF-_",
+                "https://ssp.surfy.space/ssp/vast",
+                "https://pet.umwiba.com/vast/second/manifest.xml",
+                "https://ssp.adseedtech.com/vast/0123456789abcdefAbCdEf12",
+                "https://vast.ufouxbwn.com/vast.php",
+                "https://ad.mail.ru/vast/2089273",
+                "https://ad.mail.ru/vast/2027902",
+                "https://ad.moe.video/vast"
+        }) {
+            assertTrue(url, AdFilter.block(url + "?placement=example"));
+            assertFalse(url, AdFilter.block(url + "?placement=example&Signature=signed"));
+            assertFalse(url, AdFilter.block(url + "/episode.m3u8"));
+            assertFalse(url, AdFilter.block(url.replace("https://", "https://cdn.")));
+        }
+        for (String url : new String[] {
+                "https://yandex.ru/ads/adfox/12359999/getCode",
+                "https://a.snsv.ru/vast/key", "https://a.snsv.ru/vast/0123456789abcdefAbCdEf12.mp4",
+                "https://a.snsv.ru/vast/0123456789ABCDEFG",
+                "https://a.snsv.ru/vast/0123456789abcdef%2F0123456789",
+                "https://ssp.surfy.space/vast", "https://ad.mail.ru/vast/2089274",
+                "https://ad.moe.video/vast.js", "https://ad.moe.video/player?path=/vast"
+        }) assertFalse(url, AdFilter.block(url));
+    }
+
     @Test public void armDbAndIntrDbShareOneSpecificAdFoxVideoPlacement() {
         String slot = "https://yandex.ru/ads/adfox/309667/getCode";
         assertTrue(AdFilter.block(slot + "?pp=test&dl=https%3A%2F%2Farmdb.org%2F"));
