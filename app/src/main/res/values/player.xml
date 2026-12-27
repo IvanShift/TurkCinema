@@ -26,7 +26,7 @@
     <string name="player_external">Open in another player</string>
     <string name="player_missing">No other video player is available.</string>
     <string name="player_external_hint">↑  Open in another player</string>
-    <string name="player_hint">← → 10 s\u2003\u2003↑ ↓ Options</string>
+    <string name="player_hint">← → %1$d s\u2003\u2003↑ ↓ Options</string>
     <string name="player_menu_hint">← → Choose\u2003\u2003OK Change\u2003\u2003↑ ↓ Seek</string>
     <string name="player_embed">Use the arrows and OK in the embedded player.</string>
     <string name="player_embed_options">%1$s    ↑  Options</string>

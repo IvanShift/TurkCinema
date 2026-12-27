@@ -10,6 +10,16 @@ import app.turkcinema.Models.Stream;
 import static org.junit.Assert.*;
 
 public class PlayerRulesTest {
+    @Test public void anInstantEndOrTruncatedFallbackCannotCompleteAnUnstartedEpisode() {
+        assertTrue(PlayerRules.failedStart(0, 0, true));
+        assertTrue(PlayerRules.failedStart(1_800_000, 2_200_000, true));
+        assertTrue(PlayerRules.failedStart(1_800_000, 1_600_000, false));
+        assertTrue(PlayerRules.failedStart(1_800_000, 1_800_000, false));
+        assertFalse(PlayerRules.failedStart(1_800_000, 0, false));
+        assertFalse(PlayerRules.failedStart(1_800_000, 1_900_000, false));
+        assertFalse(PlayerRules.failedStart(0, 0, false));
+    }
+
     @Test public void otherPlayerUsesSelectedStreamOrDirectFallbackAndNeverTheIframe() {
         Stream first = new Stream("https://cdn.example/video1.m3u8", "", false, "");
         Stream second = new Stream("https://cdn.example/video2.mp4", "", false, "");

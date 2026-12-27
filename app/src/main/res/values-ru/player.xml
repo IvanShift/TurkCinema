@@ -26,7 +26,7 @@
     <string name="player_external">Открыть в другом плеере</string>
     <string name="player_missing">Другой видеоплеер не найден.</string>
     <string name="player_external_hint">↑  Открыть в другом плеере</string>
-    <string name="player_hint">← → 10 с\u2003\u2003↑ ↓ Настройки</string>
+    <string name="player_hint">← → %1$d с\u2003\u2003↑ ↓ Настройки</string>
     <string name="player_menu_hint">← → Выбор\u2003\u2003OK Изменить\u2003\u2003↑ ↓ Перемотка</string>
     <string name="player_embed">Управляйте встроенным плеером стрелками и кнопкой OK.</string>
     <string name="player_embed_options">%1$s    ↑  Настройки</string>

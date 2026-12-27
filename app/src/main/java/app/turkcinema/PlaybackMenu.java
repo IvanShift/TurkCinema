@@ -22,7 +22,15 @@ final class PlaybackMenu {
                 prefs.quality(), this::qualityName, prefs::quality);
         add(menu, R.string.playback_timeout, PlaybackPolicy.TIMEOUTS,
                 prefs.timeout(), this::seconds, prefs::timeout);
+        add(menu, R.string.playback_speed, PlaybackTiming.SPEEDS,
+                prefs.speed(), PlaybackMenu::rate, prefs::speed);
+        add(menu, R.string.playback_step, PlaybackTiming.STEPS,
+                prefs.step(), this::seconds, prefs::step);
         menu.show(host.getString(R.string.playback_defaults), focused);
+    }
+
+    static String rate(int speed) {
+        return (speed % 100 == 0 ? Integer.toString(speed / 100) : Float.toString(speed / 100f)) + "×";
     }
 
     private String seconds(int count) { return host.getString(R.string.startup_seconds, count); }

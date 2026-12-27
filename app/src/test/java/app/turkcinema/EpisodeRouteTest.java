@@ -6,6 +6,17 @@ import java.util.*;
 import static org.junit.Assert.*;
 
 public class EpisodeRouteTest {
+    @Test public void explicitEditionMarkersAreRecognizedInLinksAsWellAsLabels() {
+        for (String url : List.of("https://b.test/2?part=2", "https://b.test/2?episode=2&dub=1",
+                "https://b.test/2-%D1%87%D0%B0%D1%81%D1%82%D1%8C-1.html")) {
+            assertTrue(url, match(first, new Episode(1, 2, "", url, Collections.emptyList()), third).ask);
+        }
+        assertTrue(EpisodeRoute.namedEdition(List.of(
+                new Stream("https://b.test/2.m3u8?translation=2", "", false, "720p"))));
+        assertFalse(EpisodeRoute.namedEdition(List.of(
+                new Stream("https://b.test/2.m3u8?season=1&episode=2", "", false, "720p"))));
+    }
+
     private final Show a = ModelTest.show("a.test", "1-a.html"), b = ModelTest.show("b.test", "2-b.html");
     private final Show c = ModelTest.show("c.test", "3-c.html");
     private final Episode first = number(1), second = number(2), third = number(3);

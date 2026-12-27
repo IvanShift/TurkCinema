@@ -74,6 +74,16 @@ public class PlayerPlanTest {
         assertFalse(new PlayerPlan(Collections.emptyList(), false).advanceTo(false));
     }
 
+    @Test public void blockedDynamicDiscoveryKeepsOtherSourcesWhenThereIsNoPlayerYet() {
+        PlayerPlan discovering = new PlayerPlan(Collections.emptyList(), false);
+        assertEquals(PlayerPlan.Recovery.SOURCE, discovering.recover(true, true));
+        assertEquals(PlayerPlan.Recovery.STOP, discovering.recover(true, false));
+        PlayerPlan webFirst = new PlayerPlan(Arrays.asList(web, other), true);
+        assertEquals(PlayerPlan.Recovery.STREAM, webFirst.recover(true, true));
+        assertSame(other, webFirst.stream());
+        assertEquals(PlayerPlan.Recovery.SOURCE, webFirst.recover(false, true));
+    }
+
     @Test public void nonCanonicalHeightDoesNotCrashOrScheduleAnInvalidChoice() {
         Stream unusual = new Stream("https://media.example/f.m3u8", "", false, "0480p");
         PlayerPlan plan = new PlayerPlan(Arrays.asList(unusual, web, other), false);

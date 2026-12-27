@@ -31,14 +31,19 @@ import app.turkcinema.Models.Stream;
 final class PlayerNative {
     private final PlayerView view;
     private final ExoPlayer exo;
-    private final TrackSelectionParameters automatic;
+    private TrackSelectionParameters automatic;
+    private PlayerTracks audio, captions;
+    private final PlayerPreferences preferences;
+    private boolean choseAudio;
     private final TreeMap<Integer, TrackSelectionOverride> heights = new TreeMap<>();
     private final PlayerQuality quality;
-    private int renderedHeight;
+    private int renderedWidth, renderedHeight;
     private boolean firstFrame;
 
     PlayerNative(Context context, ViewGroup container, Stream stream,
-                 long position, boolean play, PlaybackPolicy policy, Runnable onTracks) {
+                 long position, boolean play, PlayerPreferences preferences, Runnable onTracks) {
+        this.preferences = preferences;
+        PlaybackPolicy policy = preferences.quality();
         CinemaApp app = (CinemaApp) context.getApplicationContext();
         String agent = "TurkCinema/1 (Android TV)";
         HttpDataSource.Factory http = app.mediaProxy == null
@@ -71,14 +76,21 @@ final class PlayerNative {
         exo.addListener(new Player.Listener() {
             @Override public void onRenderedFirstFrame() { firstFrame = true; }
             @Override public void onVideoSizeChanged(VideoSize size) {
-                if (size.height <= 0 || renderedHeight == size.height) return;
+                if (size.height <= 0 || renderedHeight == size.height && renderedWidth == size.width) return;
+                renderedWidth = size.width;
                 renderedHeight = size.height;
                 onTracks.run();
             }
 
             @Override public void onTracksChanged(Tracks tracks) {
                 // A stop or error can temporarily clear the tracks needed for recovery.
-                if (!tracks.containsType(C.TRACK_TYPE_VIDEO)) return;
+                if (tracks.getGroups().isEmpty()) return;
+                audio = new PlayerTracks(context, tracks, false);
+                captions = new PlayerTracks(context, tracks, true);
+                if (!tracks.containsType(C.TRACK_TYPE_VIDEO)) {
+                    onTracks.run();
+                    return;
+                }
                 heights.clear();
                 for (Tracks.Group group : tracks.getGroups()) {
                     if (group.getType() != C.TRACK_TYPE_VIDEO) continue;
@@ -90,7 +102,12 @@ final class PlayerNative {
                     }
                 }
                 quality.tracks(heights.navigableKeySet());
-                if (heights.size() > 1) applyQuality();
+                int preferred = choseAudio || !audio.available() ? 0 : audio.preferred(preferences.audioKey());
+                if (preferred > 0) {
+                    choseAudio = true;
+                    automatic = audio.select(automatic, preferred);
+                }
+                if (preferred > 0 || heights.size() > 1) applyQuality();
                 onTracks.run();
             }
         });
@@ -101,6 +118,30 @@ final class PlayerNative {
 
     boolean failed() { return exo.getPlayerError() != null; }
     int renderedHeight() { return renderedHeight; }
+
+    String dimensions() {
+        return renderedWidth > 0 ? renderedWidth + " × " + renderedHeight
+                : renderedHeight > 0 ? renderedHeight + "p" : "";
+    }
+
+    void speed(int percent) { exo.setPlaybackSpeed(percent / 100f); }
+
+    PlayerTracks tracks(boolean subtitles) {
+        PlayerTracks list = subtitles ? captions : audio;
+        return list != null && list.available() ? list : null;
+    }
+
+    void selectTrack(PlayerTracks list, int index) {
+        if (list == null || !list.matches(audio) && !list.matches(captions)) return;
+        if (list.matches(audio)) {
+            choseAudio = true;
+            preferences.audioKey(list.key(index));
+        }
+        // Keep audio and text choices when the video rendition changes.
+        automatic = list.select(automatic, index);
+        applyQuality();
+    }
+
     boolean waitingForFrame() {
         return !firstFrame && exo.getCurrentTracks().containsType(C.TRACK_TYPE_VIDEO);
     }

@@ -121,6 +121,12 @@ Use **Settings → Default player** to prefer WebView or a compatible installed 
 
 Use **Find on other sites** if a provider has no playable episodes. The same title can have different numbering or voice tracks on each site. History is kept separately so that moving between providers does not corrupt a bookmark.
 
+## During an episode
+
+Open the player menu with Up or Down. Media3 offers 0.5× to 2× speed, the video frame dimensions and an estimated finishing time when available. Choose the seek step under **Playback settings**. Audio and subtitle controls appear when the stream exposes supported alternatives. A unique language and track label can restore the last audio choice. Choose **Auto** to clear it.
+
+Use **Sleep timer** to stop at the end of the episode or after 15–120 minutes. When autoplay is enabled, a ten-second prompt lets you cancel or start the next episode now. On the remote, press Down and OK to cancel. Automatic advance still requires a confirmed end event.
+
 ## Provider coverage
 
 The following checks used a Windows-hosted Android TV API 36 emulator. Results can vary by episode, region, connection and installed WebView version.

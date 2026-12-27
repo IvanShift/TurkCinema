@@ -114,6 +114,14 @@ final class PlayerPlan {
 
     boolean webNext() { return !pending.isEmpty() && web(pending.peek()); }
 
+    enum Recovery { STREAM, SOURCE, STOP }
+
+    /** A blocked WebView also affects hidden iframe discovery, before a plan has streams. */
+    Recovery recover(boolean webBlocked, boolean otherSource) {
+        if (webBlocked ? advanceTo(false) : advance()) return Recovery.STREAM;
+        return otherSource ? Recovery.SOURCE : Recovery.STOP;
+    }
+
     boolean advanceTo(boolean useWeb) {
         while (advance()) if (web() == useWeb) return true;
         return false;

@@ -24,6 +24,11 @@ final class PlayerRules {
         return enabled && next >= 0;
     }
 
+    /** An empty playlist or a shorter alternate cut may report end before a first sample. */
+    static boolean failedStart(long bookmark, long duration, boolean ended) {
+        return ended || duration > 0 && bookmark >= duration;
+    }
+
     static long resume(long position, long duration) {
         return duration > 0 && position >= duration ? 0 : Math.max(0, position);
     }
@@ -40,7 +45,12 @@ final class PlayerRules {
     }
 
     static long seek(long position, long duration, int direction, int repeatCount) {
-        long step = repeatCount >= 16 ? 60_000 : repeatCount >= 5 ? 30_000 : 10_000;
+        return seek(position, duration, direction, repeatCount, 10);
+    }
+
+    static long seek(long position, long duration, int direction, int repeatCount, int seconds) {
+        int base = PlaybackTiming.step(seconds);
+        long step = (repeatCount >= 16 ? 60 : repeatCount >= 5 ? Math.max(30, base) : base) * 1000L;
         long target = Math.max(0, position + step * direction);
         return duration > 0 ? Math.min(target, duration) : target;
     }

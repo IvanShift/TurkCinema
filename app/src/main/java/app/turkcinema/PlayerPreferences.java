@@ -23,6 +23,7 @@ final class PlayerPreferences {
     static final String MEDIA3 = "media3", WEB = "web";
     private static final String PLAYER = "defaultPlayer", SKIP_ADS = "skipAds";
     private static final String QUALITY = "startQuality", TIMEOUT = "startTimeout";
+    private static final String SPEED = "playbackSpeed", STEP = "seekStep";
     private final SharedPreferences prefs;
     private final Context context;
     private final PackageManager packages;
@@ -33,6 +34,9 @@ final class PlayerPreferences {
         prefs = host.getSharedPreferences("settings", Context.MODE_PRIVATE);
     }
 
+    String audioKey() { return prefs.getString("audioChoice", ""); }
+    void audioKey(String key) { prefs.edit().putString("audioChoice", key).apply(); }
+
     String preferred() { return prefs.getString(PLAYER, MEDIA3); }
     void select(String id) { prefs.edit().putString(PLAYER, id).apply(); }
     boolean skipAds() { return prefs.getBoolean(SKIP_ADS, true); }
@@ -42,6 +46,11 @@ final class PlayerPreferences {
     void quality(PlaybackPolicy policy) { prefs.edit().putString(QUALITY, policy.name()).apply(); }
     int timeout() { return PlaybackPolicy.seconds(prefs.getAll().get(TIMEOUT)); }
     void timeout(int seconds) { prefs.edit().putInt(TIMEOUT, PlaybackPolicy.seconds(seconds)).apply(); }
+
+    int speed() { return PlaybackTiming.speed(prefs.getAll().get(SPEED)); }
+    void speed(int percent) { prefs.edit().putInt(SPEED, PlaybackTiming.speed(percent)).apply(); }
+    int step() { return PlaybackTiming.step(prefs.getAll().get(STEP)); }
+    void step(int seconds) { prefs.edit().putInt(STEP, PlaybackTiming.step(seconds)).apply(); }
 
     Map<String, String> options() {
         Map<String, String> choices = new LinkedHashMap<>();

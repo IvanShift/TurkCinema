@@ -7,4 +7,16 @@
     <string name="playback_maximum">Максимальное доступное</string>
     <string name="playback_saver">Экономия трафика</string>
     <string name="playback_cap">До %1$dp</string>
+    <string name="playback_speed">Скорость</string>
+    <string name="playback_step">Шаг перемотки</string>
+    <string name="playback_eta">Окончание в %1$s</string>
+    <string name="playback_track">Дорожка %1$d</string>
+    <string name="playback_audio">Звук</string>
+    <string name="playback_subtitles">Субтитры</string>
+    <string name="playback_sleep">Таймер сна</string>
+    <string name="playback_end">До конца серии</string>
+    <string name="playback_sleep_done">Таймер сна сработал</string>
+    <string name="playback_up_next">Следующая серия через %1$d с</string>
+    <string name="playback_up_next_remote">Следующая серия через %1$d с · ↓ Выбрать</string>
+    <string name="playback_now">Смотреть сейчас</string>
 </resources>

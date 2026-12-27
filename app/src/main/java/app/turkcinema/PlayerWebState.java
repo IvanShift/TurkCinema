@@ -60,7 +60,14 @@ final class PlayerWebState {
             }
             long time = Math.round(t * 1000), length = Math.round(d * 1000);
             boolean active = data.getBoolean(2), finished = data.getBoolean(3), seeking = data.getBoolean(4);
-            if (afterAd && finished) return Result.WAIT;
+            // A terminal frame cannot establish a new timeline, including one after a midroll.
+            if (previous < 0 && finished) return Result.WAIT;
+            if (afterAd && !restoring && position > 0) {
+                if (seeking || length <= position)
+                    return ++resumePolls > MAX_RESUME_POLLS ? Result.ERROR : Result.WAIT;
+                // Some embeds replace the video and reset it. Others continue under the ad.
+                restoring = time == 0 || time < position - 1500;
+            }
             afterAd = false;
             if (restoring) {
                 if (++resumePolls > MAX_RESUME_POLLS) return Result.ERROR;

@@ -6,6 +6,38 @@ import static app.turkcinema.PlayerWebState.Result.*;
 import static org.junit.Assert.*;
 
 public class PlayerWebStateTest {
+    @Test public void aPlayerWhoseClockAdvancedDuringTheAdDoesNotSeekBackIntoIt() {
+        PlayerWebState state = new PlayerWebState(0);
+        assertEquals(SAMPLE, state.read("[413,3100,true,false,false,4]"));
+        assertEquals(AD, state.read("[\"ad\"]"));
+        assertEquals(SAMPLE, state.read("[433,3100,true,false,false,4]"));
+        assertEquals(433_000, state.position);
+    }
+
+    @Test public void midrollTransitionCannotEraseAnExistingEpisodeOrAdvanceThePlaylist() {
+        PlayerWebState state = new PlayerWebState(0);
+        assertEquals(SAMPLE, state.read("[413,3100,true,false,false,4]"));
+        assertTrue(state.started(true));
+        assertEquals(AD, state.read("[\"ad\"]"));
+        assertEquals(WAIT, state.read("[0,0,false,false,false,1]"));
+        assertEquals(WAIT, state.read("[15,15,false,true,false,4]"));
+        assertEquals(413_000, state.position);
+        assertFalse(state.ended);
+        assertEquals(SEEK, state.read("[0,3100,true,false,false,4]"));
+        assertEquals(SAMPLE, state.read("[413.4,3100,true,false,false,4]"));
+        assertEquals(413_400, state.position);
+        assertEquals(SAMPLE, state.read("[3100,3100,false,true,false,4]"));
+        assertTrue(state.ended);
+    }
+
+    @Test public void aPausedInitialPlayerCannotAcceptTheEndOfAnEarlierClip() {
+        PlayerWebState state = new PlayerWebState(0);
+        assertEquals(WAIT, state.read("[30,30,false,true,false,4]"));
+        assertFalse(state.ended);
+        assertEquals(SAMPLE, state.read("[0,3100,false,false,false,2]"));
+        assertTrue(state.started(false));
+    }
+
     @Test public void initialMetadataDoesNotCountAsRunningPlayback() {
         PlayerWebState state = new PlayerWebState(0);
         assertEquals(NESTED, state.read("[\"nested\"]"));

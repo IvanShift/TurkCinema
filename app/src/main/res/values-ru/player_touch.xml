@@ -2,8 +2,8 @@
 <resources>
     <string name="touch_player_back">← Назад</string>
     <string name="touch_player_options">Настройки плеера</string>
-    <string name="touch_rewind">−10 с</string>
-    <string name="touch_forward">+10 с</string>
+    <string name="touch_rewind">−%1$d с</string>
+    <string name="touch_forward">+%1$d с</string>
     <string name="touch_seek">Перемотка серии</string>
     <string name="touch_play_prompt">Коснитесь для запуска</string>
 </resources>

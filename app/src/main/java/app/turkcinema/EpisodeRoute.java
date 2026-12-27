@@ -1,6 +1,7 @@
 package app.turkcinema;
 
 import app.turkcinema.Models.*;
+import java.net.URI;
 import java.util.*;
 import java.util.function.ToIntFunction;
 import java.util.regex.Pattern;
@@ -8,7 +9,15 @@ import java.util.regex.Pattern;
 /** One finite route per episode. Crossing providers never changes the user's progress identity. */
 final class EpisodeRoute {
     private static final Pattern PART = Pattern.compile(
-            "(?iu)(?:^|[-/_. ])(?:part|chast|часть|bolum-part|dub|ozvuchka)(?:[-/_. 0-9]|$)");
+            "(?iu)(?:^|[-/_. ?&;])(?:part|chast|часть|bolum-part|dub|ozvuchka|translation)(?:[-/_. =0-9]|$)");
+
+    private static boolean editionMarker(String url) {
+        if (url == null || url.isEmpty()) return false;
+        // Providers may mark the cut or dub in a query or a percent-encoded path.
+        try { return PART.matcher(URI.create(url).getSchemeSpecificPart()).find(); }
+        catch (IllegalArgumentException invalid) { return true; }
+    }
+
     private final Deque<Show> remaining;
     private final Set<String> tried = new HashSet<>();
 
@@ -28,6 +37,7 @@ final class EpisodeRoute {
 
     static boolean namedEdition(List<Stream> streams) {
         for (Stream stream : streams) {
+            if (editionMarker(stream.url) || editionMarker(stream.referer)) return true;
             String label = stream.label.trim();
             if (!stream.web && !label.isEmpty() && !PlayerQuality.fixed(label)
                     && !label.matches("(?i)HLS|AUTO|HD|SD|MP4|DASH")) return true;
@@ -67,7 +77,7 @@ final class EpisodeRoute {
         // Even a numerically matching episode can be a differently cut or dubbed edition.
         Set<Long> first = numbering(original), second = numbering(other);
         boolean ask = first.isEmpty() || !first.equals(second) || !target.label.equalsIgnoreCase(found.label)
-                || PART.matcher(target.url).find() || PART.matcher(found.url).find();
+                || editionMarker(target.url) || editionMarker(found.url);
         return new Match(found, ask);
     }
 

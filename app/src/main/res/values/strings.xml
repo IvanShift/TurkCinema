@@ -49,7 +49,7 @@
     <string name="search_title">Search · %1$s</string>
     <string name="loaded">Shows found — %1$d</string>
     <string name="controls">Controls</string>
-    <string name="help_text">Use the arrows to move and OK to select. Back returns to the previous screen.\n\nPlayer\nOK pauses or resumes. Left and right seek by 10 seconds. Hold to seek faster. Up or down opens the options.\n\nEmbedded players may have their own controls. External players may not report playback progress.\n\nIn History, select Remove from history or hold OK on a poster.</string>
+    <string name="help_text">Use the arrows to move and OK to select. Back returns to the previous screen.\n\nPlayer\nOK pauses or resumes. Left and right seek by the selected interval. Hold to seek faster. Up or down opens the options.\n\nEmbedded players may have their own controls. External players may not report playback progress.\n\nIn History, select Remove from history or hold OK on a poster.</string>
     <string name="dropdown">%1$s  ▾</string>
     <string name="episode_count">Episodes  ·  %1$d</string>
     <string name="play_label">▶  %1$s  ·  Episode %2$d</string>

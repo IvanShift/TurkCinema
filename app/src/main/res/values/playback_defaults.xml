@@ -7,4 +7,16 @@
     <string name="playback_maximum">Highest available</string>
     <string name="playback_saver">Data saver</string>
     <string name="playback_cap">Up to %1$dp</string>
+    <string name="playback_speed">Speed</string>
+    <string name="playback_step">Seek step</string>
+    <string name="playback_eta">Ends at %1$s</string>
+    <string name="playback_track">Track %1$d</string>
+    <string name="playback_audio">Audio</string>
+    <string name="playback_subtitles">Subtitles</string>
+    <string name="playback_sleep">Sleep timer</string>
+    <string name="playback_end">End of this episode</string>
+    <string name="playback_sleep_done">Sleep timer finished</string>
+    <string name="playback_up_next">Next episode in %1$d s</string>
+    <string name="playback_up_next_remote">Next episode in %1$d s · ↓ Choose</string>
+    <string name="playback_now">Watch now</string>
 </resources>

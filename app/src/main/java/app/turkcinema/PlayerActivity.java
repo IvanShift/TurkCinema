@@ -51,6 +51,15 @@ public final class PlayerActivity extends TvActivity {
     private TextView status;
     private PlayerControls controls;
     private PlayerStartup startup;
+    private PlayerUpNext upNext;
+    private final PlaybackTiming sleep = new PlaybackTiming();
+    private int speed, step, cancelledFor = -1;
+    private final Runnable sleepNow = () -> {
+        if (!isFinishing() && started) {
+            Toast.makeText(this, R.string.playback_sleep_done, Toast.LENGTH_SHORT).show();
+            finish();
+        }
+    };
     private View videoTap;
     private LinearLayout touchBar;
     private TextView touchOptions, touchRetry;
@@ -71,6 +80,10 @@ public final class PlayerActivity extends TvActivity {
         preferences = new PlayerPreferences(this);
         Bundle initial = state == null ? getIntent().getExtras() : state;
         index = initial.getInt("episode");
+        speed = preferences.speed();
+        step = preferences.step();
+        sleep.deadline = initial.getLong("sleep");
+        cancelledFor = initial.getInt("cancelledFor", -1);
         position = PlayerRules.resume(initial.getLong("position"), 0);
         playing = initial.getBoolean("play", true);
         size = initial.getInt("size");
@@ -106,6 +119,11 @@ public final class PlayerActivity extends TvActivity {
         ui.gap(touchBar, 12);
         touchOptions = touchButton(R.string.touch_player_options, controls::chooseOption);
         touchBar.addView(touchOptions);
+        upNext = new PlayerUpNext(this, () -> advance(true), () -> {
+            cancelledFor = index;
+            upNext.show(0);
+        });
+        root.addView(upNext.panel);
         root.addView(touchBar, new FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.TOP));
         updateTouch();
         setContentView(root);
@@ -117,20 +135,25 @@ public final class PlayerActivity extends TvActivity {
                 return;
             }
             details = result;
-            if (started) openEpisode();
+            if (started && !isFinishing()) openEpisode();
         }));
     }
 
     @Override protected void onStart() {
         super.onStart();
         started = true;
-        if (completed) finish();
-        else if (details != null) openEpisode();
+        if (completed || sleep.expired(SystemClock.elapsedRealtime(), false)) finish();
+        else {
+            armSleep();
+            if (details != null) openEpisode();
+        }
     }
 
     @Override protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
         out.putInt("episode", index);
+        out.putLong("sleep", sleep.deadline);
+        out.putInt("cancelledFor", cancelledFor);
         out.putLong("position", completed ? 0 : position);
         out.putBoolean("play", playing);
         out.putInt("size", size);
@@ -139,6 +162,7 @@ public final class PlayerActivity extends TvActivity {
 
     @Override protected void onStop() {
         started = false;
+        main.removeCallbacks(sleepNow);
         generation++;
         if (lookup != null) lookup.cancel(true);
         if (plan.size() > 0) restoreVariant = alternate() ? 0 : plan.index();
@@ -300,6 +324,7 @@ public final class PlayerActivity extends TvActivity {
                     }
                     @Override public void ad() {
                         adPlaying = true;
+                        upNext.show(0);
                         controls.dismiss();
                         if (!timeline) armTimeout(120_000);
                     }
@@ -321,7 +346,8 @@ public final class PlayerActivity extends TvActivity {
                 if (promptForMedia3()) status.setText(R.string.player_loading);
             } else {
                 alternatives.attempt(stream);
-                nativeVideo = new PlayerNative(this, surface, stream, position, playing, preferences.quality(), this::tracksChanged);
+                nativeVideo = new PlayerNative(this, surface, stream, position, playing, preferences, this::tracksChanged);
+                nativeVideo.speed(speed);
                 nativeVideo.resize(size);
             }
         } catch (RuntimeException unavailable) {
@@ -336,9 +362,7 @@ public final class PlayerActivity extends TvActivity {
     }
 
     private void webUnavailable() {
-        // All web candidates use the same WebView. Keep any direct streams in the queue.
-        if (plan.advanceTo(false)) startVariant();
-        else error(R.string.proxy_web_unavailable);
+        recover(R.string.proxy_web_unavailable, true);
     }
 
     private String startingQuality() {
@@ -379,8 +403,8 @@ public final class PlayerActivity extends TvActivity {
         if (nativeVideo == null) return;
         if (!timeline && playing) startup.choices(startingQuality(), lowerQuality(), plan);
         // Provider labels describe requests. The decoder reports what is actually playing.
-        int height = nativeVideo.renderedHeight();
-        if (height > 0) controls.subtitle(episodeSubtitle(getString(R.string.pref_media3) + "  ·  " + height + "p"));
+        String size = nativeVideo.dimensions();
+        if (!size.isEmpty()) controls.subtitle(episodeSubtitle(getString(R.string.pref_media3) + "  ·  " + size));
         refreshOptions();
     }
 
@@ -407,6 +431,7 @@ public final class PlayerActivity extends TvActivity {
     };
 
     private void release() {
+        upNext.show(0);
         startup.hide();
         main.removeCallbacks(tick);
         main.removeCallbacks(timeout);
@@ -436,9 +461,15 @@ public final class PlayerActivity extends TvActivity {
             }
         }
         alternatives.result(false, 0);
-        if (plan.advance()) startVariant();
-        else if (alternate() || alternatives.available()) tryAlternative(failureMessage);
-        else error(failureMessage);
+        recover(failureMessage, false);
+    }
+
+    private void recover(int reason, boolean webBlocked) {
+        switch (plan.recover(webBlocked, alternate() || alternatives.available())) {
+            case STREAM -> startVariant();
+            case SOURCE -> tryAlternative(reason);
+            case STOP -> error(reason);
+        }
     }
 
     private void error(int message) {
@@ -465,6 +496,11 @@ public final class PlayerActivity extends TvActivity {
 
     private void sample(long time, long length, boolean active, boolean ended) {
         if (completed) return;
+        // Keep the original bookmark and try the remaining variants before recording progress.
+        if (!timeline && PlayerRules.failedStart(position, length, ended)) {
+            fallback();
+            return;
+        }
         boolean reveal = !timeline || playing != active || ended || adPlaying;
         adPlaying = false;
         if (!timeline) {
@@ -482,11 +518,77 @@ public final class PlayerActivity extends TvActivity {
         playing = active && !ended;
         surface.setKeepScreenOn(playing);
         if (reveal || SystemClock.elapsedRealtime() - savedAt >= 5000 && playing) save();
-        if (ended && advance(library.autoplay())) return;
+        if (sleep.expired(SystemClock.elapsedRealtime(), ended)) {
+            sleepNow.run();
+            return;
+        }
+        if (ended && advance(autoplayEnabled())) return;
+        updateCountdown();
         if (reveal || controls.getVisibility() == View.VISIBLE) {
             controls.update(position, duration, playing, completed);
             if (reveal) controls.reveal();
         }
+    }
+
+    private boolean autoplayEnabled() {
+        return cancelledFor != index && library.autoplay();
+    }
+
+    private void updateCountdown() {
+        long left = PlaybackTiming.remaining(position, duration, playbackSpeed());
+        int seconds = PlaybackTiming.countdown(left);
+        boolean visible = seconds > 0 && timeline && !adPlaying && playing && !controls.inMenu()
+                && sleep.beforeDeadline(SystemClock.elapsedRealtime(), left) && autoplayEnabled() && hasNext();
+        upNext.show(visible ? seconds : 0);
+    }
+
+    private void armSleep() {
+        main.removeCallbacks(sleepNow);
+        if (sleep.deadline > 0)
+            main.postDelayed(sleepNow, Math.max(0, sleep.deadline - SystemClock.elapsedRealtime()));
+    }
+
+    private void chooseSleep() {
+        List<String> options = new ArrayList<>();
+        for (int minutes : PlaybackTiming.SLEEP)
+            options.add(minutes == 0 ? getString(R.string.off_label) : minutes == PlaybackTiming.END
+                    ? getString(R.string.playback_end) : getString(R.string.refresh_minutes, minutes));
+        int remaining = sleep.minutes(SystemClock.elapsedRealtime());
+        String title = getString(R.string.playback_sleep);
+        if (remaining > 0) title += " · " + getString(R.string.refresh_minutes, remaining);
+        ui.choose(title, options, PlaybackTiming.SLEEP.indexOf(remaining), selected -> {
+            sleep.sleep(PlaybackTiming.SLEEP.get(selected), SystemClock.elapsedRealtime());
+            armSleep();
+            refreshOptions();
+            updateCountdown();
+        });
+    }
+
+    int playbackSpeed() { return nativeVideo == null ? 100 : speed; }
+    int seekStep() { return step; }
+
+    private void chooseSpeed() {
+        PlayerNative video = nativeVideo;
+        if (video == null) return;
+        List<String> options = new ArrayList<>();
+        for (int rate : PlaybackTiming.SPEEDS) options.add(PlaybackMenu.rate(rate));
+        ui.choose(getString(R.string.playback_speed), options, PlaybackTiming.SPEEDS.indexOf(speed), selected -> {
+            if (video != nativeVideo || completed) return;
+            speed = PlaybackTiming.SPEEDS.get(selected);
+            video.speed(speed);
+            preferences.speed(speed);
+            refreshOptions();
+        });
+    }
+
+    private void chooseTrack(boolean captions) {
+        PlayerNative video = nativeVideo;
+        PlayerTracks tracks = video == null ? null : video.tracks(captions);
+        if (tracks == null) return;
+        int title = captions ? R.string.playback_subtitles : R.string.playback_audio;
+        ui.choose(getString(title), tracks.labels, tracks.selected, selected -> {
+            if (video == nativeVideo && !completed) video.selectTrack(tracks, selected);
+        });
     }
 
     private void save() {
@@ -568,6 +670,15 @@ public final class PlayerActivity extends TvActivity {
                 ? getString(R.string.player_stream, plan.playerNumber(), plan.playerCount()) : null);
         controls.option(Action.NEXT, getString(R.string.player_next));
         controls.option(Action.EXTERNAL, externalUrl() == null ? null : getString(R.string.player_external));
+        boolean media = timeline && nativeVideo != null;
+        controls.option(Action.SPEED, media ? getString(R.string.pref_value,
+                getString(R.string.playback_speed), PlaybackMenu.rate(speed)) : null);
+        controls.option(Action.AUDIO, media && nativeVideo.tracks(false) != null
+                ? getString(R.string.playback_audio) : null);
+        controls.option(Action.CAPTIONS, media && nativeVideo.tracks(true) != null
+                ? getString(R.string.playback_subtitles) : null);
+        controls.option(Action.SLEEP, timeline ? getString(R.string.playback_sleep)
+                + (sleep.deadline == 0 ? "" : " ✓") : null);
         controls.ready(timeline);
         updateTouch();
     }
@@ -575,6 +686,9 @@ public final class PlayerActivity extends TvActivity {
     private void activate(Action action) {
         switch (action) {
             case QUALITY -> { chooseQuality(); return; }
+            case SPEED -> { chooseSpeed(); return; }
+            case AUDIO, CAPTIONS -> { chooseTrack(action == Action.CAPTIONS); return; }
+            case SLEEP -> { chooseSleep(); return; }
             case SIZE -> {
                 size = (size + 1) % SIZES.length;
                 if (nativeVideo != null) nativeVideo.resize(size);
@@ -731,7 +845,7 @@ public final class PlayerActivity extends TvActivity {
     }
 
     void jump(int direction, int repeat) {
-        seek(PlayerRules.seek(position, duration, direction, repeat));
+        seek(PlayerRules.seek(position, duration, direction, repeat, step));
     }
 
     private void showControls() {
@@ -741,6 +855,7 @@ public final class PlayerActivity extends TvActivity {
 
     @Override protected boolean handleKeyEvent(KeyEvent event) {
         if (startup != null && startup.handle(event)) return true;
+        if (upNext != null && upNext.handle(event)) return true;
         boolean raw = embed != null && !embed.resolving() && !timeline;
         PlayerRemote key = PlayerRemote.resolve(event.getKeyCode(), controls.inMenu(), raw,
                 !failed && controls.selected() != null);
@@ -789,7 +904,10 @@ public final class PlayerActivity extends TvActivity {
         }
         if (!timeline && !raw) return true;
         switch (key) {
-            case MENU -> controls.toggleMenu();
+            case MENU -> {
+                controls.toggleMenu();
+                updateCountdown();
+            }
             case PREVIOUS_ACTION -> controls.move(-1);
             case NEXT_ACTION -> controls.move(1);
             case ACTIVATE -> { activate(controls.selected()); return true; }

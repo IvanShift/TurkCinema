@@ -5,10 +5,13 @@ import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
+import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.SeekBar;
 import android.widget.TextView;
 
+import java.text.DateFormat;
+import java.util.Date;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -17,7 +20,7 @@ import static app.turkcinema.TvUi.*;
 
 /** Shared playback controls for Media3 and compatible HTML5 videos. */
 final class PlayerControls extends LinearLayout {
-    enum Action { QUALITY, SIZE, STREAM, NEXT, EXTERNAL }
+    enum Action { QUALITY, SIZE, STREAM, NEXT, EXTERNAL, SPEED, AUDIO, CAPTIONS, SLEEP }
 
     private static final Action[] ACTIONS = Action.values();
     private final PlayerActivity host;
@@ -25,6 +28,9 @@ final class PlayerControls extends LinearLayout {
     private final TextView title, subtitle, hint, elapsed, total, play;
     private final LinearLayout timeline, options, transport, bar;
     private final TextView rewind, forward;
+    private final HorizontalScrollView rail;
+    private final DateFormat clock;
+    private final int step;
     private final View progress;
     private final SeekBar slider;
     private final PlayerScrub scrub = new PlayerScrub();
@@ -38,6 +44,8 @@ final class PlayerControls extends LinearLayout {
         super(context);
         host = context;
         ui = context.ui;
+        step = context.seekStep();
+        clock = DateFormat.getTimeInstance(DateFormat.SHORT, getResources().getConfiguration().getLocales().get(0));
         setOrientation(VERTICAL);
         setPadding(ui.dp(46), ui.dp(48), ui.dp(46), ui.dp(27));
         setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
@@ -84,7 +92,11 @@ final class PlayerControls extends LinearLayout {
             params.leftMargin = ui.dp(8);
             options.addView(button, params);
         }
-        addView(options);
+        rail = new HorizontalScrollView(context);
+        rail.setHorizontalScrollBarEnabled(false);
+        rail.setFocusable(false);
+        rail.addView(options, WRAP, WRAP);
+        addView(rail, FILL, WRAP);
         hint = ui.line("", 14, MUTED, false);
         hint.setPadding(0, ui.dp(10), 0, 0);
         addView(hint);
@@ -93,7 +105,7 @@ final class PlayerControls extends LinearLayout {
     }
 
     private TextView jumpButton(int direction, int label) {
-        TextView button = ui.button(getContext().getString(label), () -> host.jump(direction, 0));
+        TextView button = ui.button(getContext().getString(label, step), () -> host.jump(direction, 0));
         button.setFocusable(false);
         button.setMinWidth(ui.dp(88));
         return button;
@@ -221,7 +233,13 @@ final class PlayerControls extends LinearLayout {
             slider.setProgress(PlayerScrub.tick(position, duration));
         }
         elapsed.setText(PlayerRules.time(position));
-        total.setText(duration > 0 ? PlayerRules.time(duration) : "–:–");
+        String length = duration > 0 ? PlayerRules.time(duration) : "–:–";
+        long left = PlaybackTiming.remaining(position, duration, host.playbackSpeed());
+        if (playing && left > 0) {
+            String end = clock.format(new Date(System.currentTimeMillis() + left));
+            length += "  ·  " + host.getString(R.string.playback_eta, end);
+        }
+        total.setText(length);
         if (touch) return;
         LayoutParams p = (LayoutParams) progress.getLayoutParams();
         p.weight = duration > 0 ? Math.min(1f, (float) position / duration) : 0;
@@ -253,14 +271,18 @@ final class PlayerControls extends LinearLayout {
     private void render() {
         boolean hasTimeline = timeline.getVisibility() == VISIBLE;
         transport.setVisibility(!menu && hasTimeline ? VISIBLE : GONE);
-        options.setVisibility(menu ? VISIBLE : GONE);
+        rail.setVisibility(menu ? VISIBLE : GONE);
+        if (menu) rail.post(() -> {
+            TextView selected = buttons.get(selected());
+            if (selected != null) rail.scrollTo((selected.getLeft() + selected.getRight() - rail.getWidth()) / 2, 0);
+        });
         hint.setVisibility(touch && !menu ? GONE : VISIBLE);
         highlight(play, !menu);
         for (Map.Entry<Action, TextView> entry : buttons.entrySet()) {
             highlight(entry.getValue(), menu && entry.getKey() == selected());
         }
         if (menu) hint.setText(R.string.player_menu_hint);
-        else if (hasTimeline) hint.setText(R.string.player_hint);
+        else if (hasTimeline) hint.setText(host.getString(R.string.player_hint, step));
         else if (selected() == null) hint.setText(R.string.player_embed);
         else hint.setText(getContext().getString(R.string.player_embed_options,
                     getContext().getString(R.string.player_embed)));
