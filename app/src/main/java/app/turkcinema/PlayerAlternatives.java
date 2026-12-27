@@ -28,6 +28,8 @@ final class PlayerAlternatives {
     private Future<?> lookup;
     private AlertDialog dialog;
     private String current;
+    private Show acceptedShow;
+    private Episode acceptedEpisode;
     private boolean primaryEdition;
     private long start;
 
@@ -47,6 +49,8 @@ final class PlayerAlternatives {
     boolean available() { return route.available(); }
     boolean active() { return !primary.equals(current); }
     String name() { return Sources.name(current); }
+    Show selectedShow() { return acceptedShow == null ? original.show : acceptedShow; }
+    Episode selectedEpisode() { return acceptedEpisode == null ? target : acceptedEpisode; }
 
     void attempt(Stream stream) {
         route.attempted(stream);
@@ -68,13 +72,20 @@ final class PlayerAlternatives {
     }
 
     void cancel() {
+        acceptedShow = null;
+        acceptedEpisode = null;
+        interrupt();
+    }
+
+    /** Keep a confirmed alternate on reconnect. A pending choice is never accepted implicitly. */
+    void interrupt() {
         generation++;
         main.removeCallbacksAndMessages(null);
         if (lookup != null) lookup.cancel(true);
         lookup = null;
         if (dialog != null) dialog.dismiss();
         dialog = null;
-        current = primary;
+        current = selectedShow().source;
         start = 0;
     }
 
@@ -104,9 +115,14 @@ final class PlayerAlternatives {
                     main.removeCallbacks(skip);
                     List<Stream> direct = route.direct(streams);
                     if (direct.isEmpty()) { skip.run(); return; }
+                    Runnable accept = () -> {
+                        acceptedShow = show;
+                        acceptedEpisode = match.episode;
+                        ready.accept(direct);
+                    };
                     if (!match.ask && !primaryEdition && !EpisodeRoute.namedEdition(target.streams)
-                            && !EpisodeRoute.namedEdition(direct)) ready.accept(direct);
-                    else confirm(token, () -> ready.accept(direct), skip);
+                            && !EpisodeRoute.namedEdition(direct)) accept.run();
+                    else confirm(token, accept, skip);
                 });
             } catch (IOException | RuntimeException unavailable) {
                 main.post(skip);

@@ -2,6 +2,14 @@ package app.turkcinema;
 
 /** Process-local foreground tracking, called on the UI thread by every app activity. */
 final class UpdateSchedule {
+    private static final long REMINDER_DELAY = 24 * 60 * 60 * 1000L;
+
+    /** A postponed release affects the prompt only. Always perform the opening check. */
+    static boolean offer(String version, boolean manual, String deferred, long savedAt, long now) {
+        return manual || !version.equals(deferred) || savedAt <= 0 || now < savedAt
+                || now - savedAt >= REMINDER_DELAY;
+    }
+
     private int visible;
     private boolean opening = true, external;
 

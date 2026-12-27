@@ -1,5 +1,6 @@
 package app.turkcinema.updates;
 
+import android.content.Intent;
 import android.content.pm.PackageManager;
 
 import org.junit.Test;
@@ -15,6 +16,11 @@ import static app.turkcinema.updates.ApkInstaller.compare;
 import static org.junit.Assert.*;
 
 public class ApkInstallerTest {
+    @Test public void systemInstallerLivesOutsideTheReplacedTaskAndOnlyReadsTheApk() {
+        assertEquals(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                ApkInstaller.INSTALL_FLAGS);
+    }
+
     private static Identity release(String name, String version, long code, boolean debug, String... signers) {
         return new Identity(name, version, code, debug, new HashSet<>(Arrays.asList(signers)));
     }

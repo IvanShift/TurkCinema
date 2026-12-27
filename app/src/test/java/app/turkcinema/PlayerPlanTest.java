@@ -12,6 +12,19 @@ public class PlayerPlanTest {
     private final Stream low = new Stream("https://media.example/low.m3u8", "", false, "480p");
     private final Stream web = new Stream("https://player.example/embed", "", true, "");
 
+    @Test public void updatedLinksRetainTheChosenEngineAndQualityEvenIfTheOrderChanges() {
+        PlayerPlan original = new PlayerPlan(Arrays.asList(other, low, web), false);
+        original.select(1);
+        Stream renewed = new Stream("https://media.example/low.m3u8?new", "", false, "480p");
+        PlayerPlan fresh = new PlayerPlan(Arrays.asList(renewed, web), false);
+        fresh.restore(original);
+        assertSame(renewed, fresh.stream());
+        assertFalse(fresh.web());
+        original.advanceTo(true);
+        fresh.restore(original);
+        assertTrue(fresh.web());
+    }
+
     @Test public void aLateVideoCanBePromotedOnlyOnceAndNeverOverridesWebPreference() {
         assertFalse(new PlayerPlan(Arrays.asList(web), true).acceptsDiscovery());
         PlayerPlan plan = new PlayerPlan(Arrays.asList(web), false);

@@ -10,7 +10,7 @@
     <string name="update_missing_notes">Описание этой версии на русском языке пока недоступно.</string>
     <string name="update_scroll">↑ ↓  Прокрутка</string>
     <string name="update_confirm">Android попросит подтвердить установку.</string>
-    <string name="update_later">Позже</string>
+    <string name="update_later">Через сутки</string>
     <string name="update_install">Обновить</string>
     <string name="update_progress">Скачиваем и проверяем обновление… %1$d%%</string>
     <string name="update_permission">Разрешите обновления из Turk Cinema</string>

@@ -7,6 +7,7 @@ import android.view.ViewGroup;
 import androidx.media3.common.AudioAttributes;
 import androidx.media3.common.C;
 import androidx.media3.common.MediaItem;
+import androidx.media3.common.PlaybackException;
 import androidx.media3.common.Player;
 import androidx.media3.common.TrackSelectionOverride;
 import androidx.media3.common.TrackSelectionParameters;
@@ -117,6 +118,20 @@ final class PlayerNative {
     }
 
     boolean failed() { return exo.getPlayerError() != null; }
+
+    boolean transportFailed() {
+        PlaybackException error = exo.getPlayerError();
+        return error != null && (error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED
+                || error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT);
+    }
+
+    boolean staleLink() {
+        PlaybackException error = exo.getPlayerError();
+        if (error == null || !(error.getCause() instanceof HttpDataSource.InvalidResponseCodeException http))
+            return false;
+        return http.responseCode == 403 || http.responseCode == 404 || http.responseCode == 410;
+    }
+
     int renderedHeight() { return renderedHeight; }
 
     String dimensions() {

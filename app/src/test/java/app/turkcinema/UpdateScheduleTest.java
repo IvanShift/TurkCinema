@@ -5,6 +5,15 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class UpdateScheduleTest {
+    @Test public void laterOnlyDefersTheSameAutomaticOfferForOneDay() {
+        long then = 100_000_000L;
+        assertFalse(UpdateSchedule.offer("1.2", false, "1.2", then, then + 86_399_999));
+        assertTrue(UpdateSchedule.offer("1.2", false, "1.2", then, then + 86_400_000));
+        assertTrue(UpdateSchedule.offer("1.3", false, "1.2", then, then + 1));
+        assertTrue(UpdateSchedule.offer("1.2", true, "1.2", then, then + 1));
+        assertTrue(UpdateSchedule.offer("1.2", false, "1.2", then, then - 1));
+    }
+
     private final UpdateSchedule schedule = new UpdateSchedule();
 
     @Test public void everyLauncherReturnChecksEvenImmediatelyAfterThePreviousCheck() {

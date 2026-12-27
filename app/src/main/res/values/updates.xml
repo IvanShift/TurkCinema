@@ -10,7 +10,7 @@
     <string name="update_missing_notes">No release notes are available in English.</string>
     <string name="update_scroll">↑ ↓  Scroll</string>
     <string name="update_confirm">Android will ask you to confirm installation.</string>
-    <string name="update_later">Later</string>
+    <string name="update_later">In 24 hours</string>
     <string name="update_install">Update</string>
     <string name="update_progress">Downloading and checking the update… %1$d%%</string>
     <string name="update_permission">Allow updates from Turk Cinema</string>

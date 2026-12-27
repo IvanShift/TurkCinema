@@ -17,6 +17,8 @@ final class Spotlight extends FrameLayout {
     private final TvActivity host;
     private final ImageView art;
     private final TextView meta, title, summary;
+    private final FeedRefresh preview;
+    private Show selection;
 
     Spotlight(TvActivity host) {
         super(host);
@@ -38,6 +40,8 @@ final class Spotlight extends FrameLayout {
             }
         };
         art.setScaleType(ImageView.ScaleType.MATRIX);
+        preview = new FeedRefresh(task -> postDelayed(task, 115), this::removeCallbacks,
+                () -> host.app.posters.bind(art, selection));
         addView(art, new LayoutParams(ui.dp(470), FILL, Gravity.END));
         FrameLayout shade = new FrameLayout(host);
         shade.setBackground(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
@@ -75,8 +79,17 @@ final class Spotlight extends FrameLayout {
         if (!TextUtils.equals(view.getText(), value)) view.setText(value);
     }
 
+    @Override protected void onDetachedFromWindow() {
+        preview.cancel();
+        super.onDetachedFromWindow();
+    }
+
     void show(Show item, String message) {
-        host.app.posters.bind(art, item);
+        // Text follows every key. Avoid uploading a large preview for each card passed on a held key.
+        boolean immediate = item == null || selection == null;
+        selection = item;
+        if (immediate) preview.now();
+        else preview.afterIdle();
         label(meta, item == null ? "" : ShowText.metadata(item, host.library.language()));
         label(title, item == null ? host.getString(R.string.app_name) : item.title);
         Library.Record record = item == null ? null : host.library.last(item);

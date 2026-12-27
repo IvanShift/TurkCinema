@@ -7,6 +7,20 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class FeedRefreshTest {
+    @Test public void repeatedPreviewRequestsWaitForTheRemoteToSettle() {
+        Queue<Runnable> ui = new ArrayDeque<>();
+        int[] state = {0, 0};
+        FeedRefresh art = new FeedRefresh(ui::add, ui::remove, () -> state[1] = state[0]);
+        art.afterIdle();
+        ui.add(() -> state[0] = 3);
+        art.afterIdle();
+        assertEquals(2, ui.size());
+        ui.remove().run();
+        assertEquals(0, state[1]);
+        ui.remove().run();
+        assertEquals(3, state[1]);
+    }
+
     @Test public void rendersCurrentStateOncePerBurstWithoutWaitingForSlowSites() {
         Queue<Runnable> ui = new ArrayDeque<>();
         int[] state = {0, 0};

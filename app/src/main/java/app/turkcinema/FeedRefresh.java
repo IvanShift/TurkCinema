@@ -2,7 +2,7 @@ package app.turkcinema;
 
 import java.util.function.Consumer;
 
-/** UI-thread only. Merge bursts of callbacks without postponing an earlier scheduled paint. */
+/** UI-thread only. Merge feed updates or wait for the last selection in a burst. */
 final class FeedRefresh implements Runnable {
     private final Consumer<Runnable> schedule, remove;
     private final Runnable render;
@@ -23,6 +23,11 @@ final class FeedRefresh implements Runnable {
     void cancel() {
         if (pending) remove.accept(this);
         pending = false;
+    }
+
+    void afterIdle() {
+        cancel();
+        request();
     }
 
     void now() {

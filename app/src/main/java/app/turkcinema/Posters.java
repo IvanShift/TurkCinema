@@ -13,11 +13,10 @@ import app.turkcinema.sources.Sources;
 
 import java.io.File;
 import java.io.IOException;
-import java.lang.ref.WeakReference;
-import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.List;
+import java.util.WeakHashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
@@ -41,7 +40,8 @@ final class Posters {
     }
 
     private static final class Pending {
-        final List<WeakReference<ImageView>> views = new ArrayList<>();
+        // A layout pass can bind the same view several times before the first response.
+        final Set<ImageView> views = Collections.newSetFromMap(new WeakHashMap<>());
         final int generation;
 
         Pending(int generation) { this.generation = generation; }
@@ -161,12 +161,12 @@ final class Posters {
         if (cached != null || !PlayerRules.https(key)) return;
         Pending active = loading.get(key);
         if (active != null && active.generation == generation) {
-            if (view != null) active.views.add(new WeakReference<>(view));
+            if (view != null) active.views.add(view);
             return;
         }
         Pending request = new Pending(generation);
         loading.put(key, request);
-        if (view != null) request.views.add(new WeakReference<>(view));
+        if (view != null) request.views.add(view);
         io.execute(() -> {
             Image image = fetch(key, sources.address(show.source), request.generation);
             main.post(() -> {
@@ -175,9 +175,8 @@ final class Posters {
                     if (request.generation == generation && options.images && image.expires > System.currentTimeMillis())
                         images.put(key, image);
                 }
-                for (WeakReference<ImageView> ref : request.views) {
-                    ImageView target = ref.get();
-                    if (target != null && key.equals(target.getTag())) target.setImageBitmap(image.bitmap);
+                for (ImageView target : request.views) {
+                    if (key.equals(target.getTag())) target.setImageBitmap(image.bitmap);
                 }
             });
         });

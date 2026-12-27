@@ -1,6 +1,8 @@
 package app.turkcinema;
 
 import android.app.AlertDialog;
+import android.content.Context;
+import android.content.SharedPreferences;
 import android.os.Bundle;
 
 import app.turkcinema.updates.ApkInstaller;
@@ -15,6 +17,7 @@ final class UpdateController {
     private static final String PERMISSION_PENDING = "updatePermissionPending";
     private final MainActivity host;
     private final UpdateSchedule schedule;
+    private final SharedPreferences reminder;
     private ReleaseClient request;
     private AlertDialog dialog;
     private Release pendingOffer, awaitingPermission;
@@ -22,6 +25,7 @@ final class UpdateController {
 
     UpdateController(MainActivity host, Bundle state) {
         this.host = host;
+        reminder = host.getSharedPreferences("updateReminder", Context.MODE_PRIVATE);
         schedule = host.app.updateSchedule;
         recheckPermission = state != null && state.getBoolean(PERMISSION_PENDING);
     }
@@ -102,6 +106,9 @@ final class UpdateController {
             try {
                 Release release = client.latest(BuildConfig.VERSION_NAME);
                 finish(client, () -> {
+                    if (release != null && !UpdateSchedule.offer(release.version, !automaticCheck,
+                            reminder.getString("version", ""), reminder.getLong("time", 0),
+                            System.currentTimeMillis())) return;
                     if (automaticCheck) {
                         pendingOffer = release;
                         if (host.hasWindowFocus()) homeFocused();
@@ -115,7 +122,9 @@ final class UpdateController {
     }
 
     private void offer(Release release) {
-        dialog = ReleaseDialog.offer(host, release, () -> prepare(release));
+        dialog = ReleaseDialog.offer(host, release, () -> prepare(release), () ->
+                reminder.edit().putString("version", release.version)
+                        .putLong("time", System.currentTimeMillis()).apply());
     }
 
     void showInstalledNotes() {

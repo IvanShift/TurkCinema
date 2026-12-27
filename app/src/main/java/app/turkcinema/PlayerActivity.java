@@ -41,6 +41,8 @@ public final class PlayerActivity extends TvActivity {
     private PlayerPlan plan = new PlayerPlan(Collections.emptyList(), false);
     private PlayerPreferences preferences;
     private PlayerAlternatives alternatives;
+    private PlayerConnection connection;
+    private PlayerRecovery recovery = new PlayerRecovery();
     private PlayerPlan originalWeb;
     private int index, restoreVariant, size, failureMessage;
     private long position, duration, savedAt;
@@ -78,6 +80,7 @@ public final class PlayerActivity extends TvActivity {
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         preferences = new PlayerPreferences(this);
+        connection = new PlayerConnection(this, this::connectionChanged);
         Bundle initial = state == null ? getIntent().getExtras() : state;
         index = initial.getInt("episode");
         speed = preferences.speed();
@@ -144,6 +147,7 @@ public final class PlayerActivity extends TvActivity {
         started = true;
         if (completed || sleep.expired(SystemClock.elapsedRealtime(), false)) finish();
         else {
+            connection.start();
             armSleep();
             if (details != null) openEpisode();
         }
@@ -162,9 +166,9 @@ public final class PlayerActivity extends TvActivity {
 
     @Override protected void onStop() {
         started = false;
+        connection.stop();
         main.removeCallbacks(sleepNow);
-        generation++;
-        if (lookup != null) lookup.cancel(true);
+        cancelLookup();
         if (plan.size() > 0) restoreVariant = alternate() ? 0 : plan.index();
         if (alternatives != null) alternatives.cancel();
         save();
@@ -174,8 +178,15 @@ public final class PlayerActivity extends TvActivity {
 
     private Episode episode() { return details.episodes.get(index); }
 
+    private void cancelLookup() {
+        generation++;
+        if (lookup != null) lookup.cancel(true);
+        lookup = null;
+    }
+
     private void openEpisode() {
-        boolean refresh = failed;
+        boolean refresh = failed || recovery.waiting();
+        recovery = new PlayerRecovery();
         if (alternatives != null) alternatives.cancel();
         alternatives = new PlayerAlternatives(this, details, episode(),
                 PlayerPreferences.MEDIA3.equals(preferences.preferred()) && restoreVariant == 0);
@@ -186,36 +197,41 @@ public final class PlayerActivity extends TvActivity {
         status.setVisibility(View.VISIBLE);
         status.setText(R.string.player_loading);
         updateTouch();
-        resolve(null, refresh);
+        if (!waitForNetwork(false)) resolve(null, refresh);
     }
 
     private void resolve(Stream frame, boolean refresh) {
-        Episode episode = episode();
+        Episode episode = alternatives.selectedEpisode();
+        Models.Show show = alternatives.selectedShow();
         int request = ++generation;
         lookup = app.io.submit(() -> {
             try {
-                List<Stream> result = frame == null ? app.sources.resolve(episode, refresh) : app.sources.resolveEmbed(frame);
+                List<Stream> result = frame != null ? app.sources.resolveEmbed(frame)
+                        : refresh ? PlayerRecovery.refresh(app.sources, show, episode) : app.sources.resolve(episode);
                 runOnUiThread(() -> {
                     if (request != generation) return;
-                    if (frame == null && result.size() == 1 && !app.sources.embedSelector(result.get(0)).isEmpty()) {
+                    if (!alternate() && frame == null && result.size() == 1
+                            && !app.sources.embedSelector(result.get(0)).isEmpty()) {
                         // This page only locates an iframe. Never offer it as a playable variant.
                         startPlayer(result.get(0), true);
                         return;
                     }
                     String choice = preferences.preferred();
+                    PlayerPlan previous = plan;
                     plan = new PlayerPlan(result, PlayerPreferences.WEB.equals(choice), preferences.quality());
                     if (plan.size() == 0) {
                         tryAlternative(R.string.player_not_found);
                         return;
                     }
-                    plan.select(restoreVariant);
+                    if (refresh && previous.size() > 0) plan.restore(previous);
+                    else plan.select(restoreVariant);
                     restoreVariant = 0;
                     startPreferred();
                 });
             } catch (IOException | RuntimeException failure) {
                 runOnUiThread(() -> {
-                    if (request == generation) tryAlternative(Sources.accessDenied(failure)
-                            ? R.string.player_access_denied : R.string.player_failed);
+                    if (request != generation || waitForNetwork(PlayerRecovery.transportFailure(failure))) return;
+                    tryAlternative(Sources.accessDenied(failure) ? R.string.player_access_denied : R.string.player_failed);
                 });
             }
         });
@@ -248,6 +264,7 @@ public final class PlayerActivity extends TvActivity {
     }
 
     private void tryAlternative(int reason) {
+        if (waitForNetwork(false)) return;
         if (!alternate() && plan.size() > 0 && plan.web()) originalWeb = plan;
         release();
         alternatives.next(name -> {
@@ -423,8 +440,12 @@ public final class PlayerActivity extends TvActivity {
             main.postDelayed(this, 500);
             if (embed != null) embed.poll();
             if (nativeVideo == null) return;
-            if (nativeVideo.failed()) fallback();
-            else if (nativeVideo.ready() || nativeVideo.ended() || timeline) {
+            if (nativeVideo.failed()) {
+                boolean transport = nativeVideo.transportFailed();
+                if (waitForNetwork(transport)) return;
+                if ((nativeVideo.staleLink() || transport && timeline) && recovery.renew()) refreshEpisode();
+                else fallback();
+            } else if (nativeVideo.ready() || nativeVideo.ended() || timeline) {
                 sample(nativeVideo.position(), nativeVideo.duration(), nativeVideo.playing(), nativeVideo.ended());
             }
         }
@@ -449,6 +470,7 @@ public final class PlayerActivity extends TvActivity {
     }
 
     private void fallback(int failureMessage) {
+        if (waitForNetwork(false)) return;
         save();
         if (nativeVideo != null) {
             try {
@@ -473,6 +495,7 @@ public final class PlayerActivity extends TvActivity {
     }
 
     private void error(int message) {
+        if (waitForNetwork(false)) return;
         Diagnostics.session.record(message == R.string.player_access_denied ? Diagnostics.Failure.DENIED
                 : message == R.string.proxy_web_unavailable ? Diagnostics.Failure.WEB_PROXY
                 : message == R.string.player_not_found ? Diagnostics.Failure.NO_STREAM
@@ -498,6 +521,42 @@ public final class PlayerActivity extends TvActivity {
         status.setText(getString(R.string.player_error, getString(failureMessage), String.join("\n", hints)));
     }
 
+    /** Never spend a provider retry, switch engines or penalize a source during a local outage. */
+    private boolean waitForNetwork(boolean transportFailed) {
+        if (recovery.waiting()) return true;
+        if (recovery.signal(connection.link(), transportFailed) != PlayerRecovery.Action.WAIT) return false;
+        save();
+        cancelLookup();
+        alternatives.interrupt();
+        release();
+        showOffline();
+        updateTouch();
+        return true;
+    }
+
+    private void showOffline() {
+        String message = getString(R.string.player_offline, details.show.title,
+                getString(R.string.player_season, episode().season, episode().number), PlayerRules.time(position));
+        status.setText(touchMode() ? message : getString(R.string.player_error, message, getString(R.string.player_retry)));
+        status.setVisibility(View.VISIBLE);
+    }
+
+    private void connectionChanged() {
+        if (!started || isFinishing() || alternatives == null || failed || completed) return;
+        if (!recovery.waiting()) waitForNetwork(false);
+        else if (recovery.signal(connection.link(), false) == PlayerRecovery.Action.REOPEN) refreshEpisode();
+    }
+
+    private void refreshEpisode() {
+        // Keep the last confirmed position and play intent, including a manual pause.
+        save();
+        release();
+        status.setVisibility(View.VISIBLE);
+        status.setText(R.string.player_reconnecting);
+        updateTouch();
+        resolve(null, true);
+    }
+
     private void sample(long time, long length, boolean active, boolean ended) {
         if (completed) return;
         // Keep the original bookmark and try the remaining variants before recording progress.
@@ -520,6 +579,7 @@ public final class PlayerActivity extends TvActivity {
         duration = length;
         completed = ended;
         playing = active && !ended;
+        recovery.sample(SystemClock.elapsedRealtime(), position, playing);
         surface.setKeepScreenOn(playing);
         if (reveal || SystemClock.elapsedRealtime() - savedAt >= 5000 && playing) save();
         if (sleep.expired(SystemClock.elapsedRealtime(), ended)) {
@@ -757,6 +817,7 @@ public final class PlayerActivity extends TvActivity {
         if (controls == null) return;
         controls.inputMode();
         startup.inputMode();
+        if (recovery.waiting()) showOffline();
         if (failed) showFailure();
         if (nativeVideo != null && !playing && !timeline) showPlayPrompt();
         if (timeline) controls.update(position, duration, playing, completed);
@@ -795,7 +856,7 @@ public final class PlayerActivity extends TvActivity {
             boolean show = touch && (!timeline || controls.getVisibility() == View.VISIBLE);
             touchBar.setVisibility(show ? View.VISIBLE : View.GONE);
         }
-        touchRetry.setVisibility(failed ? View.VISIBLE : View.GONE);
+        touchRetry.setVisibility(failed || recovery.waiting() ? View.VISIBLE : View.GONE);
         boolean hasOptions = (timeline || webReady || failed) && controls.selected() != null;
         touchOptions.setVisibility(hasOptions ? View.VISIBLE : View.GONE);
         // Keep the tap surface measured. Auto can switch modes during the first down event.
@@ -827,6 +888,10 @@ public final class PlayerActivity extends TvActivity {
     }
 
     private void retry() {
+        if (recovery.waiting()) {
+            if (recovery.retry(connection.link()) == PlayerRecovery.Action.REOPEN) refreshEpisode();
+            return;
+        }
         if (!failed) return;
         restoreVariant = 0;
         playing = true;
@@ -861,9 +926,16 @@ public final class PlayerActivity extends TvActivity {
         if (startup != null && startup.handle(event)) return true;
         if (upNext != null && upNext.handle(event)) return true;
         boolean raw = embed != null && !embed.resolving() && !timeline;
-        PlayerRemote key = PlayerRemote.resolve(event.getKeyCode(), controls.inMenu(), raw,
+        PlayerRemote key = PlayerRemote.resolve(event.getKeyCode(), !recovery.waiting() && controls.inMenu(), raw,
                 !failed && controls.selected() != null);
         if (key == PlayerRemote.SYSTEM) return super.handleKeyEvent(event);
+        if (recovery.waiting()) {
+            if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
+                if (key == PlayerRemote.PAUSE) playing = false;
+                if (key == PlayerRemote.TOGGLE_PLAY || key == PlayerRemote.PLAY) retry();
+            }
+            return true;
+        }
         // Repeated OK before the timeline exists means "start", never "toggle" or "reload".
         boolean ok = PlayerRemote.resolve(event.getKeyCode(), false, false, false) == PlayerRemote.TOGGLE_PLAY;
         if (ok && event.getAction() == KeyEvent.ACTION_UP && consumedOk) {
@@ -928,7 +1000,7 @@ public final class PlayerActivity extends TvActivity {
     }
 
     @Override public void onBackPressed() {
-        if (controls.inMenu() && !failed) controls.toggleMenu();
+        if (controls.inMenu() && !failed && !recovery.waiting()) controls.toggleMenu();
         else finish();
     }
 }

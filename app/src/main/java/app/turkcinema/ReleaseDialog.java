@@ -25,11 +25,11 @@ import static app.turkcinema.TvUi.*;
 final class ReleaseDialog {
     private ReleaseDialog() {}
 
-    static AlertDialog offer(MainActivity host, Release release, Runnable accept) {
+    static AlertDialog offer(MainActivity host, Release release, Runnable accept, Runnable later) {
         String title = host.getString(R.string.update_available, release.version);
         String info = host.getString(R.string.update_offer, BuildConfig.VERSION_NAME,
                 release.size / (1024.0 * 1024.0));
-        return show(host, title, info, release.notes, accept);
+        return show(host, title, info, release.notes, accept, later);
     }
 
     static AlertDialog installed(MainActivity host) {
@@ -41,11 +41,11 @@ final class ReleaseDialog {
             markdown.setLength(0);
         }
         String title = host.getString(R.string.app_name) + " " + BuildConfig.VERSION_NAME;
-        return show(host, title, "", ReleaseNotes.parse(markdown.toString()), null);
+        return show(host, title, "", ReleaseNotes.parse(markdown.toString()), null, null);
     }
 
     private static AlertDialog show(MainActivity host, String title, String info,
-                                    ReleaseNotes notes, Runnable accept) {
+                                    ReleaseNotes notes, Runnable accept, Runnable later) {
         TvUi ui = host.ui;
         DisplayMetrics screen = host.getResources().getDisplayMetrics();
         LinearLayout card = ui.column();
@@ -91,7 +91,10 @@ final class ReleaseDialog {
         actions.addView(ui.text(accept == null ? "" : host.getString(R.string.update_confirm),
                 14, MUTED, false), ui.weight());
         if (accept != null) {
-            actions.addView(ui.button(host.getString(R.string.update_later), dialog::dismiss));
+            actions.addView(ui.button(host.getString(R.string.update_later), () -> {
+                later.run();
+                dialog.dismiss();
+            }));
             ui.gap(actions, 10);
         }
         TextView primary = ui.button(host.getString(accept == null ? android.R.string.ok : R.string.update_install), () -> {

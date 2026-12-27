@@ -26,6 +26,9 @@ import java.util.Set;
 
 /** The OS owns permission changes, update confirmation and final package verification. */
 public final class ApkInstaller {
+    // Android 9 removes the old task during self-update. Keep the system's Done/Open UI alive.
+    static final int INSTALL_FLAGS = Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_GRANT_READ_URI_PERMISSION;
+
     // Android 9 and 10 need GET_SIGNATURES to collect certificates for an APK on disk.
     // Only SigningInfo is trusted for comparisons, including rotated and multiple signers.
     @SuppressWarnings("deprecation")
@@ -82,7 +85,7 @@ public final class ApkInstaller {
         Uri uri = FileProvider.getUriForFile(activity, activity.getPackageName() + ".updates", apk);
         Intent install = new Intent(Intent.ACTION_VIEW)
                 .setDataAndType(uri, "application/vnd.android.package-archive")
-                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                .addFlags(INSTALL_FLAGS);
         // Some TV ROMs only publish the legacy package-install action.
         if (!launchSystem(activity, install, true)
                 && !launchSystem(activity, install.setAction(Intent.ACTION_INSTALL_PACKAGE), true)) {
