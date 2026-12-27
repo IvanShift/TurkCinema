@@ -20,7 +20,7 @@ import static app.turkcinema.TvUi.*;
 
 /** Shared playback controls for Media3 and compatible HTML5 videos. */
 final class PlayerControls extends LinearLayout {
-    enum Action { QUALITY, SIZE, STREAM, NEXT, EXTERNAL, SPEED, AUDIO, CAPTIONS, SLEEP }
+    enum Action { QUALITY, SIZE, STREAM, NEXT, EXTERNAL, SPEED, AUDIO, CAPTIONS, SLEEP, INTRO }
 
     private static final Action[] ACTIONS = Action.values();
     private final PlayerActivity host;
@@ -247,6 +247,7 @@ final class PlayerControls extends LinearLayout {
     }
 
     boolean inMenu() { return menu; }
+    boolean scrubbing() { return scrub.active(); }
 
     Action selected() {
         if (selection < 0) return null;

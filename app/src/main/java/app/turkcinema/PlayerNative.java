@@ -170,6 +170,10 @@ final class PlayerNative {
     boolean playing() { return exo.getPlayWhenReady() && !ended(); }
     long position() { return Math.max(0, exo.getCurrentPosition()); }
     long duration() { return Math.max(0, exo.getDuration()); }
+    boolean canSkipIntro() {
+        return firstFrame && ready() && !exo.isPlayingAd() && !exo.isCurrentMediaItemLive()
+                && exo.isCurrentMediaItemSeekable() && IntroMarker.limit(duration()) >= IntroMarker.MIN_MS;
+    }
     void setPlaying(boolean play) { exo.setPlayWhenReady(play); }
     void seek(long ms) { if (exo.isCurrentMediaItemSeekable()) exo.seekTo(ms); }
 

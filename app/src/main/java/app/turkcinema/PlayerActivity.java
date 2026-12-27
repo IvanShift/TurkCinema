@@ -19,7 +19,6 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.Map;
 import java.util.concurrent.Future;
 
 import app.turkcinema.Models.Details;
@@ -33,7 +32,6 @@ import static android.view.ViewGroup.LayoutParams.WRAP_CONTENT;
 
 public final class PlayerActivity extends TvActivity {
     private static final long WEB_BAR_TIMEOUT_MS = 3_800;
-    private static final int[] SIZES = {R.string.player_fit, R.string.player_zoom, R.string.player_stretch};
     private final Handler main = new Handler(Looper.getMainLooper());
     private Future<?> lookup;
     private int generation;
@@ -52,10 +50,12 @@ public final class PlayerActivity extends TvActivity {
     private FrameLayout surface;
     private TextView status;
     private PlayerControls controls;
+    private PlayerOptions options;
+    private PlayerIntro intro;
     private PlayerStartup startup;
     private PlayerUpNext upNext;
     private final PlaybackTiming sleep = new PlaybackTiming();
-    private int speed, step, cancelledFor = -1;
+    private int step, cancelledFor = -1;
     private final Runnable sleepNow = () -> {
         if (!isFinishing() && started) {
             Toast.makeText(this, R.string.playback_sleep_done, Toast.LENGTH_SHORT).show();
@@ -83,7 +83,6 @@ public final class PlayerActivity extends TvActivity {
         connection = new PlayerConnection(this, this::connectionChanged);
         Bundle initial = state == null ? getIntent().getExtras() : state;
         index = initial.getInt("episode");
-        speed = preferences.speed();
         step = preferences.step();
         sleep.deadline = initial.getLong("sleep");
         cancelledFor = initial.getInt("cancelledFor", -1);
@@ -106,8 +105,11 @@ public final class PlayerActivity extends TvActivity {
         status.setMaxWidth((int) (getResources().getDisplayMetrics().widthPixels * 0.8));
         root.addView(status, new FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER));
         controls = new PlayerControls(this);
+        options = new PlayerOptions(this, controls, preferences, sleep, this::refreshOptions);
+        intro = new PlayerIntro(this, options, this::refreshOptions);
         root.addView(controls, new FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM));
         startup = new PlayerStartup(this, () -> {
+            intro.dismiss();
             alternatives.manualLower();
             fallback();
         }, this::manualWeb);
@@ -127,7 +129,9 @@ public final class PlayerActivity extends TvActivity {
             upNext.show(0);
         });
         root.addView(upNext.panel);
+        root.addView(intro.prompt.panel);
         root.addView(touchBar, new FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.TOP));
+        root.addView(options.picker.layer);
         updateTouch();
         setContentView(root);
         PlayerSession.load(this, getIntent().getStringExtra("session"), result -> runOnUiThread(() -> {
@@ -138,6 +142,7 @@ public final class PlayerActivity extends TvActivity {
                 return;
             }
             details = result;
+            intro.enter(details.show, episode(), state == null && position == 0);
             if (started && !isFinishing()) openEpisode();
         }));
     }
@@ -167,6 +172,7 @@ public final class PlayerActivity extends TvActivity {
     @Override protected void onStop() {
         started = false;
         connection.stop();
+        intro.dismiss();
         main.removeCallbacks(sleepNow);
         cancelLookup();
         if (plan.size() > 0) restoreVariant = alternate() ? 0 : plan.index();
@@ -254,6 +260,7 @@ public final class PlayerActivity extends TvActivity {
     private boolean alternate() { return alternatives != null && alternatives.active(); }
 
     private void manualWeb() {
+        intro.dismiss();
         alternatives.manualWeb();
         if (alternate() && originalWeb != null) {
             plan = originalWeb;
@@ -341,6 +348,8 @@ public final class PlayerActivity extends TvActivity {
                     }
                     @Override public void ad() {
                         adPlaying = true;
+                        options.close();
+                        intro.dismiss();
                         upNext.show(0);
                         controls.dismiss();
                         if (!timeline) armTimeout(120_000);
@@ -364,7 +373,7 @@ public final class PlayerActivity extends TvActivity {
             } else {
                 alternatives.attempt(stream);
                 nativeVideo = new PlayerNative(this, surface, stream, position, playing, preferences, this::tracksChanged);
-                nativeVideo.speed(speed);
+                nativeVideo.speed(options.speed());
                 nativeVideo.resize(size);
             }
         } catch (RuntimeException unavailable) {
@@ -452,6 +461,8 @@ public final class PlayerActivity extends TvActivity {
     };
 
     private void release() {
+        options.close();
+        intro.release();
         upNext.show(0);
         startup.hide();
         main.removeCallbacks(tick);
@@ -548,6 +559,7 @@ public final class PlayerActivity extends TvActivity {
     }
 
     private void refreshEpisode() {
+        intro.dismiss();
         // Keep the last confirmed position and play intent, including a manual pause.
         save();
         release();
@@ -568,6 +580,7 @@ public final class PlayerActivity extends TvActivity {
         adPlaying = false;
         if (!timeline) {
             timeline = true;
+            intro.bind(nativeVideo, plan.size() == 0 ? null : plan.stream(), alternate());
             if (nativeVideo != null) alternatives.result(true, nativeVideo.renderedHeight());
             startup.hide();
             main.removeCallbacks(timeout);
@@ -586,7 +599,11 @@ public final class PlayerActivity extends TvActivity {
             sleepNow.run();
             return;
         }
-        if (ended && advance(autoplayEnabled())) return;
+        if (ended) {
+            options.close();
+            if (advance(autoplayEnabled())) return;
+        }
+        intro.update(playing && !controls.inMenu() && !controls.scrubbing());
         updateCountdown();
         if (reveal || controls.getVisibility() == View.VISIBLE) {
             controls.update(position, duration, playing, completed);
@@ -612,48 +629,8 @@ public final class PlayerActivity extends TvActivity {
             main.postDelayed(sleepNow, Math.max(0, sleep.deadline - SystemClock.elapsedRealtime()));
     }
 
-    private void chooseSleep() {
-        List<String> options = new ArrayList<>();
-        for (int minutes : PlaybackTiming.SLEEP)
-            options.add(minutes == 0 ? getString(R.string.off_label) : minutes == PlaybackTiming.END
-                    ? getString(R.string.playback_end) : getString(R.string.refresh_minutes, minutes));
-        int remaining = sleep.minutes(SystemClock.elapsedRealtime());
-        String title = getString(R.string.playback_sleep);
-        if (remaining > 0) title += " · " + getString(R.string.refresh_minutes, remaining);
-        ui.choose(title, options, PlaybackTiming.SLEEP.indexOf(remaining), selected -> {
-            sleep.sleep(PlaybackTiming.SLEEP.get(selected), SystemClock.elapsedRealtime());
-            armSleep();
-            refreshOptions();
-            updateCountdown();
-        });
-    }
-
-    int playbackSpeed() { return nativeVideo == null ? 100 : speed; }
+    int playbackSpeed() { return nativeVideo == null ? 100 : options.speed(); }
     int seekStep() { return step; }
-
-    private void chooseSpeed() {
-        PlayerNative video = nativeVideo;
-        if (video == null) return;
-        List<String> options = new ArrayList<>();
-        for (int rate : PlaybackTiming.SPEEDS) options.add(PlaybackMenu.rate(rate));
-        ui.choose(getString(R.string.playback_speed), options, PlaybackTiming.SPEEDS.indexOf(speed), selected -> {
-            if (video != nativeVideo || completed) return;
-            speed = PlaybackTiming.SPEEDS.get(selected);
-            video.speed(speed);
-            preferences.speed(speed);
-            refreshOptions();
-        });
-    }
-
-    private void chooseTrack(boolean captions) {
-        PlayerNative video = nativeVideo;
-        PlayerTracks tracks = video == null ? null : video.tracks(captions);
-        if (tracks == null) return;
-        int title = captions ? R.string.playback_subtitles : R.string.playback_audio;
-        ui.choose(getString(title), tracks.labels, tracks.selected, selected -> {
-            if (video == nativeVideo && !completed) video.selectTrack(tracks, selected);
-        });
-    }
 
     private void save() {
         if (!timeline) return;
@@ -675,6 +652,7 @@ public final class PlayerActivity extends TvActivity {
         if (!completed) save();
         index = next;
         position = library.position(details.show, episode());
+        intro.enter(details.show, episode(), position == 0);
         duration = restoreVariant = 0;
         playing = true;
         openEpisode();
@@ -684,33 +662,8 @@ public final class PlayerActivity extends TvActivity {
     private String externalUrl() { return plan.externalUrl(); }
     private boolean hasNext() { return details.nextIndex(index) >= 0; }
 
-    private String currentQuality() {
-        if (nativeVideo == null || !timeline) return null;
-        if (nativeVideo.qualityLabel() != null) return nativeVideo.qualityLabel();
-        return plan.qualities().size() > 1 ? plan.stream().label : null;
-    }
-
-    private void chooseQuality() {
-        PlayerNative player = nativeVideo;
-        String current = currentQuality();
-        if (current == null) return;
-        boolean adaptive = player.qualityLabel() != null;
-        Map<String, Integer> choices = adaptive ? player.qualities() : plan.qualities();
-        List<String> labels = new ArrayList<>(choices.keySet());
-        ui.choose(getString(R.string.player_quality), labels, labels.indexOf(current), selected -> {
-            if (player != nativeVideo || completed) return;
-            int value = choices.get(labels.get(selected));
-            if (adaptive) {
-                player.selectQuality(value);
-                refreshOptions();
-            } else if (value != plan.index()) {
-                position = player.position();
-                switchVariant(value);
-            }
-        });
-    }
-
     private void switchVariant(int chosen) {
+        intro.dismiss();
         save();
         if (completed) {
             completed = false;
@@ -726,66 +679,45 @@ public final class PlayerActivity extends TvActivity {
     }
 
     private void refreshOptions() {
-        String quality = currentQuality();
-        controls.option(Action.QUALITY, quality == null ? null :
-                getString(R.string.pref_value, getString(R.string.player_quality), quality));
-        controls.option(Action.SIZE, timeline ? getString(SIZES[size]) : null);
-        controls.option(Action.STREAM, plan.playerCount() > 1
-                ? getString(R.string.player_stream, plan.playerNumber(), plan.playerCount()) : null);
-        controls.option(Action.NEXT, getString(R.string.player_next));
-        controls.option(Action.EXTERNAL, externalUrl() == null ? null : getString(R.string.player_external));
-        boolean media = timeline && nativeVideo != null;
-        controls.option(Action.SPEED, media ? getString(R.string.pref_value,
-                getString(R.string.playback_speed), PlaybackMenu.rate(speed)) : null);
-        controls.option(Action.AUDIO, media && nativeVideo.tracks(false) != null
-                ? getString(R.string.playback_audio) : null);
-        controls.option(Action.CAPTIONS, media && nativeVideo.tracks(true) != null
-                ? getString(R.string.playback_subtitles) : null);
-        controls.option(Action.SLEEP, timeline ? getString(R.string.playback_sleep)
-                + (sleep.deadline == 0 ? "" : " ✓") : null);
-        controls.ready(timeline);
+        options.render(nativeVideo, plan, size, timeline, intro.label());
         updateTouch();
     }
 
     private void activate(Action action) {
+        if (action == null) return;
         switch (action) {
-            case QUALITY -> { chooseQuality(); return; }
-            case SPEED -> { chooseSpeed(); return; }
-            case AUDIO, CAPTIONS -> { chooseTrack(action == Action.CAPTIONS); return; }
-            case SLEEP -> { chooseSleep(); return; }
+            case QUALITY -> options.chooseQuality(nativeVideo, plan, value -> {
+                position = nativeVideo.position();
+                switchVariant(value);
+            });
+            case SPEED -> options.chooseSpeed(nativeVideo);
+            case AUDIO, CAPTIONS -> options.chooseTrack(nativeVideo, action == Action.CAPTIONS);
+            case SLEEP -> options.chooseSleep(() -> {
+                armSleep();
+                updateCountdown();
+            });
+            case INTRO -> intro.choose();
             case SIZE -> {
-                size = (size + 1) % SIZES.length;
+                size = (size + 1) % PlayerOptions.SIZES.length;
                 if (nativeVideo != null) nativeVideo.resize(size);
                 if (embed != null) embed.resize(size);
+                refreshOptions();
             }
-            case STREAM -> { switchVariant(plan.nextPlayer()); return; }
-            case NEXT -> { advance(true); return; }
-            case EXTERNAL -> { openExternal(); return; }
+            case STREAM -> switchVariant(plan.nextPlayer());
+            case NEXT -> advance(true);
+            case EXTERNAL -> openExternal();
         }
-        refreshOptions();
     }
 
     private void openExternal() {
-        String url = externalUrl();
-        if (url == null) return;
-        Map<String, String> apps = preferences.installed(url);
-        if (apps.isEmpty()) {
-            Toast.makeText(this, R.string.player_missing, Toast.LENGTH_LONG).show();
-            return;
-        }
-        List<String> ids = new ArrayList<>(apps.keySet());
-        ui.choose(getString(R.string.player_external), new ArrayList<>(apps.values()), 0, selected -> {
-            if (!url.equals(externalUrl())) return;
-            if (!preferences.launch(this, ids.get(selected), url)) {
-                Toast.makeText(this, R.string.player_missing, Toast.LENGTH_LONG).show();
-                return;
-            }
+        options.external(externalUrl(), () -> {
             if (controls.inMenu()) controls.toggleMenu();
             setPlaying(false);
         });
     }
 
     private void setPlaying(boolean play) {
+        if (!play) intro.dismiss();
         if (completed && play) {
             completed = false;
             position = 0;
@@ -817,6 +749,8 @@ public final class PlayerActivity extends TvActivity {
         if (controls == null) return;
         controls.inputMode();
         startup.inputMode();
+        intro.prompt.drawChoices();
+        upNext.drawChoices();
         if (recovery.waiting()) showOffline();
         if (failed) showFailure();
         if (nativeVideo != null && !playing && !timeline) showPlayPrompt();
@@ -879,9 +813,10 @@ public final class PlayerActivity extends TvActivity {
     }
 
     void chooseOption(List<String> labels, List<Action> actions) {
+        intro.dismiss();
         int request = generation;
         int variant = plan.index();
-        ui.choose(getString(R.string.touch_player_options), labels, -1, selected -> {
+        options.choose(getString(R.string.touch_player_options), labels, -1, selected -> {
             if (request != generation || variant != plan.index()) return;
             activate(actions.get(selected));
         });
@@ -893,6 +828,7 @@ public final class PlayerActivity extends TvActivity {
             return;
         }
         if (!failed) return;
+        intro.dismiss();
         restoreVariant = 0;
         playing = true;
         openEpisode();
@@ -907,6 +843,7 @@ public final class PlayerActivity extends TvActivity {
 
     void seek(long target) {
         if (!timeline || completed || target < 0) return;
+        intro.dismiss();
         position = target;
         if (nativeVideo != null) nativeVideo.seek(position);
         if (embed != null) embed.seek(position);
@@ -923,8 +860,12 @@ public final class PlayerActivity extends TvActivity {
     }
 
     @Override protected boolean handleKeyEvent(KeyEvent event) {
+        if (options != null && options.picker.visible()) {
+            return options.picker.handle(event) || super.handleKeyEvent(event);
+        }
         if (startup != null && startup.handle(event)) return true;
         if (upNext != null && upNext.handle(event)) return true;
+        if (intro != null && intro.prompt.handle(event)) return true;
         boolean raw = embed != null && !embed.resolving() && !timeline;
         PlayerRemote key = PlayerRemote.resolve(event.getKeyCode(), !recovery.waiting() && controls.inMenu(), raw,
                 !failed && controls.selected() != null);
@@ -981,6 +922,7 @@ public final class PlayerActivity extends TvActivity {
         if (!timeline && !raw) return true;
         switch (key) {
             case MENU -> {
+                intro.dismiss();
                 controls.toggleMenu();
                 updateCountdown();
             }

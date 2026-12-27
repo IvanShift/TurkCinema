@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="intro">Заставка</string>
+    <string name="intro_season">Заставка · Сезон %1$d</string>
+    <string name="intro_skip">Пропустить заставку</string>
+    <string name="intro_remember">Запомнить конец заставки · %1$s</string>
+    <string name="intro_range">Выберите позицию от %1$s до %2$s.</string>
+    <string name="intro_saved">Конец заставки в %1$s. В следующих сериях · %2$s</string>
+    <string name="intro_reset">Сбросить отметку · %1$s</string>
+    <string name="intro_mode">В следующих сериях · %1$s</string>
+    <string name="intro_behavior">Пропуск заставки в следующих сериях</string>
+    <string-array name="intro_modes">
+        <item>Выкл.</item>
+        <item>Предлагать</item>
+        <item>Автоматически</item>
+    </string-array>
+    <string name="intro_until">Заставка до %1$s</string>
+    <string name="intro_countdown">Переход к %1$s через %2$d с</string>
+    <string name="intro_choose_hint">%1$s · ↓ Выбрать</string>
+    <string name="intro_cancel_hint">%1$s · ↓ Отмена</string>
+</resources>

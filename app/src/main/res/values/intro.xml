@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="intro">Intro</string>
+    <string name="intro_season">Intro · Season %1$d</string>
+    <string name="intro_skip">Skip intro</string>
+    <string name="intro_remember">Remember intro end · %1$s</string>
+    <string name="intro_range">Choose a position between %1$s and %2$s.</string>
+    <string name="intro_saved">Intro ends at %1$s. Later episodes · %2$s</string>
+    <string name="intro_reset">Clear marker · %1$s</string>
+    <string name="intro_mode">Later episodes · %1$s</string>
+    <string name="intro_behavior">Skip the intro in later episodes</string>
+    <string-array name="intro_modes">
+        <item>Off</item>
+        <item>Ask</item>
+        <item>Automatically</item>
+    </string-array>
+    <string name="intro_until">Intro ends at %1$s</string>
+    <string name="intro_countdown">Skip to %1$s in %2$d s</string>
+    <string name="intro_choose_hint">%1$s · ↓ Select</string>
+    <string name="intro_cancel_hint">%1$s · ↓ Cancel</string>
+</resources>
