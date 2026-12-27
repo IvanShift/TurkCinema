@@ -38,6 +38,44 @@ public class BackupDataTest {
         return BackupData.export(settings, stars, history);
     }
 
+    @Test public void originalTitleSurvivesBothCollectionsAndRemainsOptionalAndBounded() throws Exception {
+        sample();
+        for (Map<String,Object> collection : java.util.List.of(stars, history)) {
+            JSONObject row = new JSONObject((String) collection.get(show.id()));
+            row.getJSONObject("show").put("originalTitle", "Başka Hayat");
+            collection.put(show.id(), row.toString());
+        }
+        String raw = BackupData.export(settings, stars, history);
+        BackupData copy = BackupData.parse(raw);
+        for (Map<String,Map<String,Object>> group : java.util.List.of(copy.stars, copy.history)) {
+            String row = (String) group.get(show.id()).get(show.id());
+            assertEquals("Başka Hayat", Library.Record.read(row).show.originalTitle);
+        }
+        JSONObject root = new JSONObject(raw);
+        JSONObject card = root.getJSONArray("history").getJSONObject(0).getJSONObject("show");
+        card.put("originalTitle", "a".repeat(513));
+        rejects(root.toString());
+        card.remove("originalTitle");
+        BackupData.parse(root.toString());
+        card.put("other", "x");
+        rejects(root.toString());
+    }
+
+    @Test public void oldBackupsKeepTheirLayoutAndIgnoreRetiredSizePreferences() throws Exception {
+        JSONObject root = new JSONObject(sample());
+        JSONObject legacy = root.getJSONObject("settings").put("posterMode", "DENSE");
+        for (String size : new String[]{"LARGE", "COMPACT"}) {
+            legacy.put("posterSize", size);
+            BackupData copy = BackupData.parse(root.toString());
+            assertEquals("DENSE", copy.settings.get("posterMode"));
+            assertFalse(copy.settings.containsKey("posterSize"));
+        }
+        legacy.put("posterSize", "UNKNOWN");
+        rejects(root.toString());
+        settings.put("posterSize", "COMPACT");
+        assertFalse(sample().contains("posterSize"));
+    }
+
     @Test public void privateDataIsExcludedAndDomainRestoreIsExplicit() throws Exception {
         String data = sample();
         assertFalse(data.contains("secret"));

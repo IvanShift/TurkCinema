@@ -25,13 +25,18 @@ final class SourcePicker {
 
     static void open(TvActivity host, Map<String, String> sites, Set<String> selected,
                      Consumer<Set<String>> apply) {
+        open(host, R.string.sources, sites, selected, false, apply);
+    }
+
+    static void open(TvActivity host, int heading, Map<String, String> sites, Set<String> selected,
+                     boolean allowEmpty, Consumer<Set<String>> apply) {
         TvUi ui = host.ui;
         Dialog dialog = new Dialog(host);
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
         LinearLayout card = ui.column();
         card.setPadding(ui.dp(24), ui.dp(20), ui.dp(24), ui.dp(20));
         LinearLayout header = ui.row();
-        TextView title = ui.line(host.getString(R.string.sources), 22, TEXT, true);
+        TextView title = ui.line(host.getString(heading), 22, TEXT, true);
         title.setAccessibilityHeading(true);
         header.addView(title, ui.weight());
         TextView count = ui.line("", 17, MINT, true);
@@ -58,7 +63,7 @@ final class SourcePicker {
 
         Set<String> draft = new LinkedHashSet<>();
         TextView confirm = ui.button(host.getString(R.string.source_picker_apply), () -> {
-            if (draft.isEmpty()) return;
+            if (!allowEmpty && draft.isEmpty()) return;
             dialog.dismiss();
             apply.accept(new LinkedHashSet<>(draft));
         });
@@ -73,7 +78,7 @@ final class SourcePicker {
             });
             all.setChecked(!draft.isEmpty() && draft.size() == rows.size());
             count.setText(host.getString(R.string.source_picker_count, draft.size(), rows.size()));
-            boolean valid = !draft.isEmpty();
+            boolean valid = allowEmpty || !draft.isEmpty();
             hint.setText(!valid ? R.string.source_picker_required :
                     host.touchMode() ? R.string.touch_source_hint : R.string.source_picker_hint);
             hint.setTextColor(valid ? MUTED : MINT);

@@ -143,6 +143,11 @@ public final class Sources {
         return SITES.containsKey(source) && DEFAULTS.get(source).paged();
     }
 
+    public static boolean categoryYear(String source) {
+        SourceAdapter adapter = DEFAULTS.get(source);
+        return adapter != null && adapter.categoryYear();
+    }
+
     public KodikEmbed kodikEmbed(Stream stream) {
         return KodikEmbed.forStream(stream, address(TURKISH_TV));
     }

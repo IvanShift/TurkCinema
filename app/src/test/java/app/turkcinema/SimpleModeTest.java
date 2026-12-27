@@ -22,7 +22,8 @@ public class SimpleModeTest {
         HomeLayout saved = HomeLayout.read("HISTORY,classic,FAVORITES,NEW,-CONTINUE");
         String before = saved.encode();
         HomeLayout simple = SimpleMode.layout(true, saved);
-        assertEquals(Arrays.asList(HomeLayout.Row.CONTINUE, HomeLayout.Row.NEW), simple.visible());
+        assertEquals(Arrays.asList(HomeLayout.Row.CONTINUE, HomeLayout.Row.NEW, HomeLayout.Row.FAVORITES),
+                simple.visible());
         assertEquals(HomeLayout.Start.FIRST, simple.start);
         assertSame(saved, SimpleMode.layout(false, saved));
         assertEquals(before, saved.encode());

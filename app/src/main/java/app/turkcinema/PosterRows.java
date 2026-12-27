@@ -4,7 +4,7 @@ import app.turkcinema.Models.Show;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Predicate;
-import static app.turkcinema.PosterStyle.Mode.*;
+import static app.turkcinema.PosterStyle.*;
 
 /** A snapshot of the layout. Image callbacks can never move an item under the remote. */
 final class PosterRows {
@@ -45,20 +45,16 @@ final class PosterRows {
     final List<Show> entries;
     final int width, gap;
     private final float density;
-    private final PosterStyle.Mode mode;
-    private final PosterStyle.Size size;
+    private final PosterStyle mode;
 
     PosterRows(List<Show> shows, Predicate<Show> wide, PosterStyle style, int width, float density) {
         this.width = width;
         this.density = density;
         gap = dp(9);
-        mode = style.mode;
-        size = style.size;
+        mode = style;
         entries = new ArrayList<>(shows);
         // Reference viewport: a 960 dp TV with 33 dp margins. Scale columns for tablets.
-        int base = mode == UNIFORM ? 6 : mode == DENSE ? 8 : 7;
-        int slots = base + (size == PosterStyle.Size.COMPACT ? 2 : 0);
-        int columns = Math.max(2, Math.round(width * slots / (894f * density)));
+        int columns = Math.max(2, Math.round(width * mode.slots / (894f * density)));
         List<Item> items = new ArrayList<>(), landscape = new ArrayList<>();
         for (Show show : shows) {
             Item item = new Item(show, wide.test(show));
@@ -88,7 +84,7 @@ final class PosterRows {
 
     /** Badge and progress refreshes reuse the snapshot until the feed or layout changes. */
     boolean matches(List<Show> shows, PosterStyle style, int availableWidth) {
-        return width == availableWidth && mode == style.mode && size == style.size && entries.equals(shows);
+        return width == availableWidth && mode == style && entries.equals(shows);
     }
 
     private void group(List<Item> items, int start, int count) {

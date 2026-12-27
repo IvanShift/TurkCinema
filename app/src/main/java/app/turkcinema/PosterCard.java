@@ -94,8 +94,7 @@ final class PosterCard extends LinearLayout {
         Show latest = groups == null ? null : groups.latest(item);
         Library.Record last = host.library.last(latest == null ? item : latest);
         subtitle.setTextColor(wideInfo ? MINT : host.ui.contrast(MUTED));
-        String source = variants.size() > 1 ? host.getString(R.string.variant_count, variants.size())
-                : ShowText.source(item);
+        String source = ShowText.providers(host, item, groups);
         subtitle.setText(history && last != null ? ShowText.cardProgress(host, last) : source);
         if (last != null && last.duration > 0) {
             progress.setProgress(last.completed ? 1000 : (int) (1000d * last.position / last.duration));

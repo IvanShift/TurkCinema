@@ -18,11 +18,11 @@ For installation or sharing, use the signed APK from **Releases → Assets**. Th
 
 **Android 9 and other affected TVs** — If versions 0.2 through 0.4 block a valid download with a package, version or signature message, install the signed APK from 0.4.1 or later over the existing app once. Keep the app installed to preserve your library. The currently installed version performs the check, so it needs this one-time manual update.
 
-Version 0.1 needs one manual upgrade to 0.2 or later. Starting with 0.7, release builds check GitHub when you open the app or return from the launcher. A check waits for the catalogue if you return directly to a show or player. Automatic offers appear on Home. From 0.8 the launch check is always enabled. Use **Check for updates** at any time. Catalogue refresh intervals are independent of app updates.
+Version 0.1 needs one manual upgrade to 0.2 or later. Starting with 0.7, release builds check GitHub when you open the app or return from the launcher. A check waits for the catalogue if you return directly to a show or player. Automatic offers appear on Home. In 1.4, **Settings → Check for updates on launch** controls automatic checks in either mode. It defaults to on. Use **Check for updates** at any time. Catalogue refresh intervals are independent of app updates.
 
 Starting with 0.3, the update prompt shows the changes from the GitHub release in the selected app language. Use Up and Down to scroll the notes and Left and Right to choose an action. **Settings → Changelog** shows the notes packaged with the installed version, including when offline. Version 0.2 still uses its original update prompt when installing 0.3.
 
-Select **Update** to download the APK from GitHub. On the first update, Android may ask you to allow installation from this source. Allow Turk Cinema and press Back to continue. The app verifies the download, then Android asks you to confirm the installation. You can revoke this permission afterwards. Use **Later** to postpone or **Back** to cancel a download. If your device blocks installation from other apps, use the manual steps above.
+Select **Update** to download the APK from GitHub. On the first update, Android may ask you to allow installation from this source. Allow Turk Cinema and press Back to continue. The app verifies the download, then Android asks you to confirm the installation. You can revoke this permission afterwards. **In 24 hours** postpones this release only. A newer version can still appear. Press **Back** to cancel a download. When updating from 1.1 or later, Android runs the installer separately so its Done and Open actions can remain on screen. The final screen depends on the device firmware. If your device blocks installation from other apps, use the manual steps above.
 
 The [updater](app/src/main/java/app/turkcinema/updates) sends anonymous release requests to GitHub and stores the downloaded APK in the private app cache. No library or viewing data is sent to GitHub. It accepts only matching release assets with a verified checksum, the same package and signing certificate, and a higher Android version code. Only the system installer receives temporary read access to the verified file.
 
@@ -55,7 +55,7 @@ Web playback and some dynamic episode lookups require Android System WebView wit
 | Home | Arrows move the mint focus. OK opens the selected show. Up from the first row opens the filters. Back from the grid jumps to the top navigation. |
 | Sources | Open the source filter or **Settings → Select sources**. Toggle sites with OK, then select **Apply**. Back discards changes. Home and Search use the saved set, including after restart. History and favorites remain available for all sites. The counter opens loading status and refresh. |
 | Search | Use the on-screen keyboard. Switch layouts, enter spaces and numbers, delete or clear, then choose Search. |
-| Show | Choose a season and episode or select Continue. A question mark means that an older episode link is checked on demand. The heart toggles favorites. |
+| Show | Choose a season and episode or select Continue. A question mark means that an older episode link is checked on demand. The heart saves all matching sites. Use More to edit individual sites. |
 | Media3 countdown | Wait for playback or press an arrow to highlight a lower quality or WebView, then press OK to switch immediately. OK alone leaves the current attempt running. |
 | TurkishTV with Kodik | Wait for the play button to appear, then press OK once to start the episode. |
 | Playing | OK pauses or resumes. Left and right seek by ten seconds. Hold for longer jumps. |
@@ -64,7 +64,7 @@ Web playback and some dynamic episode lookups require Android System WebView wit
 
 ## Choose a poster layout
 
-Open **Settings → Catalogue layout**. Your choice applies to Home, Search, Favorites and History. **Settings → Card size** independently selects **Large** (default) or **Compact** for any layout.
+Open **Settings → Catalogue layout**. Your choice applies to Home, Search, Favorites and History. Cards always use the large size, including when restoring older preferences.
 
 | Layout | How the cards fit |
 | --- | --- |
@@ -85,13 +85,15 @@ The catalogue total includes the shared HTTP cache, which may contain older artw
 
 ## Make the interface easier to read
 
-Turn on **Simple mode** at the top of Settings. It enlarges smaller text, raises contrast, strengthens the focus outline and reduces the top menu to Home, My shows, Search and Settings. Switch between favorites and history in **My shows**. Continue and new episodes take priority on Home. A clear match with a known year can open the previously watched or favorited site automatically. Ambiguous matches still ask.
+Turn on **Simple mode** at the top of Settings. It enlarges smaller text, raises contrast, strengthens the focus outline and reduces the top menu to Home, My shows, Search and Settings. Switch between favorites and history in **My shows**. Home shows Continue, New episodes, Favorites and the catalogue. Empty rows disappear. A clear match with a known year can open the previously watched or favorited site automatically. Ambiguous matches still ask.
 
 Press Back to return to navigation. A second Back on Home asks before exiting. Use **All settings** for the full set of options. Turning Simple mode off restores the regular layout and filters.
 
 ## Personalize Home and Favorites
 
 Under **Settings → Home screen**, choose a startup section, rearrange the Continue, New episodes and Favorites rows or hide individual rows. Empty rows disappear. Classic mode preserves your choices. Use Up and Down to move between rows, and Left and Right to browse a row. Continue opens a known episode after a fresh check. When the match is uncertain, choose the episode on the show page.
+
+Continue shows the percentage and time left when the duration is known. A completed episode can point to the next confirmed episode. Hold OK or long-press the card to open details, start over, switch source or hide the show. Hiding keeps the history, favorites and bookmarks. Playback brings the card back.
 
 Open **Favorites** to select a list or sort by date added, last watched, new episodes, title or year. A show can stay uncategorized or belong to Watching, Plan to watch, Watched, Paused or Dropped. Moving a title does not remove its star. **More** on the show page also lets you mark an episode or a season as watched. Hold OK on a numbered episode for a shortcut and confirm your choice.
 
@@ -103,11 +105,11 @@ The keyboard suggests matching titles from loaded catalogues and your library. F
 
 ## Choose a source for a show
 
-Matching results from different sites share a poster. Select the poster to see the sources, favorite markers and progress. Ambiguous titles and conflicting release years stay separate. Use **More** on the show page to follow multiple sites. If the same season and episode are available elsewhere, confirm the suggested position before continuing on another site. Different cuts and dubbing can shift the timing.
+Matching results from different sites share a poster. Select the poster to see the sources, favorite markers and progress. The count reflects sources already found in the loaded results or library. Matching uses translated names, original titles when available and release years. Ambiguous versions stay separate. The heart adds the known matches from enabled sites. Use **More → Sites in favorites** to edit this selection. If the same season and episode are available elsewhere, confirm the suggested position before continuing on another site. Different cuts and dubbing can shift the timing.
 
 ## Manage viewing history
 
-Open **History → Remove from history** and select a show. You can also hold **OK** or long-press its poster. Confirm the title and source to clear all saved episode positions for that entry and remove it from **Continue**. Favorites and other providers stay unchanged.
+Open **History → Remove from history** and select a show. Hold **OK** or long-press a poster for a menu. For a grouped show, remove all matching history entries or choose one site. Confirmation clears the episode positions for the selected records. Favorites stay unchanged.
 
 ## Find new episodes
 
@@ -119,9 +121,13 @@ Use **Refresh** in Favorites, on a show page or in the source status menu to che
 
 ## Optional episode notifications
 
-Open **Settings → New episode notifications** to enable background checks for favorites. They start off and are scheduled separately from catalogue refreshes. Choose 15 minutes to 6 hours, subject to network availability and Android scheduling. Grant notification access if prompted. On a show page, open **More** to mute that favorite. The first check establishes a baseline. An alert opens the show at the newest episode. Some TVs hide system notifications. **Favorites → Actions** also lists shows with new episodes.
+Open **Settings → New episode notifications** to enable background checks for favorites. They start off and are scheduled separately from catalogue refreshes. Choose 15 or 30 minutes, or 1, 2, 4, 6, 12 or 24 hours. Actual timing depends on connectivity and Android scheduling. Grant notification access if prompted. On a show page, open **More** to mute notifications for the saved matches together. The first check establishes a baseline. An alert opens the show at the newest episode. Some TVs hide system notifications. **Favorites → Actions** also lists shows with new episodes.
 
 ## Playback preferences
+
+If the connection drops, leave the player open to wait for reconnection. The built-in player keeps the bookmark and requests a fresh episode link. You can retry manually or go back to the show.
+
+In Media3, pause at the end of the opening credits and choose **Up → Intro → Remember intro end**. The marker is local to the show, season and source. Pick a point between 5 seconds and the first third of the episode, up to 20 minutes. At the beginning of a later episode, press **Down → OK** or tap **Skip intro**. The default is Ask. The Intro menu also lets you disable the prompt, clear the marker or skip automatically with a four-second countdown. Resuming from a bookmark keeps your position. An uncertain edition always asks before skipping.
 
 Media3 is the default for all four sources. When both resolutions are available, it waits up to **30 seconds for 720p to start**. If that attempt times out, it gives **480p another 30 seconds** to start. A playback error triggers the next attempt immediately. If 480p is missing, the app can try the next lower resolution. After the native attempts, it can switch to an available WebView player. Use the arrows and OK during the countdown to switch early.
 
@@ -145,13 +151,13 @@ Use **Sleep timer** to stop at the end of the episode or after 15–120 minutes.
 
 ## Back up your library
 
-Open **Settings → Backup** to save or restore a JSON file with favorites, viewing positions, history and common preferences. It also contains show links and any custom site addresses. Keep the unencrypted file private. The export excludes video URLs, the proxy, cache and external player choices. If your TV lacks a document picker, confirm saving in the app folder shown on screen. Copy that file elsewhere before uninstalling. Apps with storage access on older devices may also read it. To restore on a TV without a picker, place the file in the displayed folder as `TurkCinema.json`, or select a dated backup created on that TV.
+Open **Settings → Backup** to save or restore a JSON file with favorites, viewing positions, history and common preferences. It also contains show links and any custom site addresses. Keep the unencrypted file private. The export excludes video URLs, the proxy, cache, intro markers and external player choices. If your TV lacks a document picker, confirm saving in the app folder shown on screen. Copy that file elsewhere before uninstalling. Apps with storage access on older devices may also read it. To restore on a TV without a picker, place the file in the displayed folder as `TurkCinema.json`, or select a dated backup created on that TV.
 
 Review the counts before merging a file. Existing local records and preferences take priority. Importing custom addresses requires another confirmation. Limits are 2 MiB, 1,000 favorites, 1,000 history entries and 10,000 episode positions.
 
 ## Check a connection
 
-**Settings → Diagnostics** checks enabled site catalogues, the device network, the proxy setting and player availability. A successful catalogue check cannot guarantee that a particular video will play. Timings of 2.5 seconds or more appear as slow. The optional error log holds up to 12 categories in memory and starts disabled. Disabling it clears the entries. The share button opens the system chooser with a text report. It excludes URLs, headers, proxy addresses and watch history.
+**Settings → Diagnostics** shows network, proxy and player status. Each enabled site is sampled through its catalogue, show details and list of numbered episodes. This checks metadata only. Use **Refresh** for a manual check. Daily checks run one site at a time while Home has focus, pause with manual catalogue refresh and can be switched off in Diagnostics. Each sample is limited to two shows, six requests and 15 seconds. Going offline preserves previous results. Timings of 2.5 seconds or more appear as slow. The optional error log holds up to 12 categories in memory and starts disabled. Disabling it clears the entries. The share button opens the system chooser with a text report. It excludes URLs, headers, proxy addresses and watch history.
 
 ## Provider coverage
 

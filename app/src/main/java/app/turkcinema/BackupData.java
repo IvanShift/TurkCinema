@@ -27,7 +27,7 @@ final class BackupData {
     static final int MAX_BYTES = 2 * 1024 * 1024;
     private static final int MAX_TITLES = 1000, MAX_POSITIONS = 10000;
     private static final long MAX_DURATION = 7 * 24 * 3600 * 1000L;
-    private static final List<String> KEYS = Arrays.asList("language", "inputMode", "posterMode", "posterSize",
+    private static final List<String> KEYS = Arrays.asList("language", "inputMode", "posterMode",
             "favoriteFilter", "favoriteSort", "refreshMinutes", "enabledSources", "autoplay", "defaultPlayer",
             "skipAds", "homeLayout", "posterLimit", "posterCache", "preload",
             "startQuality", "startTimeout", "playbackSpeed", "seekStep");
@@ -78,6 +78,8 @@ final class BackupData {
             if (!poster.isEmpty() && !allowed(poster, show.source, true)) poster = "";
             JSONObject title = new JSONObject().put("source", show.source).put("url", url)
                     .put("title", show.title).put("poster", poster).put("year", show.year);
+            // Keep cross-site title matching stable after a restore, including translated names.
+            if (!show.originalTitle.isEmpty()) title.put("originalTitle", show.originalTitle);
             JSONObject row = new JSONObject().put("show", title).put("time", record.time);
             if (progress) {
                 JSONObject values = new JSONObject();
@@ -152,7 +154,10 @@ final class BackupData {
         JSONObject settings = root.getJSONObject("settings"), addresses = root.getJSONObject("addresses");
         for (Iterator<String> it = settings.keys(); it.hasNext();) {
             String key = it.next();
-            copy.settings.put(key, preference(key, settings.get(key)));
+            Object value = settings.get(key);
+            // Older backups include this retired option. Validate without restoring it.
+            if ("posterSize".equals(key)) require("LARGE".equals(value) || "COMPACT".equals(value));
+            else copy.settings.put(key, preference(key, value));
         }
         for (Iterator<String> it = addresses.keys(); it.hasNext();) {
             String site = it.next(), host = string(addresses, site, 253);
@@ -180,8 +185,7 @@ final class BackupData {
             case "language": require("ru".equals(value) || "en".equals(value)); break;
             case "defaultPlayer": require("media3".equals(value) || "web".equals(value)); break;
             case "inputMode": InputMode.valueOf((String) value); break;
-            case "posterMode": PosterStyle.Mode.valueOf((String) value); break;
-            case "posterSize": PosterStyle.Size.valueOf((String) value); break;
+            case "posterMode": PosterStyle.valueOf((String) value); break;
             case "favoriteFilter": FavoriteLists.Group.valueOf((String) value); break;
             case "favoriteSort": FavoriteLists.Sort.valueOf((String) value); break;
             case "homeLayout": require(HomeLayout.read((String) value).encode().equals(value)); break;
@@ -217,7 +221,9 @@ final class BackupData {
             JSONObject row = rows.getJSONObject(i);
             JSONObject title = row.getJSONObject("show");
             String site = string(title, "source", 253);
-            require(title.length() == 5 && (Sources.sites().containsKey(site) || "hd.turkserial.pro".equals(site)));
+            if (title.has("originalTitle")) string(title, "originalTitle", 512);
+            require(title.length() == (title.has("originalTitle") ? 6 : 5));
+            require(Sources.sites().containsKey(site) || "hd.turkserial.pro".equals(site));
             require(allowed(string(title, "url", 2048), site, false));
             String poster = string(title, "poster", 2048);
             require(poster.isEmpty() || allowed(poster, site, true));

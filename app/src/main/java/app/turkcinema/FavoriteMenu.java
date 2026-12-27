@@ -1,9 +1,13 @@
 package app.turkcinema;
 
+import android.app.AlertDialog;
 import app.turkcinema.Models.Show;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.function.BiConsumer;
 
 /** Favorites stay starred when moved between lists. The first filter includes all of them. */
@@ -20,6 +24,43 @@ final class FavoriteMenu {
     }
 
     String current() { return groups.get(library.favoriteFilter().ordinal()); }
+
+    String heart(LinkedFavorites links) {
+        int count = links.items.size(), selected = links.selected().size();
+        if (count == 1) return host.getString(selected == 1 ? R.string.marked : R.string.mark);
+        if (selected > 0 && selected < count)
+            return host.getString(R.string.favorite_partial, selected, count);
+        return host.getString(selected == count ? R.string.favorite_all : R.string.favorite_add_all, count);
+    }
+
+    void toggle(LinkedFavorites links, Runnable changed) {
+        Runnable action = () -> edit(links, links::toggle, changed);
+        if (links.items.size() == 1 || !links.all()) {
+            action.run();
+            return;
+        }
+        AlertDialog dialog = new AlertDialog.Builder(host)
+                .setTitle(links.items.get(0).title)
+                .setMessage(host.getString(R.string.favorite_remove_all, links.items.size()))
+                .setNegativeButton(R.string.input_cancel, null)
+                .setPositiveButton(android.R.string.ok, (d, which) -> action.run()).show();
+        dialog.getButton(AlertDialog.BUTTON_NEGATIVE).requestFocus();
+    }
+
+    void sources(LinkedFavorites links, Runnable changed) {
+        Map<String, String> names = new LinkedHashMap<>();
+        for (Show item : links.items) names.put(item.source, ShowText.source(item));
+        SourcePicker.open(host, R.string.favorite_sites, names, links.selected(), true,
+                selected -> edit(links, () -> links.apply(selected), changed));
+    }
+
+    private void edit(LinkedFavorites links, Runnable action, Runnable changed) {
+        Set<String> before = links.selected();
+        action.run();
+        for (Show item : links.items)
+            if (before.contains(item.source) && !library.favorite(item)) EpisodeNotifications.dismiss(host, item);
+        changed.run();
+    }
 
     void open(Runnable changed, Runnable refresh, BiConsumer<Show, ShowGroups> openLatest) {
         TvUi.Menu menu = host.ui.new Menu();

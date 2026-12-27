@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="favorite_all">♥ В избранном (%1$d)</string>
+    <string name="favorite_add_all">♡ Все в избранное (%1$d)</string>
+    <string name="favorite_partial">♥ %1$d/%2$d · Добавить все</string>
+    <string name="favorite_remove_all">Убрать сериал из избранного на всех найденных сайтах (%1$d)? История просмотра сохранится.</string>
+    <string name="favorite_sites">Сайты в избранном</string>
     <string name="variant_follow">Добавить в избранное на всех сайтах (%1$d)</string>
     <string name="variant_resume">Продолжить с %1$s</string>
     <string name="variant_warning">Продолжить с позиции %1$s на сайте %2$s? Нумерация и монтаж серий могут различаться.</string>

@@ -15,6 +15,11 @@ final class ShowText {
         return Sources.name(item.source);
     }
 
+    static String providers(Context context, Show item, ShowGroups groups) {
+        int count = groups == null ? 1 : groups.siteCount(item);
+        return count > 1 ? context.getString(R.string.variant_count, count) : source(item);
+    }
+
     static String metadata(Show item, String language) {
         List<String> values = new ArrayList<>();
         if (!item.year.isEmpty()) values.add(item.year);

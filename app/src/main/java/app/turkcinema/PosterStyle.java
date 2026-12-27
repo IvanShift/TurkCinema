@@ -1,18 +1,16 @@
 package app.turkcinema;
 
-/** The catalogue layout and card size are independent preferences. */
-final class PosterStyle {
-    enum Mode { MIXED, SEPARATE, UNIFORM, DENSE }
-    enum Size { LARGE, COMPACT }
+/** Each layout keeps its original large-card geometry at the TV reference width. */
+enum PosterStyle {
+    MIXED(R.string.poster_mixed, 7),
+    SEPARATE(R.string.poster_separate, 7),
+    UNIFORM(R.string.poster_uniform, 6),
+    DENSE(R.string.poster_dense, 8);
 
-    final Mode mode;
-    final Size size;
+    final int label, slots;
 
-    PosterStyle(Mode mode, Size size) {
-        this.mode = mode;
-        this.size = size;
+    PosterStyle(int label, int slots) {
+        this.label = label;
+        this.slots = slots;
     }
-
-    PosterStyle selectMode(int index) { return new PosterStyle(Mode.values()[index], size); }
-    PosterStyle selectSize(int index) { return new PosterStyle(mode, Size.values()[index]); }
 }

@@ -22,7 +22,12 @@ final class PlayerConnection {
     }
 
     Link link() {
-        if (service == null) return Link.ONLINE;
+        return read(service, Link.ONLINE);
+    }
+
+    /** A present but unvalidated route may still reach the provider on a TV box. */
+    static Link read(ConnectivityManager service, Link unknown) {
+        if (service == null) return unknown;
         try {
             Network network = service.getActiveNetwork();
             if (network == null) return Link.OFFLINE;
@@ -32,8 +37,7 @@ final class PlayerConnection {
             return caps != null && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
                     ? Link.ONLINE : Link.UNVERIFIED;
         } catch (SecurityException unavailable) {
-            // Let the ordinary stream and quality policy run on restricted devices.
-            return Link.ONLINE;
+            return unknown;
         }
     }
 

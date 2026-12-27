@@ -21,6 +21,7 @@ interface SourceAdapter {
     String name();
     default boolean paged() { return true; }
     default boolean widePosters() { return false; }
+    default boolean categoryYear() { return false; }
     String catalogUrl(int page);
     String searchUrl(String query, int page);
     List<Show> catalog(Document doc) throws IOException;

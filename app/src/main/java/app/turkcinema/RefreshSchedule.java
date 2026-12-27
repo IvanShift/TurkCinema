@@ -1,7 +1,7 @@
 package app.turkcinema;
 
 import java.util.concurrent.TimeUnit;
-import java.util.Arrays;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
@@ -9,7 +9,17 @@ import java.util.List;
 final class RefreshSchedule {
     static final int DEFAULT_MINUTES = 60;
     static final long DISABLED = -1L;
-    static final List<Integer> OPTIONS = Collections.unmodifiableList(Arrays.asList(15, 30, 60, 120, 240, 360, 0));
+    static final List<Integer> OPTIONS = intervals();
+
+    /** Keep the manual/off action last. Only background alerts offer longer intervals. */
+    static List<Integer> intervals(Integer... longer) {
+        List<Integer> choices = new ArrayList<>();
+        Collections.addAll(choices, 15, 30, 60, 120, 240, 360);
+        Collections.addAll(choices, longer);
+        choices.add(0);
+        return Collections.unmodifiableList(choices);
+    }
+
     private long deadline, interval;
 
     RefreshSchedule(int minutes) { configure(minutes, 0); }

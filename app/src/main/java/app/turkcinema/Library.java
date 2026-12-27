@@ -17,7 +17,8 @@ final class Library {
     private final SharedPreferences prefs, progress, stars;
     private static final String LANGUAGE = "language";
     private static final String INPUT = "inputMode", ADDRESS = "address:";
-    private static final String POSTER_MODE = "posterMode", POSTER_SIZE = "posterSize";
+    private static final String POSTER_MODE = "posterMode";
+    private static final String CHECK_UPDATES = "checkUpdates";
     private static final String FILTER = "favoriteFilter", SORT = "favoriteSort";
     private static final long WATCHED = -1L;
     private static final String PROXY = "proxy";
@@ -49,6 +50,8 @@ final class Library {
     void language(String locale) { prefs.edit().putString(LANGUAGE, locale).apply(); }
     boolean simpleMode() { return prefs.getBoolean("simpleMode", false); }
     void simpleMode(boolean enabled) { prefs.edit().putBoolean("simpleMode", enabled).apply(); }
+    boolean automaticChecks() { return prefs.getBoolean(CHECK_UPDATES, true); }
+    void toggleChecks() { prefs.edit().putBoolean(CHECK_UPDATES, !automaticChecks()).apply(); }
     InputMode inputMode() { return InputMode.read(prefs.getString(INPUT, "")); }
     void inputMode(InputMode mode) { prefs.edit().putString(INPUT, mode.name()).apply(); }
 
@@ -61,12 +64,11 @@ final class Library {
     }
 
     PosterStyle posterStyle() {
-        return new PosterStyle(enumPreference(POSTER_MODE, PosterStyle.Mode.MIXED),
-                enumPreference(POSTER_SIZE, PosterStyle.Size.LARGE));
+        return enumPreference(POSTER_MODE, PosterStyle.MIXED);
     }
 
     void posterStyle(PosterStyle style) {
-        prefs.edit().putString(POSTER_MODE, style.mode.name()).putString(POSTER_SIZE, style.size.name()).apply();
+        prefs.edit().putString(POSTER_MODE, style.name()).apply();
     }
 
     ProxySettings proxy() {
@@ -126,7 +128,29 @@ final class Library {
     boolean favorite(Show show) { return stars.contains(key(stars, show)); }
 
     void followSources(List<Show> variants) {
-        for (Show show : variants) if (!favorite(show)) toggle(show);
+        Set<String> selected = new HashSet<>();
+        for (Show item : variants) selected.add(item.source);
+        selectFavorites(variants, selected);
+    }
+
+    /** Change one group atomically. Preserve the category and episode baseline of existing stars. */
+    void selectFavorites(List<Show> variants, Set<String> selected) {
+        Set<FavoriteLists.Group> groups = EnumSet.noneOf(FavoriteLists.Group.class);
+        for (Show item : variants) if (favorite(item)) groups.add(category(item));
+        FavoriteLists.Group inherited = groups.size() == 1 ? groups.iterator().next() : FavoriteLists.Group.DEFAULT;
+        SharedPreferences.Editor edit = stars.edit();
+        for (Show item : variants) {
+            String id = key(stars, item);
+            boolean add = selected.contains(item.source);
+            if (stars.contains(id) == add) continue;
+            if (!add) edit.remove(id).remove(BASELINE + id).remove(LATEST + id);
+            else {
+                try {
+                    edit.putString(id, entry(item).put("category", inherited.name()).toString());
+                } catch (JSONException e) { throw new IllegalStateException(e); }
+            }
+        }
+        edit.apply();
     }
 
     /** Caller verifies the show group and asks before using a different site's timeline. */
@@ -168,9 +192,8 @@ final class Library {
     }
 
     void toggle(Show show) {
-        String id = key(stars, show);
-        if (stars.contains(id)) stars.edit().remove(id).remove(BASELINE + id).remove(LATEST + id).apply();
-        else stars.edit().putString(id, entry(show).toString()).apply();
+        selectFavorites(Collections.singletonList(show), favorite(show)
+                ? Collections.emptySet() : Collections.singleton(show.source));
     }
 
     // Positive season and episode numbers sort lexicographically in one preference value.

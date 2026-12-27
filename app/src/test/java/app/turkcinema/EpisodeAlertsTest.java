@@ -29,6 +29,19 @@ public final class EpisodeAlertsTest {
         return new Details(show, Collections.singletonList(episode));
     }
 
+    @Test public void halfDayAndFullDayAreNotificationIntervalsOnly() {
+        assertEquals(Arrays.asList(15, 30, 60, 120, 240, 360, 720, 1440, 0), EpisodeAlerts.OPTIONS);
+        assertEquals(Arrays.asList(15, 30, 60, 120, 240, 360, 0), RefreshSchedule.OPTIONS);
+        for (int minutes : new int[]{720, 1440}) {
+            assertTrue(EpisodeAlerts.valid(minutes));
+            prefs.interval(minutes);
+            assertEquals(minutes, new EpisodeAlerts(store).minutes());
+            assertFalse(RefreshSchedule.OPTIONS.contains(minutes));
+            assertEquals(60, RefreshSchedule.minutes(minutes));
+        }
+        assertFalse(EpisodeAlerts.valid(1441));
+    }
+
     @Test public void optInIsExplicitAndInvalidIntervalsAreOff() {
         assertEquals(0, prefs.minutes());
         assertFalse(prefs.include(first));
@@ -36,23 +49,37 @@ public final class EpisodeAlertsTest {
             prefs.interval(invalid);
             assertEquals(0, prefs.minutes());
         }
-        for (int allowed : RefreshSchedule.OPTIONS) {
+        for (int allowed : EpisodeAlerts.OPTIONS) {
             prefs.interval(allowed);
             assertEquals(allowed, new EpisodeAlerts(store).minutes());
             assertEquals(allowed > 0, prefs.include(first));
         }
     }
 
+    @Test public void oneActionMutesTheEntireSelectionEvenWhenPreviouslyMixed() {
+        prefs.interval(720);
+        List<Show> linked = List.of(first, other);
+        prefs.mute(List.of(first), true);
+        assertFalse(prefs.allMuted(linked));
+        prefs.mute(linked, true);
+        assertTrue(new EpisodeAlerts(store).allMuted(linked));
+        assertFalse(prefs.include(other));
+        assertTrue(prefs.include(remake));
+        prefs.mute(linked, false);
+        assertTrue(prefs.include(first));
+        assertTrue(prefs.include(other));
+    }
+
     @Test public void mutingSurvivesReopenAndDoesNotAffectOtherFavoritesOrManualChecks() {
         prefs.interval(15);
-        prefs.toggle(first);
+        prefs.mute(List.of(first), true);
         assertFalse(new EpisodeAlerts(store).include(first));
         assertTrue(prefs.include(other));
         library.toggle(first);
         assertFalse(library.observe(details(first, episode(1, 1))));
         assertTrue(library.observe(details(first, episode(1, 2))));
         assertFalse(prefs.shouldNotify(first, library.newEpisode(first), groups));
-        prefs.toggle(first);
+        prefs.mute(List.of(first), false);
         assertTrue(prefs.include(first));
         prefs.interval(0);
         assertFalse(prefs.shouldNotify(first, episode(1, 3), groups));

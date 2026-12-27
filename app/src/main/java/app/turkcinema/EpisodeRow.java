@@ -76,11 +76,12 @@ final class EpisodeRow {
         }
     }
 
-    void update(List<Show> shows) {
+    void update(ShowGroups groups) {
+        List<Show> shows = groups.posters();
         List<String> keys = new ArrayList<>();
         List<Caption> captions = new ArrayList<>();
         for (Show show : shows) {
-            Caption caption = caption(show);
+            Caption caption = caption(show, groups);
             captions.add(caption);
             keys.add(show.id() + "|" + show.title + "|" + host.app.sources.posterUrl(show) + "|" + caption.text);
         }
@@ -110,8 +111,9 @@ final class EpisodeRow {
         view.post(this::bindVisible);
     }
 
-    private Caption caption(Show show) {
-        String source = ShowText.source(show);
+    private Caption caption(Show show, ShowGroups groups) {
+        String source = kind == HomeLayout.Row.FAVORITES
+                ? ShowText.providers(host, show, groups) : ShowText.source(show);
         if (kind == HomeLayout.Row.NEW) {
             Episode episode = host.library.newEpisode(show);
             if (episode != null)

@@ -77,9 +77,12 @@ final class HomeShelves {
                     case NEW -> arrivals;
                     case FAVORITES -> favorites;
                 };
-                ShowGroups grouped = ShowGroups.of(visible, watching, favorites, null);
+                // Simple mode can reopen a finished show's last site from either Favorites entry point.
+                List<Show> ranked = row.kind == Row.FAVORITES && host.ui.simple && !visible.isEmpty()
+                        ? host.library.history() : watching;
+                ShowGroups grouped = ShowGroups.of(visible, ranked, favorites, null);
                 groups.put(row.kind, grouped);
-                row.update(grouped.posters());
+                row.update(grouped);
                 if (row.isVisible()) {
                     count++;
                     height += row.view.getLayoutParams().height;

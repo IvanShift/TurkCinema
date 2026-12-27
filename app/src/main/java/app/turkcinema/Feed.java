@@ -75,10 +75,14 @@ final class Feed {
 
     SearchIndex searchIndex() {
         Set<String> active = library.enabledSources().keySet();
-        List<Show> loaded = catalogOwner == app.sources
+        return new SearchIndex(SearchIndex.combine(active, known(active), library.favorites(), library.history()));
+    }
+
+    /** Include previously opened pages and the last home catalogue even from the Favorites tab. */
+    List<Show> known(Set<String> active) {
+        return catalogOwner == app.sources
                 ? SearchIndex.combine(active, items(), catalog, new ArrayList<>(opened.values()))
                 : Collections.emptyList();
-        return new SearchIndex(SearchIndex.combine(active, loaded, library.favorites(), library.history()));
     }
 
     List<Show> items() {

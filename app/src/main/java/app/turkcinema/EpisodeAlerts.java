@@ -4,9 +4,11 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import app.turkcinema.Models.Episode;
 import app.turkcinema.Models.Show;
+import java.util.List;
 
 /** Device-only opt-in. Foreground badges and watch progress are independent from system alerts. */
 final class EpisodeAlerts {
+    static final List<Integer> OPTIONS = RefreshSchedule.intervals(12 * 60, 24 * 60);
     private static final String INTERVAL = "minutes", MUTED = "mute:", SENT = "sent:";
     private final SharedPreferences store;
 
@@ -17,7 +19,7 @@ final class EpisodeAlerts {
     EpisodeAlerts(SharedPreferences store) { this.store = store; }
 
     static boolean valid(int minutes) {
-        return minutes >= 15 && RefreshSchedule.OPTIONS.contains(minutes);
+        return minutes > 0 && OPTIONS.contains(minutes);
     }
 
     int minutes() {
@@ -31,10 +33,20 @@ final class EpisodeAlerts {
 
     boolean muted(Show show) { return store.contains(MUTED + show.id()); }
 
-    void toggle(Show show) {
-        String key = MUTED + show.id();
-        if (muted(show)) store.edit().remove(key).apply();
-        else store.edit().putLong(key, 1).apply();
+    boolean allMuted(List<Show> saved) {
+        for (Show show : saved) if (!muted(show)) return false;
+        return !saved.isEmpty();
+    }
+
+    /** Apply a single choice to all saved matches, including previously mixed selections. */
+    void mute(List<Show> saved, boolean muted) {
+        SharedPreferences.Editor edit = store.edit();
+        for (Show show : saved) {
+            String key = MUTED + show.id();
+            if (muted) edit.putLong(key, 1);
+            else edit.remove(key);
+        }
+        edit.apply();
     }
 
     boolean include(Show show) { return minutes() > 0 && !muted(show); }

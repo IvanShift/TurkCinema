@@ -8,7 +8,9 @@
     <string name="history_confirm">Удалить «%1$s» (%2$s) из истории?\n\nПозиции просмотра всех серий на этом источнике будут сброшены. Избранное сохранится.</string>
     <string name="settings">Настройки</string>
     <string name="settings_version">Настройки · Turk Cinema %1$s</string>
-    <string name="show_latest">Новинки</string>
+    <string name="show_latest">Каталог</string>
+    <string name="history_one_source">Удалить только для одного сайта</string>
+    <string name="history_confirm_group">Удалить «%1$s» из истории на всех сайтах (%2$d)? Позиции просмотра серий на этих сайтах будут сброшены. Избранное сохранится.</string>
     <string name="all_sources">Все источники</string>
     <string name="selected_sites">Выбрано %1$d из %2$d</string>
     <string name="genre">Жанр</string>

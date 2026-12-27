@@ -5,12 +5,16 @@
     <string name="diag_checking">Checking…</string>
     <string name="diag_network">Network</string>
     <string name="diag_online">Internet available</string>
-    <string name="diag_offline">Disconnected</string>
+    <string name="diag_offline">Offline. Reconnect and choose Refresh to check sources.</string>
     <string name="diag_unverified">Access unverified</string>
     <string name="diag_web_route">" · WebView not ready"</string>
     <string name="diag_mirror">" (custom address)"</string>
     <string name="diag_unknown">Unknown</string>
-    <string name="diag_timing">%1$s · %2$d ms</string>
+    <string name="diag_timing">%1$s · %2$d ms · %3$s</string>
+    <string name="diag_failure">%1$s — %2$s</string>
+    <string name="diag_daily">Daily check on Home · %1$s</string>
+    <string name="diag_never">Not checked</string>
+    <string name="diag_paused">Paused, manual catalogue</string>
     <string name="diag_bundled">Bundled</string>
     <string name="diag_missing">Not found</string>
     <string name="diag_installed">Installed</string>
@@ -22,11 +26,16 @@
     <string name="diag_disable">Disable</string>
     <string name="diag_clear">Clear</string>
     <string name="diag_no_share">Unable to open the share menu on this device.</string>
+    <string-array name="diag_stages">
+        <item>Catalogue</item>
+        <item>Show details</item>
+        <item>Episode list</item>
+    </string-array>
     <string-array name="diag_status">
-        <item>Available</item>
-        <item>Slow</item>
+        <item>Episodes found</item>
+        <item>Episodes found, slow</item>
         <item>Access denied (403)</item>
-        <item>Catalogue unavailable</item>
+        <item>Unavailable</item>
     </string-array>
     <string-array name="diag_errors">
         <item>Catalogue error</item>

@@ -35,7 +35,8 @@ final class ShowVariants {
         JSONArray data = new JSONArray();
         try {
             for (Show show : variants) {
-                Show brief = new Show(show.source, show.url, show.title, show.poster, "", show.year, "");
+                Show brief = new Show(show.source, show.url, show.title, show.poster, "", show.year, "",
+                        show.originalTitle, "");
                 data.put(brief.toJson());
             }
             String value = data.toString();

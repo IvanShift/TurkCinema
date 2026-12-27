@@ -27,6 +27,8 @@ import static app.turkcinema.TvUi.*;
 /** Displays a single source's series and keeps the episode selection when returning from playback. */
 public final class DetailActivity extends TvActivity {
     private Show item;
+    private FavoriteMenu favorites;
+    private LinkedFavorites linked;
     private DetailSelection selection;
     private DetailSelection preview;
     private Future<?> job;
@@ -61,6 +63,7 @@ public final class DetailActivity extends TvActivity {
         super.onCreate(saved);
         item = readItem(getIntent());
         if (item == null) { finish(); return; }
+        favorites = new FavoriteMenu(this);
         EpisodeNotifications.dismiss(this, item);
         if (saved == null && getIntent().getBooleanExtra("continue", false)) continuation = item.id();
         layout();
@@ -152,10 +155,11 @@ public final class DetailActivity extends TvActivity {
         TvUi.Menu menu = ui.new Menu();
         sourceActions(menu);
         if (library.favorite(item)) {
-            menu.add(getString(R.string.favorite_move), ignored ->
-                    new FavoriteMenu(this).move(item, this::updateHeader));
-            EpisodeAlertMenu.favorite(this, menu, item);
-        } else menu.add(getString(R.string.mark), ignored -> toggleFavorite());
+            String label = getString(R.string.favorite_move);
+            if (linked.items.size() > 1) label += " · " + ShowText.source(item);
+            menu.add(label, ignored -> favorites.move(item, this::updateHeader));
+        } else if (linked.items.size() == 1) menu.add(getString(R.string.mark), ignored -> toggleFavorite());
+        EpisodeAlertMenu.favorite(this, menu, linked.saved());
         List<Episode> confirmed = new ArrayList<>();
         if (selection != null) {
             for (int index : selection.visible) {
@@ -178,19 +182,16 @@ public final class DetailActivity extends TvActivity {
     }
 
     private void sourceActions(TvUi.Menu menu) {
-        List<Show> others = ShowVariants.read(getIntent(), item, app.sources, library.enabledSources().keySet());
-        if (others.isEmpty()) return;
-        List<Show> linked = new ArrayList<>(others);
-        linked.add(item);
-        if (linked.stream().anyMatch(show -> !library.favorite(show))) {
-            menu.add(getString(R.string.variant_follow, linked.size()), ignored -> {
-                library.followSources(linked);
-                updateHeader();
-            });
-        }
+        if (linked.items.size() == 1) return;
+        LinkedFavorites snapshot = linked;
+        if (!snapshot.all()) menu.add(getString(R.string.variant_follow, snapshot.items.size()),
+                ignored -> favorites.toggle(snapshot, this::favoritesChanged));
+        menu.add(getString(R.string.favorite_sites),
+                ignored -> favorites.sources(snapshot, this::favoritesChanged));
         if (selection == null) return;
         Details target = selection.details;
-        for (Show other : others) {
+        for (Show other : snapshot.items) {
+            if (other.id().equals(item.id())) continue;
             Library.Record saved = library.last(other);
             int index = library.transferIndex(target, saved);
             if (index < 0) continue;
@@ -325,7 +326,10 @@ public final class DetailActivity extends TvActivity {
     }
 
     private void toggleFavorite() {
-        library.toggle(item);
+        favorites.toggle(linked, this::favoritesChanged);
+    }
+
+    private void favoritesChanged() {
         if (selection != null && library.favorite(item)) library.observe(selection.details);
         updateHeader();
     }
@@ -335,9 +339,10 @@ public final class DetailActivity extends TvActivity {
         meta.setText(ShowText.metadata(item, library.language()));
         plot.setText(item.description.isEmpty() ? getString(R.string.no_plot) : item.description);
         synopsis.setVisibility(item.description.isEmpty() ? View.GONE : View.VISIBLE);
-        boolean marked = library.favorite(item);
-        star.setText(marked ? R.string.marked : R.string.mark);
-        star.setSelected(marked);
+        java.util.Set<String> enabled = library.enabledSources().keySet();
+        linked = LinkedFavorites.of(library, item, ShowVariants.read(getIntent(), item, app.sources, enabled), enabled);
+        star.setText(favorites.heart(linked));
+        star.setSelected(linked.all());
     }
 
     private void restoreSelection(Details result) {

@@ -78,7 +78,15 @@ public final class CinemaApp extends Application {
         });
     }
 
-    void configureSources(Library library) { sources = new Sources(client, library.addresses()); }
+    void configureSources(Library library) {
+        // The last sample is no longer representative after changing a proxy or mirror.
+        if (sources != null) new SourceReports(this).forgetRoute();
+        sources = new Sources(client, library.addresses());
+    }
+
+    SourceProbe newProbe(Library library, String site) {
+        return new SourceProbe(client, library.addresses(), site);
+    }
 
     ReleaseClient newReleaseClient() { return new ReleaseClient(client); }
 

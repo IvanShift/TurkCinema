@@ -8,10 +8,8 @@ final class SimpleMode {
     private SimpleMode() {}
 
     static HomeLayout layout(boolean enabled, HomeLayout personal) {
-        if (!enabled) return personal;
-        HomeLayout layout = new HomeLayout();
-        layout.toggle(HomeLayout.Row.FAVORITES);
-        return layout;
+        // Empty rows collapse automatically. Keep favorites reachable even without new episodes.
+        return enabled ? new HomeLayout() : personal;
     }
 
     static float font(float sp) {

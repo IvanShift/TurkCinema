@@ -3,17 +3,9 @@ package app.turkcinema;
 import app.turkcinema.Models.Show;
 
 import java.util.*;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /** Presentation-only grouping. Filter first, retain every site's own identity and season numbering. */
 final class ShowGroups {
-    // Some providers put the original Turkish title in brackets or after a slash.
-    // Explicit Latin ranges keep Turkish letters compatible with the Android 9 regex engine.
-    private static final Pattern ORIGINAL = Pattern.compile(
-            "^(.+?)(?:\\s*\\(([A-Za-zÀ-ÖØ-öø-ÿĀ-ɏ][A-Za-zÀ-ÖØ-öø-ÿĀ-ɏ .’'\\-]*)\\)|\\s+/\\s+([A-Za-zÀ-ÖØ-öø-ÿĀ-ɏ][A-Za-zÀ-ÖØ-öø-ÿĀ-ɏ .’'\\-]*))\\s*$");
-    private static final Pattern YEAR = Pattern.compile("(?:19|20)[0-9]{2}");
-
     private final List<Show> cards = new ArrayList<>();
     private final Map<String, Group> byId = new HashMap<>();
 
@@ -26,33 +18,34 @@ final class ShowGroups {
         }
     }
 
-    private static final class Title {
-        final Show show;
-        final String name, original;
-
-        Title(Show show) {
-            this.show = show;
-            Matcher match = ORIGINAL.matcher(show.title);
-            if (match.matches() && match.group(1).codePoints().anyMatch(c -> c >= 'А' && c <= 'я')) {
-                name = Catalog.normalized(match.group(1));
-                original = Catalog.normalized(match.group(2) == null ? match.group(3) : match.group(2));
-            } else {
-                name = Catalog.normalized(show.title);
-                original = "";
-            }
-        }
-    }
-
     static ShowGroups of(List<Show> visible, List<Show> history, List<Show> favorites, Show focused) {
         ShowGroups index = new ShowGroups();
         Map<String, Show> unique = new LinkedHashMap<>();
         for (Show show : visible) unique.putIfAbsent(show.id(), show);
-        Map<String, List<Title>> titles = new HashMap<>();
+        Map<String, List<ShowIdentity>> titles = new LinkedHashMap<>();
+        Map<String, String> originals = new HashMap<>();
+        Map<String, String> translations = new HashMap<>();
+        List<ShowIdentity> labels = new ArrayList<>();
         for (Show show : unique.values()) {
-            Title item = new Title(show);
-            titles.computeIfAbsent(item.name, key -> new ArrayList<>()).add(item);
+            ShowIdentity item = new ShowIdentity(show);
+            labels.add(item);
+            // Use the original only with a matching year and the same sequel number.
+            if (item.year > 0 && item.original.length() >= 5) {
+                String original = item.year + ":" + item.original + ":" + item.numbers;
+                originals.merge(original, item.name, (a, b) -> a.compareTo(b) <= 0 ? a : b);
+                translations.merge(item.year + ":" + item.name, original, (a, b) -> a.equals(b) ? a : "");
+            }
         }
-        for (List<Title> bucket : titles.values()) index.match(bucket);
+        for (ShowIdentity item : labels) {
+            // A provider may omit the original title. Use a translation only if its identity is unique.
+            String title = item.name;
+            if (!translations.isEmpty()) {
+                String original = translations.get(item.year + ":" + item.name);
+                title = originals.getOrDefault(original, item.name);
+            }
+            titles.computeIfAbsent(title, key -> new ArrayList<>()).add(item);
+        }
+        for (List<ShowIdentity> bucket : titles.values()) index.match(bucket);
         // The first visible occurrence defines the card slot. An incoming source must not steal focus.
         Map<String, Integer> watched = ranks(history), starred = ranks(favorites);
         String keep = focused == null ? "" : focused.id();
@@ -85,35 +78,38 @@ final class ShowGroups {
         return result;
     }
 
-    private void match(List<Title> bucket) {
-        Map<String, List<Title>> years = new HashMap<>();
-        for (Title title : bucket)
-            years.computeIfAbsent(title.show.year.trim(), key -> new ArrayList<>()).add(title);
-        // A missing year must never form a bridge between distinct remakes.
-        List<Title> unknown = years.get("");
-        if (unknown != null && years.size() > 2) {
-            for (Title title : unknown) single(title.show);
-            years.remove("");
-        } else if (unknown != null) {
-            String name = bucket.get(0).name;
-            boolean distinctive = name.length() >= 8 && name.contains(" ");
-            if (distinctive || (years.size() == 2 && name.length() >= 7)) {
+    private void match(List<ShowIdentity> bucket) {
+        if (bucket.size() == 1) { single(bucket.get(0).show); return; }
+        Set<Integer> premieres = new HashSet<>();
+        for (ShowIdentity title : bucket)
+            if (title.year != 0 && !title.categoryYear) premieres.add(title.year);
+        int premiere = premieres.size() == 1 ? premieres.iterator().next() : 0;
+        Map<Integer, List<ShowIdentity>> years = new LinkedHashMap<>();
+        for (ShowIdentity title : bucket) {
+            int year = title.year;
+            // A recent activity tag can lag the premiere by several seasons. It cannot bridge remakes.
+            if (title.categoryYear && premiere != 0 && title.distinctive()
+                    && year >= premiere - 1 && year <= premiere + 3) year = premiere;
+            years.computeIfAbsent(year, key -> new ArrayList<>()).add(title);
+        }
+        List<ShowIdentity> undated = years.remove(0);
+        if (undated != null) {
+            ShowIdentity first = bucket.get(0);
+            boolean supported = years.size() == 1 && (first.name.length() >= 7
+                    || first.name.length() >= 4 && bucket.size() - undated.size() >= 2);
+            if (years.size() <= 1 && (first.distinctive() || supported)) {
                 combine(bucket);
                 return;
             }
-            for (Title title : unknown) single(title.show);
-            years.remove("");
+            for (ShowIdentity title : undated) single(title.show);
         }
-        for (Map.Entry<String, List<Title>> row : years.entrySet()) {
-            if (YEAR.matcher(row.getKey()).matches()) combine(row.getValue());
-            else for (Title title : row.getValue()) single(title.show);
-        }
+        for (List<ShowIdentity> row : years.values()) combine(row);
     }
 
-    private void combine(List<Title> candidates) {
+    private void combine(List<ShowIdentity> candidates) {
         Set<String> sites = new HashSet<>(), originals = new HashSet<>();
         List<Show> variants = new ArrayList<>();
-        for (Title title : candidates) {
+        for (ShowIdentity title : candidates) {
             sites.add(title.show.source);
             if (!title.original.isEmpty()) originals.add(title.original);
             variants.add(title.show);
@@ -131,6 +127,16 @@ final class ShowGroups {
     }
 
     List<Show> posters() { return Collections.unmodifiableList(cards); }
+
+    /** combine() only accepts a single unambiguous page for each distinct source. */
+    int siteCount(Show show) { return variants(show).size(); }
+
+    /** Saved groups can still include sources that have since been disabled. */
+    boolean covers(Show show, Set<String> enabled) {
+        int matches = 0;
+        for (Show item : variants(show)) if (enabled.contains(item.source)) matches++;
+        return matches == enabled.size();
+    }
 
     List<Show> variants(Show show) {
         Group group = byId.get(show.id());

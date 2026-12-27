@@ -11,6 +11,7 @@ import app.turkcinema.Models.Show;
 import app.turkcinema.sources.Sources;
 import java.util.*;
 import java.util.function.Consumer;
+import java.util.function.IntConsumer;
 import static app.turkcinema.TvUi.*;
 
 /** Coordinates library navigation. Source URLs and parsing belong to the sources package. */
@@ -25,10 +26,12 @@ public final class MainActivity extends TvActivity {
     private PosterGrid grid;
     private HomeShelves shelves;
     private ShowNavigation navigation;
+    private HistoryMenu historyMenu;
     private HomeSettings home;
     private HomeLayout displayedHome;
     private HomeLayout.Start opening = HomeLayout.Start.FIRST;
     private FavoriteChecks checks;
+    private SourceChecks sourceChecks;
     private FavoriteMenu favorites;
     private final RefreshClock clock = new RefreshClock(this, this::refreshCatalog);
     private TextView heading, source, genre, year, status, load, resume, libraryAction;
@@ -45,12 +48,17 @@ public final class MainActivity extends TvActivity {
         feed = new Feed(app, library, this::render);
         searchAssist = new SearchAssist(this, feed, state, this::search);
         favorites = new FavoriteMenu(this);
+        historyMenu = new HistoryMenu(this, () -> {
+            libraryChanged();
+            (raw.isEmpty() ? tabs.get(Tab.HISTORY) : grid).requestFocus();
+        });
         checks = new FavoriteChecks(this, this::libraryChanged);
+        sourceChecks = new SourceChecks(this);
         LinearLayout screen = ui.screen();
         screen.addView(header(), FILL, ui.dp(61));
         spotlight = new Spotlight(this);
         screen.addView(spotlight, FILL, ui.dp(142));
-        navigation = new ShowNavigation(this, this::search, this::afterHide);
+        navigation = new ShowNavigation(this, feed, this::search, this::afterHide);
         shelves = new HomeShelves(this, this::openShelf, spotlight::shelf, this::continueMenu);
         home = new HomeSettings(this, () -> {
             configureShelves();
@@ -61,7 +69,7 @@ public final class MainActivity extends TvActivity {
         screen.addView(toolbar(), FILL, ui.dp(56));
         grid = new PosterGrid(this, item -> {
             if (!shelves.view.hasFocus()) spotlight.show(item, "");
-        }, show -> navigation.group(show, groups), this::removeFromGroup);
+        }, show -> navigation.group(show, groups), this::historyActions);
         screen.addView(grid, new LinearLayout.LayoutParams(FILL,0,1));
         setContentView(screen);
         opening = displayedHome.start;
@@ -146,7 +154,7 @@ public final class MainActivity extends TvActivity {
         bar.addView(resume);
         libraryAction = ui.button("", () -> {
             if (ui.simple) activate(tab == Tab.HISTORY ? Tab.FAVORITES : Tab.HISTORY, "");
-            else if (tab == Tab.HISTORY) chooseHistory(R.string.history_remove, library.history(), this::confirmRemoval);
+            else if (tab == Tab.HISTORY) chooseHistory(R.string.history_remove, library.history(), historyMenu::confirmOne);
             else favorites.open(() -> {
                 reset = true;
                 render();
@@ -194,6 +202,7 @@ public final class MainActivity extends TvActivity {
 
     private void activate(Tab next, String query) {
         tab = next;
+        sourceChecks.visibilityChanged();
         for (TextView link : tabs.values()) link.setSelected(link == tabs.get(tab));
         site = category = date = "";
         interacted = false;
@@ -346,19 +355,6 @@ public final class MainActivity extends TvActivity {
         ui.choose(getString(title), titles, 0, index -> action.accept(items.get(index)));
     }
 
-    private void confirmRemoval(Show item) {
-        AlertDialog dialog = new AlertDialog.Builder(this)
-                .setTitle(R.string.history_remove)
-                .setMessage(getString(R.string.history_confirm, item.title, ShowText.source(item)))
-                .setNegativeButton(R.string.input_cancel, null)
-                .setPositiveButton(R.string.history_delete, (d, which) -> {
-                    library.removeHistory(item);
-                    libraryChanged();
-                    (raw.isEmpty() ? tabs.get(Tab.HISTORY) : grid).requestFocus();
-                }).show();
-        dialog.getButton(AlertDialog.BUTTON_NEGATIVE).requestFocus();
-    }
-
     private String settingLabel(int label, String value) {
         return getString(R.string.pref_value, getString(label), value);
     }
@@ -372,11 +368,23 @@ public final class MainActivity extends TvActivity {
             settings(-1);
             return;
         }
+        simpleSettings(-1);
+    }
+
+    private void simpleSettings(int focused) {
         TvUi.Menu menu = ui.new Menu();
         addSimpleMode(menu);
-        menu.add(getString(R.string.update_check), ignored -> updates.checkNow());
+        addUpdateSettings(menu, this::simpleSettings);
         menu.add(getString(R.string.all_settings), ignored -> settings(-1));
-        menu.show(getString(R.string.settings_version, BuildConfig.VERSION_NAME), -1);
+        menu.show(getString(R.string.settings_version, BuildConfig.VERSION_NAME), focused);
+    }
+
+    private void addUpdateSettings(TvUi.Menu menu, IntConsumer reopen) {
+        menu.add(getString(R.string.update_check), ignored -> updates.checkNow());
+        menu.add(toggleLabel(R.string.update_automatic, library.automaticChecks()), index -> {
+            updates.toggleAutomaticChecks();
+            reopen.accept(index);
+        });
     }
 
     private void addSimpleMode(TvUi.Menu menu) {
@@ -408,14 +416,15 @@ public final class MainActivity extends TvActivity {
                 });
     }
 
-    private void addPosterSetting(TvUi.Menu menu, int title, int current,
-                                  java.util.function.IntFunction<PosterStyle> select, int... options) {
+    private void addPosterSetting(TvUi.Menu menu) {
+        PosterStyle[] styles = PosterStyle.values();
+        int current = library.posterStyle().ordinal();
         List<String> labels = new ArrayList<>();
-        for (int option : options) labels.add(getString(option));
-        menu.add(settingLabel(title, labels.get(current)), index ->
-                ui.choose(getString(title), labels, current, selected -> {
+        for (PosterStyle style : styles) labels.add(getString(style.label));
+        menu.add(settingLabel(R.string.poster_layout, labels.get(current)), index ->
+                ui.choose(getString(R.string.poster_layout), labels, current, selected -> {
                     if (selected != current) {
-                        library.posterStyle(select.apply(selected));
+                        library.posterStyle(styles[selected]);
                         render();
                     }
                     settings(index);
@@ -454,7 +463,7 @@ public final class MainActivity extends TvActivity {
         });
         menu.add(settingLabel(R.string.refresh_catalogue, intervalLabel(library.refreshMinutes())), this::chooseInterval);
         EpisodeAlertMenu.add(this, menu, this::intervalLabel);
-        menu.add(getString(R.string.update_check), index -> updates.checkNow());
+        addUpdateSettings(menu, this::settings);
         menu.add(getString(R.string.change_log), index -> updates.showInstalledNotes());
         menu.add(settingLabel(R.string.select_sources, sourceLabel(library.enabledSources())), index -> chooseSource());
         menu.add(getString(R.string.site_addresses), index ->
@@ -465,11 +474,7 @@ public final class MainActivity extends TvActivity {
                     updates.onRouteChanged();
                     reloadSources(true);
                 }));
-        PosterStyle style = library.posterStyle();
-        addPosterSetting(menu, R.string.poster_layout, style.mode.ordinal(), style::selectMode,
-                R.string.poster_mixed, R.string.poster_separate, R.string.poster_uniform, R.string.poster_dense);
-        addPosterSetting(menu, R.string.poster_size, style.size.ordinal(), style::selectSize,
-                R.string.poster_large, R.string.poster_compact);
+        addPosterSetting(menu);
         menu.add(getString(R.string.storage_title), index ->
                 new CacheMenu(this, grid::schedulePrefetch).open(() -> settings(index)));
         menu.add(getString(R.string.backup_title), index -> new BackupMenu(this).show());
@@ -486,7 +491,7 @@ public final class MainActivity extends TvActivity {
                     }
                 }));
         menu.add(getString(R.string.playback_defaults), index -> new PlaybackMenu(this, preferences).show(0));
-        menu.add(getString(R.string.diag_title), index -> new DiagnosticsDialog(this).show());
+        menu.add(getString(R.string.diag_title), index -> new DiagnosticsDialog(this, sourceChecks).show());
         menu.add(getString(R.string.control_help), index -> new AlertDialog.Builder(this)
                 .setTitle(R.string.control_help).setMessage(touchMode() ? R.string.touch_help : R.string.help_text)
                 .setPositiveButton(android.R.string.ok, null).show());
@@ -505,6 +510,7 @@ public final class MainActivity extends TvActivity {
 
     @Override protected void onResume() {
         super.onResume();
+        sourceChecks.resume();
         checks.resume();
         clock.resume();
         updates.resume();
@@ -512,10 +518,12 @@ public final class MainActivity extends TvActivity {
 
     @Override public void onWindowFocusChanged(boolean focused) {
         super.onWindowFocusChanged(focused);
+        if (sourceChecks != null) sourceChecks.visibilityChanged();
         if (focused && updates != null) updates.homeFocused();
     }
 
     @Override protected void onPause() {
+        sourceChecks.pause();
         clock.pause();
         checks.pause();
         updates.pause();
@@ -547,7 +555,7 @@ public final class MainActivity extends TvActivity {
                     boolean held = action == CardPress.Action.MENU;
                     if (!poster && held) continueMenu(item);
                     else if (!poster) openShelf(HomeLayout.Row.CONTINUE, item);
-                    else if (held && tab == Tab.HISTORY) removeFromGroup(item);
+                    else if (held && tab == Tab.HISTORY) historyActions(item);
                     else navigation.group(item, groups);
                 }
                 return true;
@@ -585,8 +593,8 @@ public final class MainActivity extends TvActivity {
         } else super.onBackPressed();
     }
 
-    private void removeFromGroup(Show show) {
-        GroupChooser.choose(this, show, groups, this::confirmRemoval);
+    private void historyActions(Show show) {
+        historyMenu.open(show, groups, navigation);
     }
 
     private void continueMenu(Show show) {

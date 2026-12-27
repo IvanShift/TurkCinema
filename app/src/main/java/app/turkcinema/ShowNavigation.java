@@ -13,11 +13,13 @@ import java.util.function.Consumer;
 /** Navigation and explicit user actions for catalogue cards and home shelves. */
 final class ShowNavigation {
     private final TvActivity host;
+    private final Feed feed;
     private final Consumer<String> search;
     private final Runnable hidden;
 
-    ShowNavigation(TvActivity host, Consumer<String> search, Runnable hidden) {
+    ShowNavigation(TvActivity host, Feed feed, Consumer<String> search, Runnable hidden) {
         this.host = host;
+        this.feed = feed;
         this.search = search;
         this.hidden = hidden;
     }
@@ -33,8 +35,7 @@ final class ShowNavigation {
         // The catalogue may have other sources that have never been watched.
         ShowGroups options = catalogue != null && (shelf == null
                 || catalogue.variants(show).size() > shelf.variants(show).size()) ? catalogue : shelf;
-        if (row == Row.FAVORITES && options != null)
-            GroupChooser.choose(host, show, options, selected -> details(row, selected, options));
+        if (row == Row.FAVORITES && options != null) group(show, options);
         else details(row, show, options);
     }
 
@@ -77,6 +78,13 @@ final class ShowNavigation {
     @SuppressWarnings("deprecation")
     private void launch(Row row, Show show, ShowGroups snapshot, boolean replay) {
         Intent intent = DetailActivity.intent(host, show);
+        // Filtered rows can omit known providers. Reuse local matches without any extra requests.
+        Set<String> active = host.library.enabledSources().keySet();
+        if (active.contains(show.source) && (snapshot == null || !snapshot.covers(show, active))) {
+            List<Show> pages = feed.known(active);
+            if (snapshot != null) pages = SearchIndex.combine(active, snapshot.variants(show), pages);
+            snapshot = sources(show, pages, host.library.history(), host.library.favorites(), active);
+        }
         if (snapshot != null) ShowVariants.put(intent, show, snapshot);
         if (row == Row.NEW) intent.putExtra("latest", true);
         if (row == Row.CONTINUE) intent.putExtra("continue", true);

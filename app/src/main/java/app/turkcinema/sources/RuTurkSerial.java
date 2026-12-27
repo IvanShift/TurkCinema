@@ -24,6 +24,9 @@ final class RuTurkSerial extends DleSite {
 
     @Override public boolean widePosters() { return true; }
 
+    // Catalogue rows list years of activity. The first tag need not be the premiere year.
+    @Override public boolean categoryYear() { return true; }
+
     @Override String links(Document doc) {
         // The same layout is reused for actors and news, but only shows have episode ranges.
         return "article h3 a[href*=.html]";

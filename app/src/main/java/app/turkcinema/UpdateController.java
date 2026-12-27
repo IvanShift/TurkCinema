@@ -36,7 +36,7 @@ final class UpdateController {
 
     void resume() {
         resumed = true;
-        boolean opening = schedule.takeOpening(!BuildConfig.DEBUG);
+        boolean opening = schedule.takeOpening(!BuildConfig.DEBUG && host.library.automaticChecks());
         if (recheckPermission || awaitingPermission != null) {
             Release release = awaitingPermission;
             awaitingPermission = null;
@@ -68,6 +68,15 @@ final class UpdateController {
     }
 
     private boolean checkingSilently() { return request != null && automaticCheck; }
+
+    /** Disabling launch checks also withdraws an offer waiting behind the settings dialog. */
+    void toggleAutomaticChecks() {
+        host.library.toggleChecks();
+        if (!host.library.automaticChecks()) {
+            pendingOffer = null;
+            if (checkingSilently()) cancel();
+        }
+    }
 
     void onRouteChanged() {
         pendingOffer = null;

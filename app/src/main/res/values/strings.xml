@@ -8,7 +8,9 @@
     <string name="history_confirm">Remove “%1$s” (%2$s) from history?\n\nThis resets all episode positions for this show on this source. Favorites stay unchanged.</string>
     <string name="settings">Settings</string>
     <string name="settings_version">Settings · Turk Cinema %1$s</string>
-    <string name="show_latest">Latest</string>
+    <string name="show_latest">Catalogue</string>
+    <string name="history_one_source">Remove from one site only</string>
+    <string name="history_confirm_group">Remove “%1$s” from history on all matching sites (%2$d)? This resets episode positions on those sites. Favorites stay unchanged.</string>
     <string name="all_sources">All sources</string>
     <string name="selected_sites">Selected %1$d/%2$d</string>
     <string name="genre">Genre</string>

@@ -5,7 +5,4 @@
     <string name="poster_separate">Separate rows</string>
     <string name="poster_uniform">Uniform width</string>
     <string name="poster_dense">Dense grid</string>
-    <string name="poster_size">Card size</string>
-    <string name="poster_large">Large</string>
-    <string name="poster_compact">Compact</string>
 </resources>

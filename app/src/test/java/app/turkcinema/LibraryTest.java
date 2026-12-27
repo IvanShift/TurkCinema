@@ -123,42 +123,58 @@ public class LibraryTest {
         assertEquals(7000, library.last(show).position);
     }
 
+    @Test public void openingCheckDefaultsOnAndKeepsAnExplicitOptOutAcrossRelaunch() {
+        assertTrue(library.automaticChecks());
+        library.toggleChecks();
+        Library reopened = new Library(settings, progress, stars);
+        assertFalse(reopened.automaticChecks());
+        UpdateSchedule schedule = new UpdateSchedule();
+        schedule.started();
+        assertFalse(schedule.takeOpening(reopened.automaticChecks()));
+        assertTrue(UpdateSchedule.offer("1.4", true, "1.4", 1000, 1001));
+        reopened.toggleChecks();
+        assertTrue(library.automaticChecks());
+        assertFalse(schedule.takeOpening(library.automaticChecks()));
+        schedule.stopped(false);
+        schedule.started();
+        assertTrue(schedule.takeOpening(library.automaticChecks()));
+        settings.edit().putBoolean("checkUpdates", false).apply();
+        assertFalse(library.automaticChecks());
+    }
+
+    @Test public void legacyCompactPreferenceUsesTheLargeSevenSlotMixedLayout() {
+        settings.edit().putString("posterSize", "COMPACT").apply();
+        PosterRows rows = new PosterRows(Collections.nCopies(10, show), ignored -> false,
+                library.posterStyle(), 894, 1f);
+        assertEquals(7, rows.rows.get(0).cells.size());
+    }
+
     @Test public void existingInstallDefaultsToMixedRowsWithLargeCards() {
         library.inputMode(InputMode.REMOTE);
-        PosterStyle style = library.posterStyle();
-        assertEquals(PosterStyle.Mode.MIXED, style.mode);
-        assertEquals(PosterStyle.Size.LARGE, style.size);
+        assertEquals(PosterStyle.MIXED, library.posterStyle());
         assertEquals(InputMode.REMOTE, library.inputMode());
     }
 
-    @Test public void layoutAndSizePersistIndependentlyAcrossRestarts() {
+    @Test public void allFourLayoutsPersistWithoutSavingASize() {
         library.inputMode(InputMode.TOUCH);
-        library.posterStyle(library.posterStyle().selectMode(1));
-        Library reopened = new Library(settings, progress, stars);
-        assertEquals(PosterStyle.Mode.SEPARATE, reopened.posterStyle().mode);
-        assertEquals(PosterStyle.Size.LARGE, reopened.posterStyle().size);
-        reopened.posterStyle(reopened.posterStyle().selectSize(1));
-        PosterStyle compact = new Library(settings, progress, stars).posterStyle();
-        assertEquals(PosterStyle.Mode.SEPARATE, compact.mode);
-        assertEquals(PosterStyle.Size.COMPACT, compact.size);
-        library.posterStyle(compact.selectMode(3));
-        assertEquals("DENSE", settings.getString("posterMode", null));
-        assertEquals("COMPACT", settings.getString("posterSize", null));
+        assertEquals(4, PosterStyle.values().length);
+        for (PosterStyle style : PosterStyle.values()) {
+            library.posterStyle(style);
+            assertEquals(style.name(), settings.getString("posterMode", null));
+            assertEquals(style, new Library(settings, progress, stars).posterStyle());
+        }
+        assertFalse(settings.contains("posterSize"));
         assertEquals(InputMode.TOUCH, library.inputMode());
     }
 
-    @Test public void unknownLayoutKeepsCompactCards() {
+    @Test public void unknownLayoutFallsBackToMixedRows() {
         settings.edit().putString("posterMode", "UNKNOWN").putString("posterSize", "COMPACT").apply();
-        PosterStyle style = library.posterStyle();
-        assertEquals(PosterStyle.Mode.MIXED, style.mode);
-        assertEquals(PosterStyle.Size.COMPACT, style.size);
+        assertEquals(PosterStyle.MIXED, library.posterStyle());
     }
 
     @Test public void malformedSizeKeepsUniformLayout() {
         settings.edit().putString("posterMode", "UNIFORM").putLong("posterSize", 1L).apply();
-        PosterStyle style = library.posterStyle();
-        assertEquals(PosterStyle.Mode.UNIFORM, style.mode);
-        assertEquals(PosterStyle.Size.LARGE, style.size);
+        assertEquals(PosterStyle.UNIFORM, library.posterStyle());
     }
 
     @Test public void proxyIsOptInAndCanBeRemovedWithoutLosingOtherSettings() {
@@ -378,10 +394,12 @@ public class LibraryTest {
                     switch (method.getName()) {
                         case "contains": return values.containsKey(args[0]);
                         case "getAll": return new HashMap<>(values);
-                        case "getLong": case "getString": return values.getOrDefault(args[0], args[1]);
+                        case "getLong": case "getString": case "getBoolean":
+                            return values.getOrDefault(args[0], args[1]);
                         case "edit": return proxy;
                         case "remove": edits.put((String) args[0], null); return proxy;
-                        case "putLong": case "putString": edits.put((String) args[0], args[1]); return proxy;
+                        case "putLong": case "putString": case "putBoolean":
+                            edits.put((String) args[0], args[1]); return proxy;
                         case "apply":
                             edits.forEach((key, value) -> {
                                 if (value == null) values.remove(key);

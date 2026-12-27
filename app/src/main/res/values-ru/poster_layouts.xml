@@ -5,7 +5,4 @@
     <string name="poster_separate">Отдельные ряды</string>
     <string name="poster_uniform">Одинаковая ширина</string>
     <string name="poster_dense">Плотная сетка</string>
-    <string name="poster_size">Размер карточек</string>
-    <string name="poster_large">Крупные</string>
-    <string name="poster_compact">Компактные</string>
 </resources>
