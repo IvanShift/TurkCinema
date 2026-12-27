@@ -6,7 +6,6 @@ import android.os.Bundle;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
-import android.view.ViewConfiguration;
 import android.widget.*;
 import app.turkcinema.Models.Show;
 import app.turkcinema.sources.Sources;
@@ -25,6 +24,7 @@ public final class MainActivity extends TvActivity {
     private Spotlight spotlight;
     private PosterGrid grid;
     private HomeShelves shelves;
+    private ShowNavigation navigation;
     private HomeSettings home;
     private HomeLayout displayedHome;
     private HomeLayout.Start opening = HomeLayout.Start.FIRST;
@@ -35,8 +35,7 @@ public final class MainActivity extends TvActivity {
     private LinearLayout filters;
     private String site = "", category = "", date = "";
     private boolean reset, firstResults, interacted;
-    private boolean gridHold;
-    private long gridPress = -1;
+    private final CardPress cardPress = new CardPress();
     private List<Show> raw = Collections.emptyList();
     private ShowGroups groups;
 
@@ -51,7 +50,8 @@ public final class MainActivity extends TvActivity {
         screen.addView(header(), FILL, ui.dp(61));
         spotlight = new Spotlight(this);
         screen.addView(spotlight, FILL, ui.dp(142));
-        shelves = new HomeShelves(this, this::openShelf, show -> spotlight.show(show, ""));
+        navigation = new ShowNavigation(this, this::search, this::afterHide);
+        shelves = new HomeShelves(this, this::openShelf, spotlight::shelf, this::continueMenu);
         home = new HomeSettings(this, () -> {
             configureShelves();
             render();
@@ -61,7 +61,7 @@ public final class MainActivity extends TvActivity {
         screen.addView(toolbar(), FILL, ui.dp(56));
         grid = new PosterGrid(this, item -> {
             if (!shelves.view.hasFocus()) spotlight.show(item, "");
-        }, this::openGroup, this::removeFromGroup);
+        }, show -> navigation.group(show, groups), this::removeFromGroup);
         screen.addView(grid, new LinearLayout.LayoutParams(FILL,0,1));
         setContentView(screen);
         opening = displayedHome.start;
@@ -142,7 +142,7 @@ public final class MainActivity extends TvActivity {
         heading = ui.line("", 20, TEXT, true);
         bar.addView(heading, ui.weight());
         resume = ui.button(getString(R.string.resume), () ->
-                chooseHistory(R.string.resume, library.continuing(), this::open));
+                chooseHistory(R.string.resume, library.continuing(), show -> navigation.details(null, show, groups)));
         bar.addView(resume);
         libraryAction = ui.button("", () -> {
             if (ui.simple) activate(tab == Tab.HISTORY ? Tab.FAVORITES : Tab.HISTORY, "");
@@ -151,7 +151,7 @@ public final class MainActivity extends TvActivity {
                 reset = true;
                 render();
                 (raw.isEmpty() ? libraryAction : grid).requestFocus();
-            }, checks::refresh, (show, snapshot) -> launchDetails(HomeLayout.Row.NEW, show, snapshot));
+            }, checks::refresh, (show, snapshot) -> navigation.details(HomeLayout.Row.NEW, show, snapshot));
         });
         bar.addView(libraryAction);
         filters = ui.row();
@@ -530,29 +530,28 @@ public final class MainActivity extends TvActivity {
 
     @Override protected void onPointerDown() { interacted = true; }
 
+    @Override protected void onInputModeChanged() {
+        if (shelves != null) shelves.inputChanged();
+    }
+
     @Override protected boolean handleKeyEvent(KeyEvent e) {
         int code = e.getKeyCode();
-        if (grid.hasFocus() && (code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_BUTTON_A
-                || code == KeyEvent.KEYCODE_ENTER || code == KeyEvent.KEYCODE_NUMPAD_ENTER)) {
-            // Some TV remotes deliver a long-press flag without a matching GridView callback.
-            // Act on release so a held OK cannot also activate the confirmation dialog.
-            if (e.getAction() == KeyEvent.ACTION_DOWN) {
+        if (CardPress.accepts(code)) {
+            boolean poster = grid.hasFocus();
+            Show item = poster ? grid.selectedShow() : shelves.focusedContinuation();
+            if (item != null) {
                 interacted = true;
-                if (e.getRepeatCount() == 0) {
-                    gridPress = e.getDownTime();
-                    gridHold = false;
+                String target = (poster ? tab.name() : "continue") + ":" + item.id();
+                CardPress.Action action = cardPress.handle(e, target);
+                if (action != CardPress.Action.NONE) {
+                    boolean held = action == CardPress.Action.MENU;
+                    if (!poster && held) continueMenu(item);
+                    else if (!poster) openShelf(HomeLayout.Row.CONTINUE, item);
+                    else if (held && tab == Tab.HISTORY) removeFromGroup(item);
+                    else navigation.group(item, groups);
                 }
-                gridHold |= e.isLongPress();
-            } else if (e.getAction() == KeyEvent.ACTION_UP && e.getDownTime() == gridPress) {
-                gridPress = -1;
-                Show item = grid.selectedShow();
-                if (e.isCanceled() || item == null) return true;
-                if (tab == Tab.HISTORY && (gridHold ||
-                        e.getEventTime() - e.getDownTime() >= ViewConfiguration.getLongPressTimeout()))
-                    removeFromGroup(item);
-                else openGroup(item);
+                return true;
             }
-            return true;
         }
         if (e.getAction() != KeyEvent.ACTION_DOWN) return super.handleKeyEvent(e);
         interacted = true;
@@ -586,39 +585,23 @@ public final class MainActivity extends TvActivity {
         } else super.onBackPressed();
     }
 
-    private void openGroup(Show show) {
-        ShowGroups snapshot = groups;
-        Show preferred = ui.simple ? SimpleMode.source(snapshot, show, library.enabledSources().keySet()) : null;
-        if (preferred != null) launchDetails(null, preferred, snapshot);
-        else GroupChooser.choose(this, show, snapshot, selected -> launchDetails(null, selected, snapshot));
-    }
-
     private void removeFromGroup(Show show) {
         GroupChooser.choose(this, show, groups, this::confirmRemoval);
     }
 
-    private void open(Show show) {
-        openShelf(null, show);
+    private void continueMenu(Show show) {
+        navigation.menu(show, shelves.groups(HomeLayout.Row.CONTINUE), raw);
+    }
+
+    private void afterHide() {
+        libraryChanged();
+        if (!touchMode() && !shelves.focusContinue() && !shelves.move(1)) {
+            if (raw.isEmpty() || !grid.requestFocus()) tabs.get(Tab.HOME).requestFocus();
+        }
     }
 
     private void openShelf(HomeLayout.Row row, Show show) {
-        ShowGroups snapshot = row == null ? groups : shelves.groups(row);
-        // Reuse known catalogue matches when a shelf only holds the watched provider.
-        if (groups != null && snapshot != null && groups.variants(show).size() > snapshot.variants(show).size())
-            snapshot = groups;
-        ShowGroups options = snapshot;
-        if (row == HomeLayout.Row.FAVORITES && snapshot != null)
-            GroupChooser.choose(this, show, options, selected -> launchDetails(row, selected, options));
-        else launchDetails(row, show, snapshot);
-    }
-
-    @SuppressWarnings("deprecation")
-    private void launchDetails(HomeLayout.Row row, Show show, ShowGroups snapshot) {
-        Intent intent = DetailActivity.intent(this, show);
-        if (snapshot != null) ShowVariants.put(intent, show, snapshot);
-        if (row == HomeLayout.Row.NEW) intent.putExtra("latest", true);
-        if (row == HomeLayout.Row.CONTINUE) intent.putExtra("continue", true);
-        startActivityForResult(intent, 1);
+        navigation.shelf(row, show, shelves.groups(row), groups);
     }
 
     @Override protected void onActivityResult(int request, int result, Intent data) {

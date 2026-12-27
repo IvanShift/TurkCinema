@@ -23,23 +23,36 @@ final class EpisodeRow {
     private final TvUi ui;
     private final LinearLayout cards;
     private final HorizontalScrollView scroll;
-    private final Consumer<Show> open, highlight;
+    private final Consumer<Show> open, highlight, menu;
+    private final int cardWidth, stride;
+    private TextView holdHint;
     private final List<String> signature = new ArrayList<>();
     private final List<ImageView> posters = new ArrayList<>();
     private int cursor, first, end;
 
-    EpisodeRow(TvActivity host, HomeLayout.Row kind, Consumer<Show> open, Consumer<Show> highlight) {
+    EpisodeRow(TvActivity host, HomeLayout.Row kind, Consumer<Show> open, Consumer<Show> highlight,
+               Consumer<Show> menu) {
         this.host = host;
         this.ui = host.ui;
         this.kind = kind;
         this.open = open;
         this.highlight = highlight;
+        this.menu = menu;
+        cardWidth = ui.dp(kind == HomeLayout.Row.CONTINUE ? (ui.simple ? 346 : 302) : 236);
+        stride = cardWidth + ui.dp(9);
         view = ui.row();
         view.setVisibility(View.GONE);
         view.setPadding(ui.dp(38), 0, ui.dp(34), 0);
-        TextView title = ui.text(host.getString(HomeSettings.label(kind)), 17, MINT, true);
+        LinearLayout section = ui.column();
+        TextView title = ui.text(host.getString(HomeSettings.label(kind)), 16, MINT, true);
         title.setAccessibilityHeading(true);
-        view.addView(title, ui.dp(166), WRAP);
+        section.addView(title);
+        if (kind == HomeLayout.Row.CONTINUE) {
+            holdHint = ui.line("", 11, MUTED, false);
+            inputChanged();
+            section.addView(holdHint);
+        }
+        view.addView(section, ui.dp(166), WRAP);
         scroll = new HorizontalScrollView(host);
         scroll.setHorizontalScrollBarEnabled(false);
         scroll.setFocusable(false);
@@ -49,17 +62,33 @@ final class EpisodeRow {
         view.addView(scroll, ui.weight());
     }
 
+    void inputChanged() {
+        if (holdHint != null) holdHint.setText(host.touchMode() ? R.string.continue_touch : R.string.continue_hold);
+    }
+
+    private static final class Caption {
+        final String text;
+        final ContinueProgress progress;
+
+        Caption(String text, ContinueProgress progress) {
+            this.text = text;
+            this.progress = progress;
+        }
+    }
+
     void update(List<Show> shows) {
         List<String> keys = new ArrayList<>();
-        List<String> captions = new ArrayList<>();
+        List<Caption> captions = new ArrayList<>();
         for (Show show : shows) {
-            String caption = caption(show);
+            Caption caption = caption(show);
             captions.add(caption);
-            keys.add(show.id() + "|" + show.title + "|" + host.app.sources.posterUrl(show) + "|" + caption);
+            keys.add(show.id() + "|" + show.title + "|" + host.app.sources.posterUrl(show) + "|" + caption.text);
         }
         boolean restore = view.hasFocus();
         view.setVisibility(shows.isEmpty() ? View.GONE : View.VISIBLE);
         if (signature.equals(keys)) {
+            // The compact percentage may not have changed since leaving the player.
+            if (restore && kind == HomeLayout.Row.CONTINUE && !shows.isEmpty()) highlight.accept(shows.get(cursor));
             if (!shows.isEmpty()) view.post(this::bindVisible);
             return;
         }
@@ -73,7 +102,7 @@ final class EpisodeRow {
         for (int i = 0; i < shows.size(); i++) {
             Show show = shows.get(i);
             if (previous != null && show.id().equals(previous.id())) cursor = i;
-            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(ui.dp(236), ui.dp(54));
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(cardWidth, ui.dp(54));
             params.rightMargin = ui.dp(9);
             cards.addView(card(show, captions.get(i), i), params);
         }
@@ -81,22 +110,24 @@ final class EpisodeRow {
         view.post(this::bindVisible);
     }
 
-    private String caption(Show show) {
+    private Caption caption(Show show) {
         String source = ShowText.source(show);
         if (kind == HomeLayout.Row.NEW) {
             Episode episode = host.library.newEpisode(show);
             if (episode != null)
-                return host.getString(R.string.short_episode, episode.season, episode.number) + "  ·  " + source;
+                return new Caption(host.getString(R.string.short_episode, episode.season, episode.number)
+                        + "  ·  " + source, null);
         }
         Library.Record last = host.library.last(show);
-        if (last == null) return source;
-        String detail = kind == HomeLayout.Row.CONTINUE && !last.completed && last.position > 0
-                ? PlayerRules.time(last.position) : source;
-        return ShowText.shortProgress(host, last) + "  ·  " + detail;
+        if (last == null) return new Caption(source, null);
+        if (kind == HomeLayout.Row.CONTINUE) {
+            ContinueProgress progress = ContinueProgress.of(last);
+            return new Caption(ShowText.continuation(host, last, progress, true), progress);
+        }
+        return new Caption(ShowText.shortProgress(host, last) + "  ·  " + source, null);
     }
 
     private void bindVisible() {
-        int stride = ui.dp(236) + ui.dp(9);
         int left = Math.max(0, scroll.getScrollX() / stride - 1);
         int right = isVisible() ? Math.min(posters.size(),
                 (scroll.getScrollX() + scroll.getWidth()) / stride + 2) : 0;
@@ -119,7 +150,7 @@ final class EpisodeRow {
         return isVisible() && cards.getChildAt(cursor).requestFocus();
     }
 
-    private View card(Show show, String caption, int index) {
+    private View card(Show show, Caption caption, int index) {
         LinearLayout row = ui.row();
         row.setFocusable(true);
         row.setTag(show);
@@ -131,17 +162,35 @@ final class EpisodeRow {
         LinearLayout copy = ui.column();
         TextView name = ui.line(show.title, 15, TEXT, true);
         copy.addView(name);
-        ui.gap(copy, 3);
-        TextView detail = ui.line(caption, 12, MINT, false);
+        ui.gap(copy, 2);
+        TextView detail = ui.line(caption.text, 12, MINT, false);
         copy.addView(detail);
+        LinearLayout track = caption.progress == null ? null : ui.row();
+        View fill = track == null ? null : new View(host);
+        if (track != null) {
+            track.setWeightSum(100);
+            track.setBackgroundColor(0x55ffffff);
+            fill.setBackgroundColor(MINT);
+            track.addView(fill, new LinearLayout.LayoutParams(0, FILL, caption.progress.barWeight()));
+            ui.gap(copy, 3);
+            copy.addView(track, FILL, ui.dp(3));
+        }
         row.addView(copy, ui.weight());
-        row.setContentDescription(show.title + ", " + caption);
+        row.setContentDescription(show.title + ", " + caption.text);
         row.setBackground(ui.box(PANEL, 9, 0));
         row.setOnClickListener(v -> open.accept(show));
+        if (kind == HomeLayout.Row.CONTINUE) row.setOnLongClickListener(v -> {
+            menu.accept(show);
+            return true;
+        });
         row.setOnFocusChangeListener((v, focused) -> {
             row.setBackground(ui.box(focused ? MINT : PANEL, 9, 0));
             name.setTextColor(focused ? BG : TEXT);
             detail.setTextColor(focused ? BG : MINT);
+            if (track != null) {
+                track.setBackgroundColor(focused ? 0x40000000 : 0x55ffffff);
+                fill.setBackgroundColor(focused ? BG : MINT);
+            }
             if (focused) {
                 cursor = index;
                 highlight.accept(show);

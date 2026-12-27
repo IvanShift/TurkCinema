@@ -1,0 +1,12 @@
+<resources>
+    <string name="continue_hold">Hold OK for options</string>
+    <string name="continue_touch">Touch and hold</string>
+    <string name="continue_hide">Hide from Continue watching</string>
+    <string name="continue_hidden">Hidden until you watch again. Your history is saved.</string>
+    <string name="continue_replay">Restart episode %1$d</string>
+    <string name="continue_details">Show details</string>
+    <string name="continue_source">Choose source</string>
+    <string name="continue_next">Up next · %1$s</string>
+    <string name="continue_check">Check available episodes</string>
+    <string name="continue_remaining">%1$s%% · %2$d min left</string>
+</resources>

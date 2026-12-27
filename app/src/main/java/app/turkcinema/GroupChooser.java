@@ -10,8 +10,12 @@ final class GroupChooser {
     private GroupChooser() {}
 
     static void choose(TvActivity host, Show card, ShowGroups groups, Consumer<Show> action) {
+        choose(host, card, groups, action, null);
+    }
+
+    static void choose(TvActivity host, Show card, ShowGroups groups, Consumer<Show> action, Runnable search) {
         List<Show> variants = groups.variants(card);
-        if (variants.size() < 2) {
+        if (variants.size() < 2 && search == null) {
             action.accept(card);
             return;
         }
@@ -30,7 +34,10 @@ final class GroupChooser {
             if (record != null) label += "\n" + ShowText.progress(host, record);
             labels.add(label);
         }
-        host.ui.choose(host.getString(R.string.variant_choose, card.title), labels, selected,
-                index -> action.accept(variants.get(index)));
+        if (search != null) labels.add(host.getString(R.string.other_sites));
+        host.ui.choose(host.getString(R.string.variant_choose, card.title), labels, selected, index -> {
+            if (index < variants.size()) action.accept(variants.get(index));
+            else if (search != null) search.run();
+        });
     }
 }

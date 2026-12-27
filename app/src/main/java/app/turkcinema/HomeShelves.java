@@ -19,7 +19,8 @@ final class HomeShelves {
     private final LinearLayout stack;
     private final TvActivity host;
     private final BiConsumer<Row, Show> open;
-    private final Consumer<Show> highlight;
+    private final BiConsumer<Row, Show> highlight;
+    private final Consumer<Show> menu;
     private final List<EpisodeRow> rows = new ArrayList<>();
     private boolean dirty = true;
     private int count;
@@ -28,10 +29,11 @@ final class HomeShelves {
 
     ShowGroups groups(Row row) { return groups.get(row); }
 
-    HomeShelves(TvActivity host, BiConsumer<Row, Show> open, Consumer<Show> highlight) {
+    HomeShelves(TvActivity host, BiConsumer<Row, Show> open, BiConsumer<Row, Show> highlight, Consumer<Show> menu) {
         this.host = host;
         this.open = open;
         this.highlight = highlight;
+        this.menu = menu;
         stack = host.ui.column();
         view = new ScrollView(host);
         view.setFocusable(false);
@@ -43,9 +45,11 @@ final class HomeShelves {
 
     void configure(HomeLayout layout) {
         rows.clear();
+        groups.clear();
         stack.removeAllViews();
         for (Row kind : layout.visible()) {
-            EpisodeRow row = new EpisodeRow(host, kind, show -> open.accept(kind, show), highlight);
+            EpisodeRow row = new EpisodeRow(host, kind, show -> open.accept(kind, show),
+                    show -> highlight.accept(kind, show), menu);
             rows.add(row);
             stack.addView(row.view, FILL, host.ui.dp(layout.classic ? 70 : 60));
         }
@@ -92,6 +96,16 @@ final class HomeShelves {
     }
 
     boolean showContinueButton() { return continuing; }
+
+    void inputChanged() {
+        for (EpisodeRow row : rows) row.inputChanged();
+    }
+
+    Show focusedContinuation() {
+        for (EpisodeRow row : rows)
+            if (row.kind == Row.CONTINUE && row.view.hasFocus()) return row.selected();
+        return null;
+    }
 
     /** Use each row's own cursor when crossing shelves with the remote. */
     boolean move(int step) {

@@ -35,6 +35,12 @@ final class DetailSelection {
         position = visible.indexOf(targetFound ? target : primary);
     }
 
+    /** A deliberate replay targets the watched episode even when Continue points to its successor. */
+    static int shortcut(Details details, String showId, Library.Record last, boolean replay) {
+        if (last == null || !showId.equals(last.show.id())) return -1;
+        return shortcut(details, showId, last.season, last.number, last.completed && !replay, last.position);
+    }
+
     /** One-tap continuation must never open a substitute, a replay or an ambiguous episode. */
     static int shortcut(Details details, String showId, int season, int number, boolean completed, long position) {
         if (!showId.equals(details.show.id())) return -1;

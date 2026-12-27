@@ -310,11 +310,11 @@ public final class DetailActivity extends TvActivity {
         showSeason(result, 0, latest);
         if (requested != null) {
             Library.Record record = library.last(item);
-            int index = record == null ? -1 : DetailSelection.shortcut(result, requested,
-                    record.season, record.number, record.completed, record.position);
+            boolean replay = getIntent().getBooleanExtra("replay", false);
+            int index = DetailSelection.shortcut(result, requested, record, replay);
             if (index >= 0) {
                 play.requestFocus();
-                watch(index);
+                watch(index, replay);
                 return;
             }
         }
@@ -398,10 +398,14 @@ public final class DetailActivity extends TvActivity {
     }
 
     private void watch(int index) {
+        watch(index, false);
+    }
+
+    private void watch(int index, boolean replay) {
         refreshOnResume = true;
         Details details = selection.details;
         touched = details.episodes.get(index);
-        PlayerActivity.open(this, details, index, library.position(item, details.episodes.get(index)));
+        PlayerActivity.open(this, details, index, replay ? 0 : library.position(item, touched));
     }
 
     @Override protected void onPointerDown() {

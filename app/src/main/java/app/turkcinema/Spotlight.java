@@ -85,6 +85,14 @@ final class Spotlight extends FrameLayout {
     }
 
     void show(Show item, String message) {
+        show(item, message, false);
+    }
+
+    void shelf(HomeLayout.Row row, Show item) {
+        show(item, "", row == HomeLayout.Row.CONTINUE);
+    }
+
+    private void show(Show item, String message, boolean continuing) {
         // Text follows every key. Avoid uploading a large preview for each card passed on a held key.
         boolean immediate = item == null || selection == null;
         selection = item;
@@ -96,6 +104,8 @@ final class Spotlight extends FrameLayout {
         String description = item == null ? message : item.description;
         if (description.isEmpty())
             description = host.getString(host.touchMode() ? R.string.touch_details_hint : R.string.details_hint);
-        label(summary, record == null ? description : ShowText.progress(host, record));
+        if (record == null) label(summary, description);
+        else label(summary, continuing ? ShowText.continuation(host, record, ContinueProgress.of(record), false)
+                : ShowText.progress(host, record));
     }
 }

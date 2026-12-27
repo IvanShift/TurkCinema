@@ -37,6 +37,20 @@ final class ShowText {
         return episodeLabel(context, record, R.string.short_episode);
     }
 
+    /** Continue names the playable target. History still describes what was actually watched. */
+    static String continuation(Context context, Library.Record record, ContinueProgress progress, boolean compact) {
+        if (record.completed) {
+            if (record.nextEpisode == 0) return context.getString(R.string.continue_check);
+            int format = compact ? R.string.short_episode : R.string.player_season;
+            return context.getString(R.string.continue_next,
+                    context.getString(format, record.season, record.nextEpisode));
+        }
+        String label = compact ? cardProgress(context, record) : progress(context, record);
+        if (progress != null) return label + "  ·  " + context.getString(R.string.continue_remaining,
+                progress.percentLabel(), progress.minutes);
+        return compact && record.position > 0 ? label + "  ·  " + PlayerRules.time(record.position) : label;
+    }
+
     private static String episodeLabel(Context context, Library.Record record, int format) {
         String episode = context.getString(format, record.season, record.number);
         return record.completed ? episode + "  ✓" : episode;

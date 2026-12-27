@@ -657,7 +657,7 @@ public final class PlayerActivity extends TvActivity {
 
     private void save() {
         if (!timeline) return;
-        library.saveProgress(details.show, episode(), position, duration, completed, hasNext());
+        library.saveProgress(details, index, position, duration, completed);
         savedAt = SystemClock.elapsedRealtime();
     }
 

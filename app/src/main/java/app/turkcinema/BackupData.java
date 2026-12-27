@@ -85,6 +85,8 @@ final class BackupData {
                 row.put("season", record.season).put("number", record.number).put("position", record.position)
                         .put("duration", Math.max(0, record.duration)).put("completed", record.completed)
                         .put("hasNext", record.hasNext).put("positions", values).put("played", data.get("played:" + id));
+                if (record.hidden) row.put("hidden", true);
+                if (record.nextEpisode > 0) row.put("nextEpisode", record.nextEpisode);
             } else {
                 row.put("category", new JSONObject(text).optString("category", "DEFAULT"))
                         .put("baseline", data.get("baseline:" + id)).put("latest", data.get("latest:" + id));
@@ -234,7 +236,17 @@ final class BackupData {
                 row.remove(key);
             }
             if (progress) {
-                require(row.length() == 9 && row.get("completed") instanceof Boolean && row.get("hasNext") instanceof Boolean);
+                int fields = 9;
+                if (row.has("hidden")) {
+                    fields++;
+                    require(row.get("hidden") instanceof Boolean);
+                }
+                if (row.has("nextEpisode")) {
+                    fields++;
+                    require(Boolean.TRUE.equals(row.get("completed")) && Boolean.TRUE.equals(row.get("hasNext"))
+                            && number(row, "nextEpisode", 2, 1000000) == number(row, "number", 1, 999999) + 1);
+                }
+                require(row.length() == fields && row.get("completed") instanceof Boolean && row.get("hasNext") instanceof Boolean);
                 number(row, "season", 1, 9999);
                 number(row, "number", 1, 1000000);
                 number(row, "duration", 0, MAX_DURATION);

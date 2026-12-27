@@ -1,0 +1,12 @@
+<resources>
+    <string name="continue_hold">Удерживайте OK</string>
+    <string name="continue_touch">Удержите карточку</string>
+    <string name="continue_hide">Скрыть из «Продолжить просмотр»</string>
+    <string name="continue_hidden">Скрыто до следующего просмотра. История сохранена.</string>
+    <string name="continue_replay">Смотреть серию %1$d сначала</string>
+    <string name="continue_details">Открыть карточку сериала</string>
+    <string name="continue_source">Выбрать источник</string>
+    <string name="continue_next">Далее · %1$s</string>
+    <string name="continue_check">Проверить доступные серии</string>
+    <string name="continue_remaining">%1$s%% · Осталось %2$d мин</string>
+</resources>

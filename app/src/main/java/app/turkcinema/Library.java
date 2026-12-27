@@ -253,18 +253,47 @@ final class Library {
         edit.apply();
     }
 
+    /** Hide the sources represented by this card. A new playback record clears the flag. */
+    void hideContinuing(List<Show> variants) {
+        SharedPreferences.Editor edit = progress.edit();
+        for (Show show : variants) {
+            String id = key(progress, show);
+            String saved = progress.getString(id, null);
+            if (saved == null) continue;
+            try {
+                edit.putString(id, new JSONObject(saved).put("hidden", true).toString());
+            } catch (JSONException ignored) { /* Leave unreadable history untouched. */ }
+        }
+        edit.apply();
+    }
+
+    void saveProgress(Details details, int index, long position, long duration, boolean completed) {
+        Episode episode = details.episodes.get(index);
+        if (completed) saveCompleted(details, episode, duration, progress.edit());
+        else saveProgress(details.show, episode, position, duration, false, details.nextIndex(index) >= 0);
+    }
+
+    /** The old hasNext flag also includes gaps and unverified pages. Only name an exact successor. */
+    private void saveCompleted(Details details, Episode episode, long duration, SharedPreferences.Editor edit) {
+        int next = DetailSelection.shortcut(details, details.show.id(), episode.season, episode.number, true, 0);
+        boolean more = details.resumeIndex(episode.season, episode.number, true) >= 0;
+        saveProgress(details.show, episode, 0, duration, true, more,
+                next >= 0 ? details.episodes.get(next).number : 0, edit);
+    }
+
     void saveProgress(Show show, Episode episode, long positionMs, long durationMs,
                       boolean completed, boolean hasNext) {
-        saveProgress(show, episode, positionMs, durationMs, completed, hasNext, progress.edit());
+        saveProgress(show, episode, positionMs, durationMs, completed, hasNext, 0, progress.edit());
     }
 
     private void saveProgress(Show show, Episode episode, long positionMs, long durationMs,
-                              boolean completed, boolean hasNext, SharedPreferences.Editor edit) {
+                              boolean completed, boolean hasNext, int nextEpisode, SharedPreferences.Editor edit) {
         try {
             long position = completed ? 0 : PlayerRules.resume(positionMs, durationMs);
             JSONObject value = entry(show).put("season", episode.season).put("number", episode.number)
                     .put("position", position).put("duration", durationMs).put("completed", completed)
                     .put("hasNext", hasNext);
+            if (nextEpisode > 0) value.put("nextEpisode", nextEpisode);
             String id = key(progress, show);
             long highest = played(id);
             if (started(positionMs, completed) && episode.confirmed())
@@ -302,15 +331,14 @@ final class Library {
             edit.putLong(PLAYED + id, Math.max(played(id), highest)).apply();
             return;
         }
-        boolean hasNext = details.resumeIndex(lastMarked.season, lastMarked.number, true) >= 0;
-        saveProgress(show, lastMarked, 0, 0, true, hasNext, edit);
+        saveCompleted(details, lastMarked, 0, edit);
     }
 
     static final class Record {
         final Show show;
-        final int season, number;
+        final int season, number, nextEpisode;
         final long time, position, duration;
-        final boolean completed, hasNext;
+        final boolean completed, hasNext, hidden;
 
         private Record(JSONObject obj) throws JSONException {
             show = Show.fromJson(obj.getJSONObject("show"));
@@ -321,6 +349,9 @@ final class Library {
             duration = obj.optLong("duration");
             completed = obj.optBoolean("completed");
             hasNext = obj.optBoolean("hasNext");
+            hidden = obj.optBoolean("hidden");
+            int next = obj.optInt("nextEpisode");
+            nextEpisode = completed && hasNext && next > 0 && next == number + 1 ? next : 0;
         }
 
         static Record read(String data) {
@@ -341,7 +372,8 @@ final class Library {
         for (Object raw : store.getAll().values()) {
             if (!(raw instanceof String)) continue;
             Record item = Record.read((String) raw);
-            if (item != null && (!unfinishedOnly || !item.completed || item.hasNext)) records.add(item);
+            if (item != null && (!unfinishedOnly || !item.hidden && (!item.completed || item.hasNext)))
+                records.add(item);
         }
         records.sort(Comparator.comparingLong((Record item) -> item.time).reversed());
         List<Show> items = new ArrayList<>();
