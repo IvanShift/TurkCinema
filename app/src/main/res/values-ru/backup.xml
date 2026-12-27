@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="backup_title">Резервная копия</string>
+    <string name="backup_export">Сохранить копию</string>
+    <string name="backup_import">Восстановить из файла</string>
+    <string name="backup_private">В обычный JSON-файл попадут названия и адреса сериалов, избранное, история, настройки и адреса источников. Файл не зашифрован. Сохраните его в личной папке. Прокси, сторонние плееры и кэш не переносятся.</string>
+    <string name="backup_pick">Выбрать файл</string>
+    <string name="backup_no_picker">На устройстве нет системного выбора файлов. Сохранить копию в папке приложения? Другие приложения с доступом к файлам могут её прочитать. Перед удалением Turk Cinema перенесите копию в другое место.\n\n%1$s</string>
+    <string name="backup_empty_folder">Поместите файл TurkCinema.json в папку\n\n%1$s</string>
+    <string name="backup_invalid">Не удалось открыть копию. Проверьте формат и размер файла (до 2 МБ).</string>
+    <string name="backup_busy">Обрабатываем файл…</string>
+    <string name="backup_saved">Резервная копия сохранена</string>
+    <string name="backup_failed">Не удалось записать копию. Проверьте свободное место и доступ к папке.</string>
+    <string name="backup_domain_warning">Приложение будет отправлять запросы на эти сайты. Добавляйте только знакомые адреса.</string>
+    <string name="backup_done">Готово. Данные на устройстве сохранены.</string>
+    <string name="backup_counts">В файле\nИзбранное · %1$d\nИстория · %2$d\nНастройки · %3$d\nДоступно новых адресов · %4$d\n\nЗаписи и настройки устройства имеют приоритет.</string>
+    <string name="backup_domain_help">Для переноса адресов выберите «С адресами» и проверьте список.</string>
+    <string name="backup_merge">Объединить</string>
+    <string name="backup_domains">С адресами</string>
+    <string name="backup_allow">Добавить и объединить</string>
+</resources>

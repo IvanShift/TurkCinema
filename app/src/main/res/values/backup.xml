@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="backup_title">Backup and restore</string>
+    <string name="backup_export">Save a backup</string>
+    <string name="backup_import">Restore from a file</string>
+    <string name="backup_private">The unencrypted JSON file includes series titles and links, favorites, history, settings and source addresses. Use a private folder. Proxy settings, external players and caches are excluded.</string>
+    <string name="backup_pick">Choose file</string>
+    <string name="backup_no_picker">No system picker. Save in the app folder? Other apps with storage access may read it. Copy it elsewhere before uninstalling Turk Cinema.\n\n%1$s</string>
+    <string name="backup_empty_folder">Place TurkCinema.json in this folder\n\n%1$s</string>
+    <string name="backup_invalid">Cannot read backup. Check the format and size (up to 2 MB).</string>
+    <string name="backup_busy">Processing file…</string>
+    <string name="backup_saved">Backup saved</string>
+    <string name="backup_failed">Backup could not be saved. Check free space and folder access.</string>
+    <string name="backup_domain_warning">The app will send requests to these sites. Only add addresses you trust.</string>
+    <string name="backup_done">Finished. Existing data was kept.</string>
+    <string name="backup_counts">In this file\nFavorites · %1$d\nHistory · %2$d\nSettings · %3$d\nNew addresses available · %4$d\n\nExisting entries and preferences take priority.</string>
+    <string name="backup_domain_help">To import addresses, choose “With sites” and review the list.</string>
+    <string name="backup_merge">Merge</string>
+    <string name="backup_domains">With sites</string>
+    <string name="backup_allow">Add and merge</string>
+</resources>

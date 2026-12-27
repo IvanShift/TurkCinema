@@ -15,8 +15,8 @@ android {
         applicationId 'app.turkcinema'
         minSdk 28
         targetSdk 35
-        versionCode 18
-        versionName '0.15'
+        versionCode 19
+        versionName '0.16'
         resourceConfigurations += ['en', 'ru']
     }
     compileOptions {

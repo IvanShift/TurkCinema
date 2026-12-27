@@ -424,6 +424,7 @@ public final class MainActivity extends TvActivity {
                 R.string.poster_large, R.string.poster_compact);
         menu.add(getString(R.string.storage_title), index ->
                 new CacheMenu(this, grid::schedulePrefetch).open(() -> settings(index)));
+        menu.add(getString(R.string.backup_title), index -> new BackupMenu(this).show());
         menu.add(getString(R.string.home_settings), index -> home.show(0));
         List<String> modes = Arrays.asList(getString(R.string.input_auto), getString(R.string.input_remote),
                 getString(R.string.input_touch));
@@ -555,6 +556,7 @@ public final class MainActivity extends TvActivity {
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if (BackupMenu.result(this, request, result, data)) return;
         shelves.invalidate();
         if (result == RESULT_OK && data != null && data.hasExtra("search")) {
             search(data.getStringExtra("search"));

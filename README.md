@@ -127,6 +127,12 @@ Open the player menu with Up or Down. Media3 offers 0.5× to 2× speed, the vide
 
 Use **Sleep timer** to stop at the end of the episode or after 15–120 minutes. When autoplay is enabled, a ten-second prompt lets you cancel or start the next episode now. On the remote, press Down and OK to cancel. Automatic advance still requires a confirmed end event.
 
+## Back up your library
+
+Open **Settings → Backup** to save or restore a JSON file with favorites, viewing positions, history and common preferences. It also contains show links and any custom site addresses. Keep the unencrypted file private. The export excludes video URLs, the proxy, cache and external player choices. If your TV lacks a document picker, confirm saving in the app folder shown on screen. Copy that file elsewhere before uninstalling. Apps with storage access on older devices may also read it. To restore on a TV without a picker, place the file in the displayed folder as `TurkCinema.json`, or select a dated backup created on that TV.
+
+Review the counts before merging a file. Existing local records and preferences take priority. Importing custom addresses requires another confirmation. Limits are 2 MiB, 1,000 favorites, 1,000 history entries and 10,000 episode positions.
+
 ## Check a connection
 
 **Settings → Diagnostics** checks enabled site catalogues, the device network, the proxy setting and player availability. A successful catalogue check cannot guarantee that a particular video will play. Timings of 2.5 seconds or more appear as slow. The optional error log holds up to 12 categories in memory and starts disabled. Disabling it clears the entries. The share button opens the system chooser with a text report. It excludes URLs, headers, proxy addresses and watch history.
