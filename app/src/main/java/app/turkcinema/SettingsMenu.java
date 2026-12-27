@@ -44,6 +44,7 @@ final class SettingsMenu {
     private void simpleSettings(int focused) {
         TvUi.Menu menu = ui.new Menu();
         addSimpleMode(menu);
+        addPerformance(menu, this::simpleSettings);
         addUpdateSettings(menu, this::simpleSettings);
         menu.add(host.getString(R.string.all_settings), ignored -> settings(-1));
         menu.show(host.getString(R.string.settings_version, BuildConfig.VERSION_NAME), focused);
@@ -80,6 +81,29 @@ final class SettingsMenu {
                     host.refreshIntervalChanged(minutes);
                     settings(index);
                 });
+    }
+
+    private void addPerformance(TvUi.Menu menu, IntConsumer reopen) {
+        PerformanceMode mode = library.performance();
+        List<String> labels = Arrays.asList(host.getResources().getStringArray(R.array.performance_choices));
+        String summary = labels.get(mode.ordinal());
+        if (mode == PerformanceMode.AUTO) {
+            int effective = (host.app.lightweight() ? PerformanceMode.LIGHTWEIGHT : PerformanceMode.STANDARD).ordinal();
+            summary = host.getString(R.string.performance_auto, summary, labels.get(effective));
+        }
+        menu.add(settingLabel(R.string.performance_mode, summary), index ->
+                ui.choose(host.getString(R.string.performance_mode), labels, mode.ordinal(), selected -> {
+                    PerformanceMode chosen = PerformanceMode.values()[selected];
+                    if (chosen == mode) {
+                        reopen.accept(index);
+                        return;
+                    }
+                    library.performance(chosen);
+                    boolean previous = host.app.lightweight();
+                    host.app.applyPerformance(chosen);
+                    if (previous != host.app.lightweight()) host.recreate();
+                    else reopen.accept(index);
+                }));
     }
 
     private void addPosterSetting(TvUi.Menu menu) {
@@ -140,6 +164,7 @@ final class SettingsMenu {
                     updates.onRouteChanged();
                     host.reloadSources(true);
                 }));
+        addPerformance(menu, this::settings);
         addPosterSetting(menu);
         menu.add(host.getString(R.string.storage_title), index ->
                 new CacheMenu(host, prefetch).open(() -> settings(index)));

@@ -17,7 +17,7 @@ URL = "https://ivanshift.github.io/TurkCinema/"
 TOPICS = (
     ("Начало работы", "Getting started", ("install", "controls", "home")),
     ("Каталог", "Catalogue", ("search", "posters", "episodes")),
-    ("Мои сериалы", "My shows", ("favorites", "alerts", "intervals", "history")),
+    ("Библиотека", "Library", ("favorites", "alerts", "intervals", "history")),
     ("Просмотр", "Playback", ("players", "preferences", "intro")),
     ("Настройки", "Settings", ("network", "storage", "backup", "updates")),
     ("Помощь", "Help", ("diagnostics", "troubleshooting", "privacy")),

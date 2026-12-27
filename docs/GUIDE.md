@@ -1,4 +1,4 @@
-# Turk Cinema 1.7 user guide
+# Turk Cinema 1.8 user guide
 
 **English** · [Русский](GUIDE.ru.md) · [Download the latest APK](https://github.com/IvanShift/TurkCinema/releases/latest) · [Release notes](releases/)
 
@@ -55,6 +55,22 @@ Open **Settings → Home screen** to customize the rows and choose where to star
 **Settings → Simple mode** is off by default. It enlarges small text, increases contrast and strengthens the focus outline. The tabs become **Home**, **Favorites**, **Search** and **Settings**. Open **Favorites → History** to view your history. Select **Favorites** to return. Home uses the default rows. If only Continue appears, check that you have favorites and that newer episodes have been found.
 
 Simple mode hides the genre and year filters, source status counter and list sorting. For a clear match with a known year it can open the last watched or saved site directly. Back on the Home navigation asks before exiting. Use **Settings → All settings** for the full menu. Turning Simple mode off brings back the regular layout.
+
+### Performance
+
+Open **Settings → Performance**. **Auto** is the default. The name in parentheses shows which mode is active, for example **Auto (Standard)**. One mode applies to the whole catalogue.
+
+At startup, **Auto** selects **Lightweight** when Android classifies the device as low on RAM or gives the app a memory limit of 128 MB or less. Other devices start in **Standard**. If Android reports low memory while the app is running, Auto switches to Lightweight until the app process restarts. Returning from the TV home screen can reuse the same process.
+
+| Feature | Standard | Lightweight |
+| --- | --- | --- |
+| Catalogue header | Text and a background image with gradients | Text only |
+| Catalogue card corners | Rounded | Square |
+| Next row preloading | After 450 ms of inactivity if caching and preloading are enabled | Off |
+| Concurrent poster downloads | Up to 4 | Up to 2 |
+| Poster cache in RAM | Up to 1/8 of the app memory limit, capped at 32 MiB | Up to 1/16 of the limit, capped at 12 MiB |
+
+A manual selection takes effect immediately and stays on this device. Backups exclude this setting. Either mode works with Simple mode. Your video quality, player and disk cache limit stay the same.
 
 ## Catalogue and search
 
@@ -222,6 +238,8 @@ The proxy handles catalogue pages, artwork, episode requests, Media3 and app upd
 ## Storage and cache
 
 **Settings → Storage and cache** shows local usage. **Cache posters** and **Preload the next row** are on by default. The poster limit starts at 100 MB. Choose 50, 100, 200 or 500 MB. Disabling poster caching also stops preloading. Clear existing files explicitly to reclaim space.
+
+In Lightweight mode, **Preload in Standard mode** saves your preference for later. Next row downloads resume in Standard mode if caching and preloading are both enabled.
 
 The device caches images as well as their dimensions. Reuse depends on site cache rules, available space and a 30-day maximum age. Home and show previews can persist for up to a week, search results for up to an hour. Episode previews follow the catalogue interval with a maximum of a week in manual mode. Starting playback still requires current episode information.
 

@@ -111,4 +111,50 @@ public class PosterQueueTest {
         for (int i = 0; i < 4; i++) assertNotNull(queue.take());
         assertNull(queue.take());
     }
+
+    @Test public void lightweightModeCancelsSpeculationAndTemporarilyLimitsDecoding() {
+        request("next", null);
+        var speculative = queue.take();
+        request("waiting", null);
+        queue.performance(true, true);
+        assertTrue(speculative.cancelled);
+        assertFalse(queue.finish(speculative));
+        request("ignored", null);
+        assertEquals(0, queue.size());
+        for (int i = 0; i < 4; i++) request("visible" + i, card);
+        assertNotNull(queue.take());
+        assertNotNull(queue.take());
+        assertNull(queue.take());
+        queue.performance(false, true);
+        assertNotNull(queue.take());
+        assertNotNull(queue.take());
+    }
+
+    @Test public void performanceChangesRespectTheManualPrefetchPreference() {
+        queue.performance(true, true);
+        request("ignored", null);
+        assertNull(queue.take());
+        queue.performance(false, false);
+        request("disabled", null);
+        assertNull(queue.take());
+        queue.performance(false, true);
+        request("enabled", null);
+        assertEquals("enabled", queue.take().url);
+    }
+
+    @Test public void memoryPressureDoesNotRefillFromOldResultsOrAbandonVisibleViews() {
+        request("old", card);
+        var active = queue.take();
+        request("queued", hero);
+        request("next", null);
+        queue.trim();
+        assertEquals(2, queue.size());
+        assertFalse(active.retain);
+        assertTrue(queue.finish(active));
+        var queued = queue.take();
+        assertFalse(queued.retain);
+        assertTrue(queue.finish(queued));
+        request("new", hero);
+        assertTrue(queue.take().retain);
+    }
 }

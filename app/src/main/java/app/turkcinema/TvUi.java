@@ -44,6 +44,18 @@ final class TvUi {
 
     /** Poster titles can touch any edge. Reserve cropping for the decorative backdrop. */
     ImageView poster(int background, int radius, View placeholder) {
+        ImageView image = poster(placeholder);
+        framePoster(image, background, host instanceof TvActivity activity && activity.app.lightweight() ? 0 : radius);
+        return image;
+    }
+
+    void framePoster(ImageView image, int background, int radius) {
+        if (radius > 0) image.setBackground(box(background, radius, 0));
+        else image.setBackgroundColor(background);
+        image.setClipToOutline(radius > 0);
+    }
+
+    ImageView poster(View placeholder) {
         ImageView image = new ImageView(host) {
             @Override public void setImageBitmap(Bitmap bitmap) {
                 super.setImageBitmap(bitmap);
@@ -51,8 +63,6 @@ final class TvUi {
                 if (placeholder != null) placeholder.setVisibility(bitmap == null ? VISIBLE : GONE);
             }
         };
-        image.setBackground(box(background, radius, 0));
-        image.setClipToOutline(true);
         image.setScaleType(ImageView.ScaleType.FIT_CENTER);
         return image;
     }

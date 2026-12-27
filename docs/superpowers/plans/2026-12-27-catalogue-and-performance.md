@@ -15,7 +15,7 @@
 
 ## 1.8 Performance profiles and lifecycle
 
-- [ ] Test and implement Auto, Standard and Lightweight modes separately from Simple mode. Use device memory and trim pressure for Auto. Keep playback preferences, manual cache limits and accessibility options intact.
-- [ ] Reduce drawing, poster memory and speculative work in Lightweight. Prepare large online catalogue groups off the UI thread and reject stale work.
-- [ ] Audit player cleanup across Media3 and WebView transitions. Exercise repeated starts, seek, return and navigation on Android 9. Record memory and frame timing limitations locally.
-- [ ] Update both guides and release notes. Check tests, lint, web controls, signed OTA and GitHub assets. No user-facing benchmark or 1.9 milestone.
+- [x] Test and implement Auto, Standard and Lightweight modes separately from Simple mode. Use device memory and trim pressure for Auto. Keep playback preferences, manual cache limits and accessibility options intact.
+- [x] Reduce drawing, poster memory and speculative work in Lightweight. Prepare large online catalogue groups off the UI thread and reject stale work.
+- [x] Audit player cleanup across Media3 and WebView transitions. Exercise repeated starts, seek, return and navigation on Android 9. Record memory and frame timing limitations locally.
+- [x] Update both guides and release notes. Check tests, lint, web controls, signed OTA and GitHub assets. No user-facing benchmark or 1.9 milestone.

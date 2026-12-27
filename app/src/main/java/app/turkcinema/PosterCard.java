@@ -28,6 +28,7 @@ final class PosterCard extends LinearLayout {
     private Show bound;
     private PosterStatus status;
     private int coverHeight = -1;
+    private boolean lightweight;
 
     PosterCard(TvActivity host) {
         super(host);
@@ -35,11 +36,10 @@ final class PosterCard extends LinearLayout {
         TvUi ui = host.ui;
         setFocusable(false);
         setOrientation(VERTICAL);
-        setBackground(ui.box(PANEL, 10, 0));
         // Only the inset image needs a rounded clip. The status line fits inside the bottom corners.
         inset = ui.dp(9);
         setPadding(0, 0, 0, ui.dp(5));
-        border = ui.box(0, 10, MINT);
+        border = ui.box(0, 0, MINT);
         border.setAlpha(0);
         setForeground(border);
 
@@ -48,7 +48,8 @@ final class PosterCard extends LinearLayout {
         fallback = ui.text("", 20, MINT, true);
         fallback.setGravity(Gravity.CENTER);
         fallback.setMaxLines(3);
-        image = ui.poster(BG, 7, fallback);
+        image = ui.poster(fallback);
+        applyFrame(host.app.lightweight());
         cover.addView(image, FILL, FILL);
         cover.addView(fallback, FILL, FILL);
         addView(cover, new LayoutParams(FILL, 0, 1f));
@@ -75,7 +76,22 @@ final class PosterCard extends LinearLayout {
         addView(info, FILL, WRAP);
     }
 
+    /** Recycled cards may predate the last automatic switch. Keep the border and its focus alpha. */
+    void refreshPerformance() {
+        boolean next = host.app.lightweight();
+        if (lightweight != next) applyFrame(next);
+    }
+
+    private void applyFrame(boolean reduced) {
+        lightweight = reduced;
+        if (reduced) setBackgroundColor(PANEL);
+        else setBackground(host.ui.box(PANEL, 10, 0));
+        border.setCornerRadius(reduced ? 0 : host.ui.dp(10));
+        host.ui.framePoster(image, BG, reduced ? 0 : 7);
+    }
+
     void bind(Show item, boolean history, boolean wideInfo, int artHeightPx, ShowGroups groups) {
+        refreshPerformance();
         int height = wideInfo ? artHeightPx + cover.getPaddingTop() : 0;
         boolean resize = coverHeight != height;
         if (resize) layoutCover(height, wideInfo);

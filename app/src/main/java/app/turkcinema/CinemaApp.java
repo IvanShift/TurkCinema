@@ -1,6 +1,7 @@
 package app.turkcinema;
 
 import android.app.Application;
+import android.app.ActivityManager;
 import android.content.pm.PackageManager;
 import android.os.Handler;
 import android.os.Looper;
@@ -18,6 +19,8 @@ import okhttp3.OkHttpClient;
 
 /** Rebuild network clients from the original configuration when the route changes. */
 public final class CinemaApp extends Application {
+    // Catalogue matching must not wait behind slow provider sockets.
+    final ExecutorService catalogue = Executors.newSingleThreadExecutor();
     final ExecutorService io = Executors.newFixedThreadPool(6);
     private OkHttpClient base, client;
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -27,6 +30,16 @@ public final class CinemaApp extends Application {
     boolean pointerInput;
     final UpdateSchedule updateSchedule = new UpdateSchedule();
     Posters posters;
+    private boolean lowRam, pressure;
+    private int heapMb;
+    private volatile boolean lightweight;
+
+    boolean lightweight() { return lightweight; }
+
+    void applyPerformance(PerformanceMode mode) {
+        lightweight = mode.lightweight(lowRam, heapMb, pressure);
+        if (posters != null) posters.applyPerformance();
+    }
 
     @Override public void onCreate() {
         super.onCreate();
@@ -38,7 +51,14 @@ public final class CinemaApp extends Application {
         PackageManager pm = getPackageManager();
         pointerInput = pm.hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN)
                 && !pm.hasSystemFeature(PackageManager.FEATURE_LEANBACK);
-        configureNetwork(new Library(this).proxy());
+        ActivityManager memory = getSystemService(ActivityManager.class);
+        if (memory != null) {
+            lowRam = memory.isLowRamDevice();
+            heapMb = memory.getMemoryClass();
+        }
+        Library library = new Library(this);
+        applyPerformance(library.performance());
+        configureNetwork(library.proxy());
     }
 
     private void configureNetwork(ProxySettings settings) {
@@ -96,6 +116,11 @@ public final class CinemaApp extends Application {
 
     @Override public void onTrimMemory(int level) {
         super.onTrimMemory(level);
-        if (level >= TRIM_MEMORY_RUNNING_LOW) posters.trim();
+        if (!pressure && PerformanceMode.pressure(level)) {
+            // Stay conservative until process restart. Activity recreation must not undo a warning.
+            pressure = true;
+            applyPerformance(new Library(this).performance());
+        }
+        if (posters != null && level >= TRIM_MEMORY_RUNNING_LOW) posters.trim();
     }
 }

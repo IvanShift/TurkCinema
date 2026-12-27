@@ -1,0 +1,10 @@
+<resources>
+    <string name="performance_mode">Performance</string>
+    <string name="prefetch_standard">Preload in Standard mode</string>
+    <string name="performance_auto">%1$s (%2$s)</string>
+    <string-array name="performance_choices">
+        <item>Auto</item>
+        <item>Standard</item>
+        <item>Lightweight</item>
+    </string-array>
+</resources>

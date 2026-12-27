@@ -87,6 +87,7 @@ final class PlayerAlternatives {
     }
 
     void next(Consumer<String> loading, Consumer<List<Stream>> ready, Runnable exhausted) {
+        if (!host.canDeliver()) return;
         cancel();
         Show show = route.poll();
         if (show == null) { exhausted.run(); return; }
@@ -96,7 +97,7 @@ final class PlayerAlternatives {
         // Limit discovery separately from the viewer's decoder startup timeout.
         main.postDelayed(skip, 12_000);
         lookup.submit(() -> probe(show), candidate -> {
-            if (host.isFinishing() || host.isDestroyed()) return;
+            if (!host.canDeliver()) return;
             main.removeCallbacks(skip);
             if (candidate == null) { skip.run(); return; }
             List<Stream> direct = route.direct(candidate.streams);
@@ -139,7 +140,7 @@ final class PlayerAlternatives {
                 .setTitle(host.getString(R.string.route_check, name()))
                 .setMessage(host.getString(R.string.route_confirm, target.season, target.number))
                 .setPositiveButton(R.string.player_play, (d, which) -> {
-                    if (token == lookup.generation()) accept.run();
+                    if (token == lookup.generation() && host.canDeliver()) accept.run();
                 })
                 .setNegativeButton(R.string.route_skip, (d, which) -> decline.run())
                 .setOnCancelListener(d -> decline.run())

@@ -29,7 +29,7 @@ import java.util.TreeMap;
 import app.turkcinema.Models.Stream;
 
 @SuppressLint("UnsafeOptInUsageError")
-final class PlayerNative {
+final class PlayerNative extends PlayerEngine {
     private final PlayerView view;
     private final ExoPlayer exo;
     private TrackSelectionParameters automatic;
@@ -53,13 +53,19 @@ final class PlayerNative {
         if (PlayerRules.https(stream.referer)) {
             http.setDefaultRequestProperties(Collections.singletonMap("Referer", stream.referer));
         }
+        view = new PlayerView(context);
+        quality = new PlayerQuality(stream.label, policy);
         exo = new ExoPlayer.Builder(context)
                 .setMediaSourceFactory(new DefaultMediaSourceFactory(context).setDataSourceFactory(http))
                 .setAudioAttributes(AudioAttributes.DEFAULT, true)
                 .setHandleAudioBecomingNoisy(true)
                 .build();
+        configure(() -> prepare(context, container, stream, position, play, policy, onTracks));
+    }
+
+    private void prepare(Context context, ViewGroup container, Stream stream, long position,
+                         boolean play, PlaybackPolicy policy, Runnable onTracks) {
         // A labelled fallback playlist can itself be adaptive. Keep the requested rendition.
-        quality = new PlayerQuality(stream.label, policy);
         automatic = exo.getTrackSelectionParameters();
         var initial = automatic.buildUpon();
         if (PlayerQuality.fixed(stream.label) || policy == PlaybackPolicy.STANDARD) {
@@ -68,16 +74,15 @@ final class PlayerNative {
         else if (policy == PlaybackPolicy.SAVER) initial.setForceLowestBitrate(true);
         else if (policy == PlaybackPolicy.MAXIMUM) initial.setForceHighestSupportedBitrate(true);
         exo.setTrackSelectionParameters(initial.build());
-        view = new PlayerView(context);
         view.setUseController(false);
         view.setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING);
         container.addView(view);
         view.setPlayer(exo);
         view.requestFocus();
         exo.addListener(new Player.Listener() {
-            @Override public void onRenderedFirstFrame() { firstFrame = true; }
+            @Override public void onRenderedFirstFrame() { if (!closed()) firstFrame = true; }
             @Override public void onVideoSizeChanged(VideoSize size) {
-                if (size.height <= 0 || renderedHeight == size.height && renderedWidth == size.width) return;
+                if (closed() || size.height <= 0 || renderedHeight == size.height && renderedWidth == size.width) return;
                 renderedWidth = size.width;
                 renderedHeight = size.height;
                 onTracks.run();
@@ -85,7 +90,7 @@ final class PlayerNative {
 
             @Override public void onTracksChanged(Tracks tracks) {
                 // A stop or error can temporarily clear the tracks needed for recovery.
-                if (tracks.getGroups().isEmpty()) return;
+                if (closed() || tracks.getGroups().isEmpty()) return;
                 audio = new PlayerTracks(context, tracks, false);
                 captions = new PlayerTracks(context, tracks, true);
                 if (!tracks.containsType(C.TRACK_TYPE_VIDEO)) {
@@ -221,9 +226,12 @@ final class PlayerNative {
         return true;
     }
 
-    void release() {
-        view.setPlayer(null);
-        exo.release();
-        ((ViewGroup) view.getParent()).removeView(view);
+    @Override void dispose() {
+        try {
+            view.setPlayer(null);
+        } finally {
+            try { exo.release(); }
+            finally { if (view.getParent() instanceof ViewGroup parent) parent.removeView(view); }
+        }
     }
 }

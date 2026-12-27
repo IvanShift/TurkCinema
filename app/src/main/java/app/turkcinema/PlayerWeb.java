@@ -25,7 +25,7 @@ import app.turkcinema.sources.KodikEmbed;
 import app.turkcinema.sources.Sources;
 
 /** The embed is a separate, fullscreen player. No browser chrome or JavaScript-to-Java bridge. */
-final class PlayerWeb {
+final class PlayerWeb extends PlayerEngine {
     interface Listener {
         void found(Stream frame);
         void loaded();
@@ -40,19 +40,18 @@ final class PlayerWeb {
     private final Sources sources;
     private final Listener listener;
     private final Stream frame;
-    private final KodikPlayer kodik;
+    private KodikPlayer kodik;
     private final String pageUrl, frameQuery;
     private static final String LOCAL_PLAYER = "https://player.turkcinema.invalid/";
     private static final byte[] EMPTY_VAST = "<VAST version=\"3.0\"></VAST>".getBytes(StandardCharsets.UTF_8);
     private static final byte[] EMPTY_VMAP = ("<vmap:VMAP xmlns:vmap=\"http://www.iab.net/videosuite/vmap\" "
             + "version=\"1.0\"/>").getBytes(StandardCharsets.UTF_8);
     private final boolean filter;
-    private boolean closed, checking, visible, inAd, passKeys;
+    private boolean checking, visible, inAd, passKeys;
     private int startPolls;
     private final PlayerWebState state;
     private boolean start, started;
 
-    @SuppressLint("SetJavaScriptEnabled")
     PlayerWeb(TvActivity context, ViewGroup container, Stream stream, long position,
               boolean play, boolean filter, Listener listener) {
         this.listener = listener;
@@ -66,6 +65,12 @@ final class PlayerWeb {
         state = new PlayerWebState(position);
         start = play;
         view = new WebView(context);
+        configure(() -> attach(container, hosted));
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private void attach(ViewGroup container, KodikEmbed hosted) {
+        Stream stream = frame;
         kodik = hosted == null ? null : new KodikPlayer(hosted, view, listener);
         view.setBackgroundColor(Color.BLACK);
         WebSettings settings = view.getSettings();
@@ -88,7 +93,7 @@ final class PlayerWeb {
             }
 
             @Override public WebResourceResponse shouldInterceptRequest(WebView w, WebResourceRequest req) {
-                if (req.isForMainFrame() || !"GET".equals(req.getMethod())) return null;
+                if (closed() || req.isForMainFrame() || !"GET".equals(req.getMethod())) return null;
                 if (kodik != null) kodik.observe(req);
                 if (!filter) return null;
                 AdFilter.Type ad = AdFilter.match(req.getUrl().toString());
@@ -108,7 +113,7 @@ final class PlayerWeb {
             }
 
             @Override public void onPageFinished(WebView webView, String url) {
-                if (closed) return;
+                if (closed()) return;
                 if (!PlayerRules.allowsNavigation(pageUrl, url)) {
                     listener.failed(false);
                     return;
@@ -118,15 +123,15 @@ final class PlayerWeb {
             }
 
             @Override public void onReceivedError(WebView w, WebResourceRequest r, WebResourceError e) {
-                if (!closed && r.isForMainFrame()) listener.failed(false);
+                if (!closed() && r.isForMainFrame()) listener.failed(false);
             }
 
             @Override public void onReceivedHttpError(WebView w, WebResourceRequest r, WebResourceResponse e) {
-                if (!closed && r.isForMainFrame()) listener.failed(e.getStatusCode() == 403);
+                if (!closed() && r.isForMainFrame()) listener.failed(e.getStatusCode() == 403);
             }
 
             @Override public boolean onRenderProcessGone(WebView webView, RenderProcessGoneDetail detail) {
-                if (!closed) listener.failed(false);
+                if (!closed()) listener.failed(false);
                 return true;
             }
         });
@@ -159,7 +164,7 @@ final class PlayerWeb {
     boolean nestedControls() { return kodik != null && kodik.startedByUser(); }
 
     private void showPlayer() {
-        if (closed || visible || resolving() || kodik != null) return;
+        if (closed() || visible || resolving() || kodik != null) return;
         visible = true;
         listener.loaded();
     }
@@ -175,7 +180,7 @@ final class PlayerWeb {
     }
 
     void poll() {
-        if (checking || closed || !PlayerRules.allowsNavigation(pageUrl, view.getUrl())) return;
+        if (checking || closed() || !PlayerRules.allowsNavigation(pageUrl, view.getUrl())) return;
         if (kodik != null) {
             kodik.poll();
             return;
@@ -184,7 +189,7 @@ final class PlayerWeb {
             checking = true;
             view.evaluateJavascript(frameQuery, result -> {
                 checking = false;
-                if (closed) return;
+                if (closed()) return;
                 Stream frame = PlayerFrames.select(result, url -> sources.embedded(pageUrl, url));
                 if (frame != null && frame.web && sources.embedSelector(frame).isEmpty()) {
                     listener.found(frame);
@@ -197,7 +202,7 @@ final class PlayerWeb {
         if (startPolls < 24) startPolls++;
         view.evaluateJavascript(PlayerWebScript.snapshot(filter, tryStart), result -> {
             checking = false;
-            if (closed) return;
+            if (closed()) return;
             PlayerWebState.Result event = state.read(result);
             boolean wasAd = inAd;
             inAd = event == PlayerWebState.Result.AD;
@@ -232,29 +237,30 @@ final class PlayerWeb {
 
     void setPlaying(boolean play) {
         start = play;
-        if (!closed && !resolving()) {
+        if (!closed() && !resolving()) {
             view.evaluateJavascript(PlayerWebScript.video(play ? "v.play();" : "v.pause();"), null);
         }
     }
 
     void seek(long position) {
-        if (!closed) view.evaluateJavascript(PlayerWebScript.video("v.currentTime=" + position + "/1000;"), null);
+        if (!closed()) view.evaluateJavascript(PlayerWebScript.video("v.currentTime=" + position + "/1000;"), null);
     }
 
     void resize(int size) {
         String mode = size == 0 ? "contain" : size == 1 ? "cover" : "fill";
-        if (!closed) view.evaluateJavascript(PlayerWebScript.video("v.style.objectFit='" + mode + "';"), null);
+        if (!closed()) view.evaluateJavascript(PlayerWebScript.video("v.style.objectFit='" + mode + "';"), null);
     }
 
     void key(KeyEvent event) {
-        if (!closed) view.dispatchKeyEvent(event);
+        if (!closed()) view.dispatchKeyEvent(event);
     }
 
-    void release() {
-        if (closed) return;
-        closed = true;
+    @Override void dispose() {
         if (kodik != null) kodik.close();
-        ((ViewGroup) view.getParent()).removeView(view);
-        view.destroy();
+        try {
+            if (view.getParent() instanceof ViewGroup parent) parent.removeView(view);
+        } finally {
+            view.destroy();
+        }
     }
 }

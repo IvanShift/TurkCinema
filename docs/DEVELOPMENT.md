@@ -28,6 +28,7 @@ The test APK is `app/build/outputs/apk/debug/app-debug.apk`. A local debug certi
 | --- | --- |
 | Home | `MainActivity` coordinates navigation and lifecycle. `SettingsMenu` builds both settings layouts. `PosterRows` lays out covers and `PosterGrid` moves the focus. |
 | Results | `Feed` owns concurrent requests. `Catalog.Session` merges pages. `SearchIndex` ranks local matches. `ShowIdentity` and `ShowGroups` validate cross-site matches. |
+| Catalogue rendering | `CatalogueTasks` runs grouping on a single worker and rejects obsolete results. `PerformanceMode` resolves the device preference. `CinemaApp` applies it to artwork and responds to memory warnings. |
 | Sources | `SourceRegistry` defines provider metadata. `Sources` routes requests to adapters. `SourceProbe` tests metadata without starting a player. |
 | Library | `LibrarySettings` stores preferences, `Library` coordinates progress and episode baselines, `FavoriteStore` applies site selections. `FavoriteDiscovery` matches off the UI thread and checks current selections on delivery. |
 | Show | `DetailLoader` owns requests. `DetailPlaylist` validates the current episode list. `DetailActions` handles menus and `DetailActivity` the screen lifecycle. |

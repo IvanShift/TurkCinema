@@ -85,8 +85,8 @@ final class Posters {
     private final PosterDisk disk;
     private volatile CacheOptions options;
     private volatile int generation;
-    private final LruCache<String, Image> images = new LruCache<String, Image>(
-            (int)Math.min(Runtime.getRuntime().maxMemory()/8, 32L << 20)) {
+    private static final long HEAP = Runtime.getRuntime().maxMemory();
+    private final LruCache<String, Image> images = new LruCache<String, Image>(PosterDecode.cacheBytes(HEAP, false)) {
         @Override protected int sizeOf(String key, Image value) { return value.bitmap.getByteCount(); }
     };
 
@@ -123,13 +123,25 @@ final class Posters {
     void configure(CacheOptions selected) {
         options = selected;
         if (!selected.images) trim();
-        if (!selected.allowPrefetch()) cancelPrefetch();
+        applyPerformance();
         io.execute(() -> {
             synchronized (disk) { disk.resize(options.megabytes * 1024L * 1024); }
         });
     }
 
-    void trim() { images.evictAll(); }
+    /** Apply the current runtime mode on the main thread without changing preferences or disk files. */
+    void applyPerformance() {
+        boolean lightweight = app.lightweight();
+        int limit = PosterDecode.cacheBytes(HEAP, lightweight);
+        if (images.maxSize() != limit) images.resize(limit);
+        queue.performance(lightweight, options.allowPrefetch());
+        drain();
+    }
+
+    void trim() {
+        queue.trim();
+        images.evictAll();
+    }
 
     long diskBytes() { return disk.bytes(); }
 
@@ -142,7 +154,7 @@ final class Posters {
                 sizes = new PosterSizes();
                 storedSizes.edit().remove("v1").apply();
             }
-            trim();
+            images.evictAll();
             disk.clear();
         }
     }
@@ -200,7 +212,7 @@ final class Posters {
     void cancelPrefetch() { queue.cancelPrefetch(); }
 
     void prefetch(Show show, int width, int height) {
-        if (!options.allowPrefetch()) return;
+        if (!queue.allowsPrefetch()) return;
         String key = app.sources.posterUrl(show);
         int edge = PosterDecode.edge(width, height, false);
         if (!PlayerRules.https(key) || cached(key, edge) != null) return;
@@ -275,7 +287,7 @@ final class Posters {
         }
         if (queue.finish(job) && image != null) {
             synchronized (images) {
-                if (job.generation == generation && options.images && image.expires > System.currentTimeMillis())
+                if (job.retain && job.generation == generation && options.images && image.expires > System.currentTimeMillis())
                     images.put(job.url, image);
             }
             for (ImageView view : job.views) {

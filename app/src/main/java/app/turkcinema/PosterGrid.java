@@ -75,7 +75,22 @@ final class PosterGrid extends GridView {
     // Wait for the feed and focus to settle. Visible posters get first use of the queue.
     void schedulePrefetch() {
         removeCallbacks(prefetch);
-        if (!scrolling && isShown() && hasWindowFocus()) postDelayed(prefetch, 450);
+        if (!host.app.lightweight() && !scrolling && isShown() && hasWindowFocus()) postDelayed(prefetch, 450);
+    }
+
+    /** A trim event can arrive while the user is still navigating this list. */
+    void refreshPerformance() {
+        schedulePrefetch();
+        if (host.app.lightweight()) host.app.posters.cancelPrefetch();
+        forEachCard(PosterCard::refreshPerformance);
+    }
+
+    private void forEachCard(Consumer<PosterCard> action) {
+        for (int i = 0; i < getChildCount(); i++) {
+            LinearLayout row = (LinearLayout) getChildAt(i);
+            for (int j = 0; j < row.getChildCount(); j++)
+                action.accept((PosterCard) row.getChildAt(j));
+        }
     }
 
     @Override public void onWindowFocusChanged(boolean hasWindowFocus) {
@@ -84,7 +99,7 @@ final class PosterGrid extends GridView {
     }
 
     private void loadNextRow() {
-        if (!isShown() || !hasWindowFocus() || plan == null || getChildCount() == 0) return;
+        if (host.app.lightweight() || !isShown() || !hasWindowFocus() || plan == null || getChildCount() == 0) return;
         int next = backwards ? getFirstVisiblePosition() - 1 : getLastVisiblePosition() + 1;
         if (next < 0 || next >= plan.rows.size()) return;
         Row row = plan.rows.get(next);
@@ -99,13 +114,7 @@ final class PosterGrid extends GridView {
     private void refreshFocus() {
         if (plan == null) return;
         Cell selected = hasFocus() ? plan.at(getSelectedItemPosition(), anchor) : null;
-        for (int i = 0; i < getChildCount(); i++) {
-            LinearLayout row = (LinearLayout) getChildAt(i);
-            for (int j = 0; j < row.getChildCount(); j++) {
-                PosterCard card = (PosterCard) row.getChildAt(j);
-                card.highlight(selected != null && card.getTag() == selected);
-            }
-        }
+        forEachCard(card -> card.highlight(selected != null && card.getTag() == selected));
         if (selected != null) highlight.accept(selected.show);
     }
 

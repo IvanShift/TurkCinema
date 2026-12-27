@@ -10,6 +10,7 @@ import java.io.IOException;
 import java.util.*;
 import java.util.concurrent.Future;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 /** Federated catalogue. Requests run independently, and a failed site never clears other results. */
 final class Feed {
@@ -116,18 +117,22 @@ final class Feed {
     List<Show> known(Set<String> active) {
         if (catalogOwner != app.sources) return Collections.emptyList();
         List<Show> page = items();
-        return SearchIndex.combine(active, page, alternatives(page));
+        return SearchIndex.combine(active, page, alternatives(page).get());
     }
 
     /** Only attach alternatives to real results. Cached lookups must not become new home tiles. */
-    List<Show> alternatives(List<Show> page) {
-        if (catalogOwner != app.sources) return Collections.emptyList();
+    Supplier<List<Show>> alternatives(List<Show> page) {
+        if (catalogOwner != app.sources) return Collections::emptyList;
         checkCache();
         List<Show> extra = new ArrayList<>(opened.values());
         if (!query().isEmpty()) extra.addAll(catalog);
         for (List<Show> site : remembered.values()) extra.addAll(site);
-        extra.addAll(links.alternatives(page));
-        return extra;
+        SiteLinks snapshot = links;
+        return () -> {
+            List<Show> result = new ArrayList<>(extra);
+            result.addAll(snapshot.alternatives(page));
+            return result;
+        };
     }
 
     private void checkCache() {

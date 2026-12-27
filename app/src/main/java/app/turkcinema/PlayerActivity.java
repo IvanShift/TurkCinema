@@ -236,6 +236,7 @@ public final class PlayerActivity extends TvActivity {
     }
 
     private void startPlayer(Stream stream, boolean web) {
+        if (!canDeliver()) return;
         release();
         if (!PlayerRules.https(stream.url)) {
             fallback();
@@ -322,7 +323,7 @@ public final class PlayerActivity extends TvActivity {
     }
 
     void tracksChanged() {
-        if (output.media() == null) return;
+        if (!canDeliver() || output.media() == null) return;
         if (!progress.confirmed() && progress.playing()) screen.startup.choices(output.media(), plan);
         // Provider labels describe requests. The decoder reports what is actually playing.
         String size = output.media().dimensions();
@@ -344,7 +345,7 @@ public final class PlayerActivity extends TvActivity {
     }
 
     void fallback(int failureMessage) {
-        if (waitForNetwork(false)) return;
+        if (!canDeliver() || waitForNetwork(false)) return;
         save();
         if (output.retryLower()) {
             showStartup();

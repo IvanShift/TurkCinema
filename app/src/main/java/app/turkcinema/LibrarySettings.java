@@ -9,6 +9,7 @@ abstract class LibrarySettings {
     private final SharedPreferences prefs;
     private static final String LANGUAGE = "language";
     private static final String INPUT = "inputMode", ADDRESS = "address:";
+    private static final String PERFORMANCE = "performanceMode";
     private static final String POSTER_MODE = "posterMode";
     private static final String CHECK_UPDATES = "checkUpdates";
     private static final String FILTER = "favoriteFilter", SORT = "favoriteSort";
@@ -34,6 +35,10 @@ abstract class LibrarySettings {
             return fallback;
         }
     }
+
+    PerformanceMode performance() { return enumPreference(PERFORMANCE, PerformanceMode.AUTO); }
+
+    void performance(PerformanceMode mode) { prefs.edit().putString(PERFORMANCE, mode.name()).apply(); }
 
     PosterStyle posterStyle() {
         return enumPreference(POSTER_MODE, PosterStyle.MIXED);

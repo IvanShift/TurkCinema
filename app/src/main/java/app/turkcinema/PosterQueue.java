@@ -19,6 +19,7 @@ final class PosterQueue<T> {
         private Runnable cancel;
         volatile boolean cancelled;
         volatile int edge;
+        boolean retain = true;
 
         private Job(String url, String source, int generation, boolean prefetch) {
             this.url = url;
@@ -42,11 +43,28 @@ final class PosterQueue<T> {
     private final Map<String, Job<T>> jobs = new LinkedHashMap<>();
     private Job<T> selected;
     private int running;
+    private int workers = WORKERS;
+    private boolean prefetchEnabled = true;
 
     int size() { return jobs.size(); }
 
+    void performance(boolean lightweight, boolean allowPrefetch) {
+        // Let visible work finish. Only new dispatches use the adjusted concurrency limit.
+        workers = lightweight ? 2 : WORKERS;
+        prefetchEnabled = !lightweight && allowPrefetch;
+        if (!prefetchEnabled) cancelPrefetch();
+    }
+
+    boolean allowsPrefetch() { return prefetchEnabled; }
+
+    void trim() {
+        cancelPrefetch();
+        // Existing work may finish painting the screen without immediately refilling the RAM cache.
+        for (Job<T> job : jobs.values()) job.retain = false;
+    }
+
     void request(String url, String source, int generation, int edge, T view, boolean focused) {
-        if (edge <= 0) return;
+        if (edge <= 0 || view == null && !prefetchEnabled) return;
         Job<T> job = jobs.get(url);
         if (job != null && job.generation != generation) {
             cancel(job);
@@ -91,7 +109,7 @@ final class PosterQueue<T> {
 
     /** One speculative worker at most. Preserve FIFO ordering for visible, unselected posters. */
     Job<T> take() {
-        if (running >= WORKERS) return null;
+        if (running >= workers) return null;
         Job<T> next = null;
         if (selected != null && !selected.running) next = selected;
         else {

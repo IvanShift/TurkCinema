@@ -6,6 +6,13 @@ final class PosterDecode {
 
     private PosterDecode() {}
 
+    /** Budget for decoded artwork only. Encoded files have a separate user-configured limit. */
+    static int cacheBytes(long heap, boolean lightweight) {
+        long share = heap / (lightweight ? 16 : 8);
+        long cap = (lightweight ? 12L : 32L) << 20;
+        return (int) Math.max(1L, Math.min(share, cap));
+    }
+
     static int edge(int width, int height, boolean backdrop) {
         if (width <= 0 || height <= 0) return 0;
         // The wide backdrop often crops a portrait cover by width.

@@ -8,6 +8,44 @@ import static org.junit.Assert.*;
 public final class PlayerTimelineTest {
     private final PlayerTimeline timeline = new PlayerTimeline();
 
+    @Test public void onlyConfirmedNativePauseUsesSlowChecksAndPlayRestoresNormalPolling() {
+        timeline.open(0, false);
+        assertEquals(500, timeline.pollDelay(true, false));
+        timeline.sample(15_000, 45_000, false, false);
+        assertEquals(2_000, timeline.pollDelay(true, false));
+        assertEquals(500, timeline.pollDelay(false, false));
+        timeline.play(true);
+        assertEquals(500, timeline.pollDelay(true, false));
+        timeline.unbind();
+        assertEquals(500, timeline.pollDelay(true, false));
+    }
+
+    @Test public void finishedOrPassiveVideoStopsPollingUntilTheNextAttempt() {
+        timeline.open(0, true);
+        assertEquals(0, timeline.pollDelay(false, true));
+        timeline.sample(1_000, 45_000, true, false);
+        timeline.sample(45_000, 45_000, false, true);
+        assertEquals(0, timeline.pollDelay(true, false));
+        assertEquals(0, timeline.pollDelay(false, false));
+        timeline.open(0, true);
+        assertEquals(500, timeline.pollDelay(false, false));
+    }
+
+    @Test public void aMidrollGetsOneDeadlineUntilPlaybackResumesOrTheAttemptIsReleased() {
+        timeline.open(0, true);
+        timeline.sample(1_000, 45_000, true, false);
+        assertEquals(122_000, timeline.adDeadline(2_000));
+        // A nested frame cancels the handler. A later ad must rearm the original deadline.
+        assertEquals(122_000, timeline.adDeadline(62_000));
+        assertEquals(122_000, timeline.adDeadline(123_000));
+        assertEquals(1_000, timeline.position());
+        assertEquals(REVEAL, timeline.sample(1_500, 45_000, true, false));
+        assertEquals(244_000, timeline.adDeadline(124_000));
+        timeline.unbind();
+        assertFalse(timeline.inAd());
+        assertEquals(245_000, timeline.adDeadline(125_000));
+    }
+
     @Test public void shortCutOrImmediateEndDoesNotReplaceTheOriginalBookmark() {
         timeline.open(45_000, true);
         assertEquals(REJECT, timeline.sample(0, 30_000, true, false));
@@ -32,7 +70,7 @@ public final class PlayerTimelineTest {
     @Test public void adExitRevealsControlsAndAnEndedEpisodeCannotReopenFromALateSample() {
         timeline.open(0, true);
         assertEquals(FIRST, timeline.sample(0, 45_000, true, false));
-        timeline.ad();
+        timeline.adDeadline(200);
         assertTrue(timeline.inAd());
         assertEquals(REVEAL, timeline.sample(9_000, 45_000, true, false));
         assertFalse(timeline.inAd());

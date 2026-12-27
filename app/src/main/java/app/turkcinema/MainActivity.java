@@ -11,6 +11,7 @@ import app.turkcinema.Models.Show;
 import app.turkcinema.sources.Sources;
 import java.util.*;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import static app.turkcinema.TvUi.*;
 
 /** Coordinates library navigation. Source URLs and parsing belong to the sources package. */
@@ -19,6 +20,7 @@ public final class MainActivity extends TvActivity {
     private final Map<Tab,TextView> tabs = new EnumMap<>(Tab.class);
     private Tab tab = Tab.HOME;
     private Feed feed;
+    private CatalogueTasks catalogueTasks;
     private SearchAssist searchAssist;
     private UpdateController updates;
     private Spotlight spotlight;
@@ -43,6 +45,7 @@ public final class MainActivity extends TvActivity {
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
+        catalogueTasks = new CatalogueTasks(app.catalogue, this::runOnUiThread);
         updates = new UpdateController(this, state);
         feed = new Feed(app, library, this::render, added -> {
             if (library.refreshMinutes() > 0) checks.enqueue(added);
@@ -71,7 +74,7 @@ public final class MainActivity extends TvActivity {
         screen.addView(toolbar(), FILL, ui.dp(56));
         grid = new PosterGrid(this, item -> {
             if (!shelves.view.hasFocus()) spotlight.show(item, "");
-        }, show -> navigation.group(show, groups), this::historyActions);
+        }, this::openPoster, this::historyActions);
         screen.addView(grid, new LinearLayout.LayoutParams(FILL,0,1));
         setContentView(screen);
         opening = displayedHome.start;
@@ -262,11 +265,25 @@ public final class MainActivity extends TvActivity {
                 : checks.busy() ? R.string.checking_favorites : R.string.favorite_actions);
 
         Show focused = reset ? null : grid.selectedShow();
-        groups = online()
-                ? ShowGroups.catalogue(raw, feed.alternatives(raw), library.history(), library.favorites(),
-                        focused, feed.sites.keySet(), site, category, date)
-                : ShowGroups.of(raw, tab == Tab.HISTORY ? raw : library.history(),
-                        tab == Tab.FAVORITES ? raw : library.favorites(), focused);
+        catalogueTasks.cancel();
+        if (!online() || raw.isEmpty()) {
+            present(ShowGroups.of(raw, tab == Tab.HISTORY ? raw : library.history(),
+                    tab == Tab.FAVORITES ? raw : library.favorites(), focused));
+            return;
+        }
+
+        // Freeze the UI state before handing off. A later refresh or filter supersedes this job.
+        List<Show> page = raw;
+        Supplier<List<Show>> alternatives = feed.alternatives(page);
+        Set<String> sites = feed.sites.keySet();
+        String selected = site, genre = category, yearFilter = date;
+        catalogueTasks.submit(() -> ShowGroups.catalogue(page, alternatives.get(),
+                library.history(), library.favorites(), focused, sites, selected, genre, yearFilter), this::present);
+    }
+
+    private void present(ShowGroups ready) {
+        if (isFinishing() || isDestroyed()) return;
+        groups = ready;
         List<Show> items = groups.posters();
         grid.updateGroups(groups, tab == Tab.HISTORY, reset || !interacted);
         reset = false;
@@ -379,8 +396,20 @@ public final class MainActivity extends TvActivity {
         if (new EpisodeAlerts(this).minutes() > 0) libraryChanged();
     }
 
+    private void refreshPerformance() {
+        if (isFinishing() || isDestroyed() || grid == null) return;
+        spotlight.refreshPerformance();
+        grid.refreshPerformance();
+    }
+
+    @Override public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        if (grid != null && PerformanceMode.pressure(level)) grid.post(this::refreshPerformance);
+    }
+
     @Override protected void onResume() {
         super.onResume();
+        refreshPerformance();
         sourceChecks.resume();
         checks.resume();
         clock.resume();
@@ -417,6 +446,7 @@ public final class MainActivity extends TvActivity {
         int code = e.getKeyCode();
         if (RemoteKeys.isConfirm(code)) {
             boolean poster = grid.hasFocus();
+            if (poster && reset) return true;
             Show item = poster ? grid.selectedShow() : shelves.focusedContinuation();
             if (item != null) {
                 interacted = true;
@@ -427,7 +457,7 @@ public final class MainActivity extends TvActivity {
                     if (!poster && held) continueMenu(item);
                     else if (!poster) openShelf(HomeLayout.Row.CONTINUE, item);
                     else if (held && tab == Tab.HISTORY) historyActions(item);
-                    else navigation.group(item, groups);
+                    else openPoster(item);
                 }
                 return true;
             }
@@ -464,8 +494,13 @@ public final class MainActivity extends TvActivity {
         } else super.onBackPressed();
     }
 
+    // A tab or filter can change while the previous grid is still visible.
+    private void openPoster(Show show) {
+        if (!reset && groups != null) navigation.group(show, groups);
+    }
+
     private void historyActions(Show show) {
-        historyMenu.open(show, groups, navigation);
+        if (!reset && tab == Tab.HISTORY) historyMenu.open(show, groups, navigation);
     }
 
     private void continueMenu(Show show) {
@@ -501,6 +536,7 @@ public final class MainActivity extends TvActivity {
 
     @Override protected void onDestroy() {
         updates.destroy();
+        catalogueTasks.cancel();
         feed.cancel();
         super.onDestroy();
     }

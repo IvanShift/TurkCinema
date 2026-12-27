@@ -4,6 +4,13 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class PosterDecodeTest {
+    @Test public void bitmapCacheScalesWithHeapAndRespectsTheModeCap() {
+        assertEquals(4 << 20, PosterDecode.cacheBytes(64L << 20, true));
+        assertEquals(8 << 20, PosterDecode.cacheBytes(64L << 20, false));
+        assertEquals(12 << 20, PosterDecode.cacheBytes(512L << 20, true));
+        assertEquals(32 << 20, PosterDecode.cacheBytes(512L << 20, false));
+    }
+
     @Test public void cardsFitTheirMeasuredBoundsAndBackdropHasRoomToCrop() {
         assertEquals(64, PosterDecode.edge(45, 63, false));
         assertEquals(256, PosterDecode.edge(162, 241, false));

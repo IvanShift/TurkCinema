@@ -19,7 +19,8 @@ import static app.turkcinema.TvUi.*;
 final class Spotlight extends FrameLayout {
     private static final int PREVIEW_DELAY_MS = 280;
     private final TvActivity host;
-    private final ImageView art;
+    private final LinearLayout copy;
+    private ImageView art;
     private final TextView meta, title, summary;
     private final FeedRefresh preview;
     private Show selection;
@@ -28,8 +29,50 @@ final class Spotlight extends FrameLayout {
         super(host);
         this.host = host;
         TvUi ui = host.ui;
+        preview = new FeedRefresh(task -> postDelayed(task, PREVIEW_DELAY_MS), this::removeCallbacks,
+                () -> {
+                    if (art != null && !host.app.lightweight()) host.app.posters.bind(art, selection);
+                });
+        copy = ui.column();
+        copy.setPadding(ui.dp(39), 0, ui.dp(39), 0);
+        meta = ui.line("", 14, MINT, true);
+        title = ui.line("", 32, TEXT, true);
+        summary = ui.text("", 15.5f, MUTED, false);
+        summary.setMaxLines(2);
+        summary.setLineSpacing(0, 1.1f);
+        summary.setEllipsize(TextUtils.TruncateAt.END);
+        copy.addView(meta);
+        ui.gap(copy, 4);
+        copy.addView(title);
+        ui.gap(copy, 7);
+        copy.addView(summary);
+        addView(copy, new LayoutParams(FILL, WRAP, Gravity.CENTER_VERTICAL));
+        refreshPerformance();
+    }
+
+    /** Release the entire backdrop on memory pressure. The selected text and focus stay in place. */
+    void refreshPerformance() {
+        boolean lightweight = host.app.lightweight();
+        if (lightweight) {
+            if (art == null) return;
+            preview.cancel();
+            host.app.posters.bind(art, null);
+            removeView(art);
+            art = null;
+        } else {
+            if (art != null) return;
+            art = backdrop();
+            addView(art, 0, new LayoutParams(host.ui.dp(470), FILL, Gravity.END));
+            if (selection != null) preview.now();
+        }
+        copy.setPadding(host.ui.dp(39), 0, lightweight ? host.ui.dp(39) : 0, 0);
+        copy.getLayoutParams().width = lightweight ? FILL : host.ui.dp(560);
+        copy.requestLayout();
+    }
+
+    private ImageView backdrop() {
         // Most posters put the cast above the centre. Keep that region visible in a wide TV crop.
-        art = new ImageView(host) {
+        ImageView image = new ImageView(host) {
             private final Matrix crop = new Matrix();
 
             @Override protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
@@ -43,31 +86,14 @@ final class Spotlight extends FrameLayout {
                 setImageMatrix(crop);
             }
         };
-        art.setScaleType(ImageView.ScaleType.MATRIX);
-        preview = new FeedRefresh(task -> postDelayed(task, PREVIEW_DELAY_MS), this::removeCallbacks,
-                () -> host.app.posters.bind(art, selection));
-        art.setForeground(new LayerDrawable(new Drawable[]{
+        image.setScaleType(ImageView.ScaleType.MATRIX);
+        image.setForeground(new LayerDrawable(new Drawable[]{
                 new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
                         new int[]{BG,0xDD0D1017,0x440D1017,0x130D1017,0x220D1017}),
                 new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
                         new int[]{BG,0x220D1017,0x000D1017,0x330D1017,BG})
         }));
-        addView(art, new LayoutParams(ui.dp(470), FILL, Gravity.END));
-
-        LinearLayout copy = ui.column();
-        copy.setPadding(ui.dp(39), 0, 0, 0);
-        meta = ui.line("", 14, MINT, true);
-        title = ui.line("", 32, TEXT, true);
-        summary = ui.text("", 15.5f, MUTED, false);
-        summary.setMaxLines(2);
-        summary.setLineSpacing(0, 1.1f);
-        summary.setEllipsize(TextUtils.TruncateAt.END);
-        copy.addView(meta);
-        ui.gap(copy, 4);
-        copy.addView(title);
-        ui.gap(copy, 7);
-        copy.addView(summary);
-        addView(copy, new LayoutParams(ui.dp(560), WRAP, Gravity.CENTER_VERTICAL));
+        return image;
     }
 
     void shelves(int count) {
@@ -81,7 +107,7 @@ final class Spotlight extends FrameLayout {
 
     @Override protected void onAttachedToWindow() {
         super.onAttachedToWindow();
-        if (selection != null) preview.now();
+        if (art != null && selection != null) preview.now();
     }
 
     @Override protected void onDetachedFromWindow() {
@@ -97,10 +123,8 @@ final class Spotlight extends FrameLayout {
         show(item, "", row == HomeLayout.Row.CONTINUE);
     }
 
-    private void show(Show item, String message, boolean continuing) {
-        // Text follows every key. Avoid uploading a large preview for each card passed on a held key.
-        Show previous = selection;
-        selection = item;
+    private void updateArtwork(Show previous, Show item) {
+        if (art == null) return;
         if (item == null || previous == null) preview.now();
         else if (!item.id().equals(previous.id()) || !item.poster.equals(previous.poster)) {
             host.app.posters.detach(art);
@@ -109,6 +133,13 @@ final class Spotlight extends FrameLayout {
             // A repeated metadata refresh must not keep pushing an outstanding preview into the future.
             preview.request();
         }
+    }
+
+    private void show(Show item, String message, boolean continuing) {
+        // Text follows every key. Avoid uploading a large preview for each card passed on a held key.
+        Show previous = selection;
+        selection = item;
+        updateArtwork(previous, item);
         label(meta, item == null ? "" : ShowText.metadata(item, host.library.language()));
         label(title, item == null ? host.getString(R.string.app_name) : item.title);
         Library.Record record = item == null ? null : host.library.last(item);

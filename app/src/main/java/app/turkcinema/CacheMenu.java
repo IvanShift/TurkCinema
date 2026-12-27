@@ -35,8 +35,10 @@ final class CacheMenu {
         TvUi.Menu menu = host.ui.new Menu();
         menu.add(host.getString(R.string.storage_limit, options.megabytes), row -> chooseLimit(row, options));
         menu.add(label(R.string.storage_images, options.images), row -> save(row, options.toggleImages()));
-        if (options.images) menu.add(label(R.string.storage_prefetch, options.prefetch),
-                row -> save(row, options.togglePrefetch()));
+        if (options.images) {
+            int title = app.lightweight() ? R.string.prefetch_standard : R.string.storage_prefetch;
+            menu.add(label(title, options.prefetch), row -> save(row, options.togglePrefetch()));
+        }
         for (int action : new int[]{R.string.storage_clear_images, R.string.storage_clear_catalogue,
                 R.string.storage_clear_all}) {
             menu.add(host.getString(action), row -> confirm(row, action));

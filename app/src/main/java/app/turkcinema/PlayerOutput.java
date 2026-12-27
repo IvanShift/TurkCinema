@@ -1,17 +1,16 @@
 package app.turkcinema;
 
 import android.os.Handler;
+import android.os.SystemClock;
 import android.view.KeyEvent;
 import android.view.View;
 import app.turkcinema.Models.Stream;
 
 /** Owns exactly one video surface and both timers for the current playback attempt. */
 final class PlayerOutput implements PlayerWeb.Listener {
-    private static final long POLL_MS = 500;
     private static final long DISCOVERY_MS = 20_000;
     private static final long EMBED_LOAD_MS = 35_000;
     private static final long FIRST_VIDEO_MS = 90_000;
-    private static final long AD_BREAK_MS = 120_000;
 
     private final PlayerActivity host;
     private final PlayerScreen screen;
@@ -40,6 +39,11 @@ final class PlayerOutput implements PlayerWeb.Listener {
     boolean needsPlayButton() { return web() && embed.needsPlayButton(); }
     boolean webPoster() { return webReady && needsPlayButton() && !embed.nestedControls(); }
 
+    // Back marks the host as finishing before onStop releases the current surface.
+    private boolean active() {
+        return host.canDeliver() && !progress.completed() && (nativeVideo != null || embed != null);
+    }
+
     PlayerInput.Mode mode() {
         if (progress.confirmed()) return PlayerInput.Mode.VIDEO;
         if (nativeVideo != null) return PlayerInput.Mode.NATIVE;
@@ -59,25 +63,34 @@ final class PlayerOutput implements PlayerWeb.Listener {
             nativeVideo.speed(screen.options.speed());
             nativeVideo.resize(size);
         }
-        main.post(tick);
+        wake();
     }
 
     void release() {
         main.removeCallbacks(tick);
         clearTimeout();
         screen.surface.setKeepScreenOn(false);
-        if (nativeVideo != null) nativeVideo.release();
-        if (embed != null) embed.release();
+        PlayerEngine previous = nativeVideo != null ? nativeVideo : embed;
         nativeVideo = null;
         embed = null;
         progress.unbind();
         webReady = false;
+        if (previous == null) return;
+        try {
+            previous.release();
+        } catch (RuntimeException failure) {
+            // Both engines attempt every teardown step even on a faulty device.
+            Diagnostics.session.record(previous instanceof PlayerNative
+                    ? Diagnostics.Failure.MEDIA3 : Diagnostics.Failure.WEBVIEW);
+        }
     }
 
     boolean retryLower() {
         if (nativeVideo == null) return false;
         try {
-            return nativeVideo.retryLower();
+            if (!nativeVideo.retryLower()) return false;
+            wake();
+            return true;
         } catch (RuntimeException unavailable) {
             // A failed decoder may require a fresh player for the next URL.
             return false;
@@ -95,7 +108,10 @@ final class PlayerOutput implements PlayerWeb.Listener {
     }
 
     void seek(long target) {
-        if (nativeVideo != null) nativeVideo.seek(target);
+        if (nativeVideo != null) {
+            nativeVideo.seek(target);
+            wake();
+        }
         if (embed != null) embed.seek(target);
     }
 
@@ -106,6 +122,7 @@ final class PlayerOutput implements PlayerWeb.Listener {
         if (embed != null) embed.setPlaying(active);
         if (nativeVideo == null) return false;
         nativeVideo.setPlaying(active);
+        wake();
         return !progress.confirmed() || active && nativeVideo.waitingForFrame();
     }
 
@@ -120,18 +137,27 @@ final class PlayerOutput implements PlayerWeb.Listener {
     }
 
     private void timedOut() {
+        if (!active()) return;
         // A frame can arrive between the last poll and the deadline.
         if (nativeVideo != null && (!progress.playing() || nativeVideo.ready() || nativeVideo.ended())) return;
         host.fallback(R.string.player_failed);
     }
 
+    private void wake() {
+        main.removeCallbacks(tick);
+        if (active()) main.post(tick);
+    }
+
     private void poll() {
-        main.postDelayed(tick, POLL_MS);
+        if (!active()) return;
+        long delay = progress.pollDelay(nativeVideo != null, webReady && needsPlayButton());
+        if (delay == 0) return;
+        // Releasing or replacing the player during this sample cancels this specific next tick.
+        main.postDelayed(tick, delay);
         if (embed != null) {
             embed.poll();
             return;
         }
-        if (nativeVideo == null) return;
         if (nativeVideo.failed()) {
             host.nativeFailure(nativeVideo.transportFailed(), nativeVideo.staleLink());
         } else if (nativeVideo.ready() || nativeVideo.ended() || progress.confirmed()) {
@@ -139,10 +165,11 @@ final class PlayerOutput implements PlayerWeb.Listener {
         }
     }
 
-    @Override public void found(Stream frame) { host.resolveFrame(frame); }
-    @Override public boolean direct(Stream media) { return host.useDirect(media); }
+    @Override public void found(Stream frame) { if (active()) host.resolveFrame(frame); }
+    @Override public boolean direct(Stream media) { return active() && host.useDirect(media); }
 
     @Override public void loaded() {
+        if (!active()) return;
         webReady = true;
         screen.status.setVisibility(View.GONE);
         if (progress.confirmed()) return;
@@ -151,22 +178,27 @@ final class PlayerOutput implements PlayerWeb.Listener {
     }
 
     @Override public void ad() {
-        progress.ad();
+        if (!active()) return;
+        // A transient nested frame cancels the timeout. Restore only the remaining time.
+        boolean first = !progress.inAd();
+        long now = SystemClock.uptimeMillis();
+        armTimeout(Math.max(0, progress.adDeadline(now) - now));
+        if (!first) return;
         screen.options.close();
         screen.intro.dismiss();
         screen.upNext.show(0);
         screen.controls.dismiss();
-        // Some ad breaks span two spots before the first episode frame.
-        if (!progress.confirmed()) armTimeout(AD_BREAK_MS);
     }
 
-    @Override public void nested() { clearTimeout(); }
+    @Override public void nested() { if (active()) clearTimeout(); }
 
     @Override public void failed(boolean denied) {
-        host.fallback(denied ? R.string.player_access_denied : R.string.player_failed);
+        if (active()) host.fallback(denied ? R.string.player_access_denied : R.string.player_failed);
     }
 
     @Override public void video(long time, long duration, boolean playing, boolean ended) {
+        if (!active()) return;
+        if (progress.inAd()) clearTimeout();
         host.sample(time, duration, playing, ended);
     }
 }
