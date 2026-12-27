@@ -3,6 +3,6 @@
     <string name="route_check">Try %1$s?</string>
     <string name="route_loading">Looking for this episode on %1$s…</string>
     <string name="route_other">Another source</string>
-    <string name="route_confirm">Season %1$d, episode %2$d exists on this site. The episode cut, numbering or dub may differ. Play this version?</string>
+    <string name="route_confirm">This site has season %1$d, episode %2$d. The cut, numbering or dub may differ. Play this version?</string>
     <string name="route_skip">Skip</string>
 </resources>

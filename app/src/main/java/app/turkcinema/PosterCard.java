@@ -109,6 +109,7 @@ final class PosterCard extends LinearLayout {
     }
 
     void highlight(boolean focused) {
-        border.setAlpha(focused ? 255 : 0);
+        int opacity = focused ? 255 : 0;
+        if (border.getAlpha() != opacity) border.setAlpha(opacity);
     }
 }

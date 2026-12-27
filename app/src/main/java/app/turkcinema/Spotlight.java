@@ -71,14 +71,18 @@ final class Spotlight extends FrameLayout {
         requestLayout();
     }
 
+    private static void label(TextView view, String value) {
+        if (!TextUtils.equals(view.getText(), value)) view.setText(value);
+    }
+
     void show(Show item, String message) {
         host.app.posters.bind(art, item);
-        meta.setText(item == null ? "" : ShowText.metadata(item,host.library.language()));
-        title.setText(item == null ? host.getString(R.string.app_name) : item.title);
+        label(meta, item == null ? "" : ShowText.metadata(item, host.library.language()));
+        label(title, item == null ? host.getString(R.string.app_name) : item.title);
         Library.Record record = item == null ? null : host.library.last(item);
         String description = item == null ? message : item.description;
         if (description.isEmpty())
             description = host.getString(host.touchMode() ? R.string.touch_details_hint : R.string.details_hint);
-        summary.setText(record == null ? description : ShowText.progress(host, record));
+        label(summary, record == null ? description : ShowText.progress(host, record));
     }
 }

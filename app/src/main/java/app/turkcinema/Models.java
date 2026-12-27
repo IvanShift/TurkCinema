@@ -16,6 +16,7 @@ public final class Models {
 
     public static final class Show {
         public final String source, url, title, poster, description, year, genres, originalTitle, cast;
+        private final String id;
 
         public Show(String source, String url, String title, String poster, String description,
                     String year, String genres) {
@@ -33,12 +34,19 @@ public final class Models {
             this.genres = genres;
             this.originalTitle = originalTitle;
             this.cast = cast;
+            id = stableId(source, url);
         }
 
         private static final Pattern ARTICLE = Pattern.compile("/(\\d+)(?:-[^/]*)?\\.html?$");
 
-        public String id() {
-            String stable = url.split("[?#]", 2)[0];
+        public String id() { return id; }
+
+        // Each immutable card is compared by several lists and during every focus change.
+        private static String stableId(String source, String url) {
+            int query = url.indexOf('?'), fragment = url.indexOf('#');
+            int end = query < 0 ? url.length() : query;
+            if (fragment >= 0) end = Math.min(end, fragment);
+            String stable = url.substring(0, end);
             String www = "https://www." + source + "/";
             if (stable.startsWith(www)) stable = "https://" + source + "/" + stable.substring(www.length());
             Matcher article = ARTICLE.matcher(stable);

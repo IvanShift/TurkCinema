@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="variant_follow">Follow on all %1$d sites</string>
+    <string name="variant_follow">Follow on all sites (%1$d)</string>
     <string name="variant_resume">Resume from %1$s</string>
     <string name="variant_warning">Use the saved position from %1$s on %2$s? Episode numbering and editing may differ.</string>
 </resources>

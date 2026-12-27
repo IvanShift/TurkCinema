@@ -1,4 +1,4 @@
-# Turk Cinema · first release plan
+# Turk Cinema · release plan
 
 Make it easy to find a series, resume an episode and move to the next one from a sofa. All the main actions must be reachable with a directional pad, OK and Back. Support Android TV and TV boxes running Android 9 (API 28) or later on a 16∶9 screen.
 
@@ -45,7 +45,7 @@ See the [technical plan](docs/superpowers/plans/2026-12-26-turk-cinema.md), [And
 
 ## Release roadmap
 
-The [0.10 to 1.0 delivery plan](docs/superpowers/plans/2026-12-27-roadmap-to-1.0.md) lists the next releases, acceptance checks and the GitHub publication procedure.
+The [0.10 to 1.0 delivery plan](docs/superpowers/plans/2026-12-27-roadmap-to-1.0.md) records each milestone and its acceptance checks. [Release notes](docs/releases) describe the shipped features in Russian and English.
 
 ### 0.6 — Catalogue and episode updates
 

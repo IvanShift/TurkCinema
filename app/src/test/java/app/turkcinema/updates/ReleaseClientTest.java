@@ -77,6 +77,16 @@ public class ReleaseClientTest {
         assertNull(check(DATA.replace("v0.1", "v0.1-beta"), "0.0"));
     }
 
+    @Test public void stableReleaseUpgradesAllPreviousFeatureVersions() throws Exception {
+        String stable = DATA.replace("0.1", "1.0");
+        for (int minor = 9; minor <= 19; minor++) {
+            Release update = check(stable, "0." + minor);
+            assertEquals("1.0", update.version);
+        }
+        assertNull(check(stable, "1.0"));
+        assertNull(check(stable, "1.0.1"));
+    }
+
     @Test public void ignoresOverflowAndRejectsInvalidInstalledVersion() throws Exception {
         assertNull(check(DATA.replace("v0.1", "v999999999999999999999.1"), "0.0"));
         assertThrows(IOException.class, () -> check(DATA, "unknown"));

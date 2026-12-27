@@ -19,7 +19,7 @@ final class Feed {
     private final CinemaApp app;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Catalog.Session session = new Catalog.Session();
-    private final Runnable changed;
+    private final FeedRefresh redraw;
     private final Map<String,Show> opened = new HashMap<>();
     private Sources catalogOwner;
     private List<Show> catalog = Collections.emptyList();
@@ -30,7 +30,8 @@ final class Feed {
     Feed(CinemaApp app, Library library, Runnable changed) {
         this.app = app;
         this.library = library;
-        this.changed = changed;
+        // Cache hits and network responses arrive independently. Paint a burst together.
+        redraw = new FeedRefresh(task -> main.postDelayed(task, 40), main::removeCallbacks, changed);
     }
 
     void start(String query) {
@@ -47,6 +48,7 @@ final class Feed {
     }
 
     void cancel() {
+        redraw.cancel();
         if (catalogOwner != app.sources) {
             catalog = Collections.emptyList();
             opened.clear();
@@ -131,7 +133,7 @@ final class Feed {
                         if (session.current(request) && session.nextPage(site) == 1) {
                             local = SearchIndex.combine(sites.keySet(), local, known);
                             session.seed(site, preview.isEmpty() ? known : preview);
-                            changed.run();
+                            redraw.request();
                         }
                     });
                 }
@@ -148,7 +150,7 @@ final class Feed {
                 }
             }));
         }
-        changed.run();
+        redraw.now();
     }
 
     private void completed(int request, String site, boolean refresh, List<Show> shows, String error) {
@@ -161,6 +163,6 @@ final class Feed {
                 ? Diagnostics.Failure.DENIED : Diagnostics.Failure.CATALOGUE);
         status.put(site, error);
         remaining--;
-        changed.run();
+        redraw.request();
     }
 }
