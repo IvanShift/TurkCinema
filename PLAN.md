@@ -56,3 +56,7 @@ Follow the [touch and site address plan](docs/superpowers/plans/2026-12-27-touch
 ### 0.8 — Optional proxy settings
 
 Follow the [optional proxy plan](docs/superpowers/plans/2026-12-27-proxy.md). Keep proxy use off by default. Apply the selected endpoint to catalogue requests, posters, Media3 and updates. Require WebView override support for embedded playback while using a proxy. Explain external player limitations. Verify routing with controlled test proxies on Android 9 and a newer Android release.
+
+### 0.9 — Adaptive poster layouts
+
+Follow the [poster layout plan](docs/superpowers/plans/2026-12-27-poster-layouts.md). Default to large cards in mixed rows and allow four layouts with two independent sizes. Use source hints and locally measured images to render the catalogue without waiting for downloads. Check navigation and touch controls on Android 9.

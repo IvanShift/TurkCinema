@@ -17,6 +17,7 @@ final class Library {
     private final SharedPreferences prefs, progress, stars;
     private static final String LANGUAGE = "language";
     private static final String INPUT = "inputMode", ADDRESS = "address:";
+    private static final String POSTER_MODE = "posterMode", POSTER_SIZE = "posterSize";
     private static final String PROXY = "proxy";
     private static final String SOURCES = "enabledSources";
     private static final String BASELINE = "baseline:", LATEST = "latest:", PLAYED = "played:";
@@ -46,6 +47,23 @@ final class Library {
     void language(String locale) { prefs.edit().putString(LANGUAGE, locale).apply(); }
     InputMode inputMode() { return InputMode.read(prefs.getString(INPUT, "")); }
     void inputMode(InputMode mode) { prefs.edit().putString(INPUT, mode.name()).apply(); }
+
+    private <T extends Enum<T>> T enumPreference(String key, T fallback) {
+        try {
+            return Enum.valueOf(fallback.getDeclaringClass(), prefs.getString(key, fallback.name()));
+        } catch (IllegalArgumentException | ClassCastException invalid) {
+            return fallback;
+        }
+    }
+
+    PosterStyle posterStyle() {
+        return new PosterStyle(enumPreference(POSTER_MODE, PosterStyle.Mode.MIXED),
+                enumPreference(POSTER_SIZE, PosterStyle.Size.LARGE));
+    }
+
+    void posterStyle(PosterStyle style) {
+        prefs.edit().putString(POSTER_MODE, style.mode.name()).putString(POSTER_SIZE, style.size.name()).apply();
+    }
 
     ProxySettings proxy() {
         ProxySettings saved = ProxySettings.parse(prefs.getString(PROXY, null));

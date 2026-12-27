@@ -60,7 +60,20 @@ Web playback and some dynamic episode lookups require Android System WebView wit
 | TurkishTV with Kodik | Wait for the play button to appear, then press OK once to start the episode. |
 | Playing | OK pauses or resumes. Left and right seek by ten seconds. Hold for longer jumps. |
 | Player menu | Up or down opens options. Choose Quality to select a resolution when available. Player switches between available playback options. Back closes the menu, then returns to the show. |
-| Settings | Change language, autoplay, default player or video ad filtering. Check for updates, toggle automatic checks or view the controls. |
+| Settings | Change language, autoplay, default player, ad filtering and catalogue appearance. Check for updates or view the controls. |
+
+## Choose a poster layout
+
+Open **Settings → Catalogue layout**. Your choice applies to Home, Search, Favorites and History. **Settings → Card size** independently selects **Large** (default) or **Compact** for any layout.
+
+| Layout | How the cards fit |
+| --- | --- |
+| Mixed row (default) | Landscape covers take two slots and portrait covers take one. Shows stay in feed order. |
+| Separate rows | Landscape and portrait rows alternate, keeping the order within each group. |
+| Uniform width | Every card has the same width. Landscape covers leave room for a larger title and the year when available. |
+| Dense grid | A narrower slot fits more shows per row while retaining mixed widths and feed order. |
+
+The app uses the measured size of a poster when available. For unfamiliar artwork it uses the majority orientation of at least three distinct posters from that site, falling back to the source hint. The last 512 measurements are kept locally. Images load without moving the selection. The next layout can use the new measurements. Press Left or Right to move within a row and Up or Down to stay near the same horizontal position.
 
 ## Manage viewing history
 

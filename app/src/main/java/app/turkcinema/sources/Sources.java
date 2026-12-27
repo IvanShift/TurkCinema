@@ -109,7 +109,12 @@ public final class Sources {
 
     public String posterUrl(Show show) {
         SourceAdapter site = adapters.get(show.source);
-        return site == null ? "" : site.address().poster(show.poster);
+        return site == null || show.poster == null ? "" : site.address().poster(show.poster);
+    }
+
+    public boolean widePosters(String source) {
+        SourceAdapter site = adapters.get(source);
+        return site != null && site.widePosters();
     }
 
     public static Map<String, String> sites() {

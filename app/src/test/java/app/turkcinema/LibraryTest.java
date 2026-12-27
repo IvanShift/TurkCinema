@@ -105,6 +105,44 @@ public class LibraryTest {
         assertEquals(7000, library.last(show).position);
     }
 
+    @Test public void existingInstallDefaultsToMixedRowsWithLargeCards() {
+        library.inputMode(InputMode.REMOTE);
+        PosterStyle style = library.posterStyle();
+        assertEquals(PosterStyle.Mode.MIXED, style.mode);
+        assertEquals(PosterStyle.Size.LARGE, style.size);
+        assertEquals(InputMode.REMOTE, library.inputMode());
+    }
+
+    @Test public void layoutAndSizePersistIndependentlyAcrossRestarts() {
+        library.inputMode(InputMode.TOUCH);
+        library.posterStyle(library.posterStyle().selectMode(1));
+        Library reopened = new Library(settings, progress, stars);
+        assertEquals(PosterStyle.Mode.SEPARATE, reopened.posterStyle().mode);
+        assertEquals(PosterStyle.Size.LARGE, reopened.posterStyle().size);
+        reopened.posterStyle(reopened.posterStyle().selectSize(1));
+        PosterStyle compact = new Library(settings, progress, stars).posterStyle();
+        assertEquals(PosterStyle.Mode.SEPARATE, compact.mode);
+        assertEquals(PosterStyle.Size.COMPACT, compact.size);
+        library.posterStyle(compact.selectMode(3));
+        assertEquals("DENSE", settings.getString("posterMode", null));
+        assertEquals("COMPACT", settings.getString("posterSize", null));
+        assertEquals(InputMode.TOUCH, library.inputMode());
+    }
+
+    @Test public void unknownLayoutKeepsCompactCards() {
+        settings.edit().putString("posterMode", "UNKNOWN").putString("posterSize", "COMPACT").apply();
+        PosterStyle style = library.posterStyle();
+        assertEquals(PosterStyle.Mode.MIXED, style.mode);
+        assertEquals(PosterStyle.Size.COMPACT, style.size);
+    }
+
+    @Test public void malformedSizeKeepsUniformLayout() {
+        settings.edit().putString("posterMode", "UNIFORM").putLong("posterSize", 1L).apply();
+        PosterStyle style = library.posterStyle();
+        assertEquals(PosterStyle.Mode.UNIFORM, style.mode);
+        assertEquals(PosterStyle.Size.LARGE, style.size);
+    }
+
     @Test public void proxyIsOptInAndCanBeRemovedWithoutLosingOtherSettings() {
         assertFalse(library.proxy().enabled());
         library.inputMode(InputMode.TOUCH);

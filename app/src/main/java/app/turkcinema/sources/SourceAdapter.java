@@ -20,6 +20,7 @@ interface SourceAdapter {
     default String domain() { return address().host; }
     String name();
     default boolean paged() { return true; }
+    default boolean widePosters() { return false; }
     String catalogUrl(int page);
     String searchUrl(String query, int page);
     List<Show> catalog(Document doc) throws IOException;

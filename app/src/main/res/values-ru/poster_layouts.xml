@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="poster_layout">Вид каталога</string>
+    <string name="poster_mixed">Смешанный ряд</string>
+    <string name="poster_separate">Отдельные ряды</string>
+    <string name="poster_uniform">Одинаковая ширина</string>
+    <string name="poster_dense">Плотная сетка</string>
+    <string name="poster_size">Размер карточек</string>
+    <string name="poster_large">Крупные</string>
+    <string name="poster_compact">Компактные</string>
+</resources>

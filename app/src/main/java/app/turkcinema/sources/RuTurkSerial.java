@@ -22,6 +22,8 @@ final class RuTurkSerial extends DleSite {
 
     RuTurkSerial(SiteAddress address) { super(address, "RuTurkSerial"); }
 
+    @Override public boolean widePosters() { return true; }
+
     @Override String links(Document doc) {
         // The same layout is reused for actors and news, but only shows have episode ranges.
         return "article h3 a[href*=.html]";

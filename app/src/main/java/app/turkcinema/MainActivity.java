@@ -30,8 +30,8 @@ public final class MainActivity extends TvActivity {
     private LinearLayout filters;
     private String site = "", category = "", date = "";
     private boolean reset, firstResults, interacted;
-    private boolean historyHold;
-    private long historyPress = -1;
+    private boolean gridHold;
+    private long gridPress = -1;
     private List<Show> raw = Collections.emptyList();
 
     @Override protected void onCreate(Bundle state) {
@@ -48,15 +48,7 @@ public final class MainActivity extends TvActivity {
         screen.addView(toolbar(), FILL, ui.dp(56));
         grid = new PosterGrid(this, item -> {
             if (!arrivals.view.hasFocus()) spotlight.show(item, "");
-        }, this::open);
-        grid.setOnItemLongClickListener((parent, view, position, id) -> {
-            if (tab != Tab.HISTORY) return false;
-            confirmRemoval((Show) parent.getItemAtPosition(position));
-            return true;
-        });
-        grid.setOnFocusChangeListener((v, focused) -> {
-            if (focused && grid.getSelectedItem() instanceof Show) spotlight.show((Show) grid.getSelectedItem(), "");
-        });
+        }, this::open, this::confirmRemoval);
         screen.addView(grid, new LinearLayout.LayoutParams(FILL,0,1));
         setContentView(screen);
         tabs.get(Tab.HOME).requestFocus();
@@ -320,6 +312,20 @@ public final class MainActivity extends TvActivity {
                 });
     }
 
+    private void addPosterSetting(TvUi.Menu menu, int title, int current,
+                                  java.util.function.IntFunction<PosterStyle> select, int... options) {
+        List<String> labels = new ArrayList<>();
+        for (int option : options) labels.add(getString(option));
+        menu.add(settingLabel(title, labels.get(current)), index ->
+                ui.choose(getString(title), labels, current, selected -> {
+                    if (selected != current) {
+                        library.posterStyle(select.apply(selected));
+                        render();
+                    }
+                    settings(index);
+                }));
+    }
+
     private void settings(int focused) {
         String language = "ru".equals(library.language()) ? "Русский" : "English";
         PlayerPreferences preferences = new PlayerPreferences(this);
@@ -361,6 +367,11 @@ public final class MainActivity extends TvActivity {
                     updates.onRouteChanged();
                     reloadSources(true);
                 }));
+        PosterStyle style = library.posterStyle();
+        addPosterSetting(menu, R.string.poster_layout, style.mode.ordinal(), style::selectMode,
+                R.string.poster_mixed, R.string.poster_separate, R.string.poster_uniform, R.string.poster_dense);
+        addPosterSetting(menu, R.string.poster_size, style.size.ordinal(), style::selectSize,
+                R.string.poster_large, R.string.poster_compact);
         List<String> modes = Arrays.asList(getString(R.string.input_auto), getString(R.string.input_remote),
                 getString(R.string.input_touch));
         int mode = library.inputMode().ordinal();
@@ -406,21 +417,23 @@ public final class MainActivity extends TvActivity {
 
     @Override protected boolean handleKeyEvent(KeyEvent e) {
         int code = e.getKeyCode();
-        if (tab == Tab.HISTORY && grid.hasFocus() && (code == KeyEvent.KEYCODE_DPAD_CENTER
+        if (grid.hasFocus() && (code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_BUTTON_A
                 || code == KeyEvent.KEYCODE_ENTER || code == KeyEvent.KEYCODE_NUMPAD_ENTER)) {
             // Some TV remotes deliver a long-press flag without a matching GridView callback.
             // Act on release so a held OK cannot also activate the confirmation dialog.
             if (e.getAction() == KeyEvent.ACTION_DOWN) {
                 interacted = true;
                 if (e.getRepeatCount() == 0) {
-                    historyPress = e.getDownTime();
-                    historyHold = false;
+                    gridPress = e.getDownTime();
+                    gridHold = false;
                 }
-                historyHold |= e.isLongPress();
-            } else if (e.getAction() == KeyEvent.ACTION_UP && e.getDownTime() == historyPress) {
-                historyPress = -1;
-                if (e.isCanceled() || !(grid.getSelectedItem() instanceof Show item)) return true;
-                if (historyHold || e.getEventTime() - e.getDownTime() >= ViewConfiguration.getLongPressTimeout())
+                gridHold |= e.isLongPress();
+            } else if (e.getAction() == KeyEvent.ACTION_UP && e.getDownTime() == gridPress) {
+                gridPress = -1;
+                Show item = grid.selectedShow();
+                if (e.isCanceled() || item == null) return true;
+                if (tab == Tab.HISTORY && (gridHold ||
+                        e.getEventTime() - e.getDownTime() >= ViewConfiguration.getLongPressTimeout()))
                     confirmRemoval(item);
                 else open(item);
             }
@@ -429,7 +442,7 @@ public final class MainActivity extends TvActivity {
         if (e.getAction() != KeyEvent.ACTION_DOWN) return super.handleKeyEvent(e);
         interacted = true;
         if (e.getKeyCode() == KeyEvent.KEYCODE_DPAD_UP) {
-            if (grid.hasFocus() && grid.getSelectedItemPosition() < grid.getNumColumns()) {
+            if (grid.hasFocus() && grid.getSelectedItemPosition() <= 0) {
                 return (online() ? source : libraryAction).requestFocus();
             }
             if ((filters.hasFocus() || resume.hasFocus()) && arrivals.focus()) return true;

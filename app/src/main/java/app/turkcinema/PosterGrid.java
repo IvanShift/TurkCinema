@@ -1,127 +1,164 @@
 package app.turkcinema;
 
 import android.view.Gravity;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.*;
+import android.widget.AbsListView;
+import android.widget.AdapterView;
+import android.widget.BaseAdapter;
+import android.widget.GridView;
+import android.widget.LinearLayout;
 
 import app.turkcinema.Models.Show;
-import java.util.Collections;
+import app.turkcinema.PosterRows.Cell;
+import app.turkcinema.PosterRows.Row;
 import java.util.List;
 import java.util.function.Consumer;
-import static app.turkcinema.TvUi.*;
+import static app.turkcinema.TvUi.FILL;
 
-/** A single focus target per poster. GridView handles scrolling and D-pad movement. */
+/** GridView recycles and scrolls whole rows. The horizontal anchor selects one card per row. */
 final class PosterGrid extends GridView {
     private final TvActivity host;
     private final TvUi ui;
     private final Cards cards = new Cards();
-    private final Consumer<Show> highlight;
-    private List<Show> entries = Collections.emptyList();
+    private final Consumer<Show> highlight, open, remove;
+    private PosterRows plan;
+    private int anchor;
     private boolean history;
 
-    PosterGrid(TvActivity host, Consumer<Show> highlight, Consumer<Show> open) {
+    PosterGrid(TvActivity host, Consumer<Show> highlight, Consumer<Show> open, Consumer<Show> remove) {
         super(host);
         this.host = host;
         this.ui = host.ui;
         this.highlight = highlight;
-        int width = host.getResources().getDisplayMetrics().widthPixels;
-        setNumColumns(host.touchMode() ? Math.max(5, Math.min(9, (width - ui.dp(60)) / ui.dp(165))) : 6);
-        setHorizontalSpacing(ui.dp(9));
+        this.open = open;
+        this.remove = remove;
+        setNumColumns(1);
         setVerticalSpacing(ui.dp(10));
         setPadding(ui.dp(33), ui.dp(5), ui.dp(33), ui.dp(20));
         setClipToPadding(false);
-        setGravity(Gravity.CENTER);
+        setGravity(Gravity.START);
         setVerticalScrollBarEnabled(false);
-        setDrawSelectorOnTop(true);
-        setSelector(ui.border());
+        setSelector(android.R.color.transparent);
         setAdapter(cards);
-        setOnItemClickListener((p,v,position,id) -> open.accept(entries.get(position)));
+        setOnFocusChangeListener((v, focused) -> refreshFocus());
         setOnItemSelectedListener(new OnItemSelectedListener() {
-            @Override public void onItemSelected(AdapterView<?> parent, View v, int pos, long id) {
-                if (pos >= 0 && pos < entries.size()) highlight.accept(entries.get(pos));
-            }
-            @Override public void onNothingSelected(AdapterView<?> parent) {}
+            @Override public void onItemSelected(AdapterView<?> parent, View v, int pos, long id) { refreshFocus(); }
+            @Override public void onNothingSelected(AdapterView<?> parent) { refreshFocus(); }
         });
+    }
+
+    Show selectedShow() {
+        Cell cell = plan == null ? null : plan.at(getSelectedItemPosition(), anchor);
+        return cell == null ? null : cell.show;
+    }
+
+    private void refreshFocus() {
+        if (plan == null) return;
+        Cell selected = hasFocus() ? plan.at(getSelectedItemPosition(), anchor) : null;
+        for (int i = 0; i < getChildCount(); i++) {
+            LinearLayout row = (LinearLayout) getChildAt(i);
+            for (int j = 0; j < row.getChildCount(); j++) {
+                PosterCard card = (PosterCard) row.getChildAt(j);
+                card.highlight(selected != null && card.getTag() == selected);
+            }
+        }
+        if (selected != null) highlight.accept(selected.show);
+    }
+
+    @Override public boolean onKeyDown(int key, KeyEvent event) {
+        if (key == KeyEvent.KEYCODE_DPAD_LEFT || key == KeyEvent.KEYCODE_DPAD_RIGHT) {
+            Cell cell = plan == null ? null : plan.at(getSelectedItemPosition(), anchor);
+            if (cell == null) return super.onKeyDown(key, event);
+            List<Cell> cells = plan.rows.get(cell.row).cells;
+            int next = cells.indexOf(cell) + (key == KeyEvent.KEYCODE_DPAD_LEFT ? -1 : 1);
+            if (next >= 0 && next < cells.size()) {
+                anchor = cells.get(next).center();
+                refreshFocus();
+            }
+            return true;
+        }
+        return super.onKeyDown(key, event);
+    }
+
+    @Override protected void onSizeChanged(int w, int h, int oldW, int oldH) {
+        super.onSizeChanged(w, h, oldW, oldH);
+        if (w > 0 && plan != null && plan.width != contentWidth() && !plan.entries.isEmpty())
+            post(() -> update(plan.entries, history, false));
+    }
+
+    private int contentWidth() {
+        int width = getWidth() > 0 ? getWidth() : getResources().getDisplayMetrics().widthPixels;
+        return width - getPaddingLeft() - getPaddingRight();
     }
 
     void update(List<Show> shows, boolean history, boolean reset) {
         int pos = reset ? 0 : TvUi.cursor(this);
         int offset = reset ? 0 : TvUi.offset(this);
-        String keep = pos < 0 || pos >= entries.size() || reset ? "" : entries.get(pos).id();
-        entries = shows;
+        Cell old = reset || plan == null ? null : plan.at(pos, anchor);
         this.history = history;
+        PosterStyle style = host.library.posterStyle();
+        int width = contentWidth();
+        boolean reuse = !reset && plan != null && plan.matches(shows, style, width);
+        if (!reuse) plan = new PosterRows(shows, host.app.posters::wide, style,
+                width, getResources().getDisplayMetrics().density);
+        Cell kept = old == null || reuse ? old : plan.find(old.show.id());
+        if (reset) anchor = 0;
+        if (kept != null) {
+            pos = kept.row;
+            if (plan.at(pos, anchor) != kept) anchor = kept.center();
+        }
         cards.notifyDataSetChanged();
         if (shows.isEmpty()) return;
-        for (int i = 0; i < shows.size(); i++) if (shows.get(i).id().equals(keep)) { pos = i; break; }
-        pos = Math.max(0, Math.min(shows.size() - 1, pos));
+        pos = Math.max(0, Math.min(cards.getCount() - 1, pos));
         TvUi.restore(this, pos, offset);
-        highlight.accept(shows.get(pos));
+        highlight.accept(plan.at(pos, anchor).show);
     }
 
     private final class Cards extends BaseAdapter {
-        @Override public int getCount() { return entries.size(); }
-        @Override public Show getItem(int pos) { return entries.get(pos); }
+        @Override public int getCount() { return plan == null ? 0 : plan.rows.size(); }
+        @Override public Row getItem(int pos) { return plan.rows.get(pos); }
         @Override public long getItemId(int pos) { return pos; }
+
         @Override public View getView(int position, View recycled, ViewGroup parent) {
-            Card view = recycled == null ? new Card() : (Card) recycled;
-            view.bind(getItem(position));
-            return view;
-        }
-    }
-
-    private final class Card extends LinearLayout {
-        private final TextView title = ui.line("", 14, TEXT, true);
-        private final TextView subtitle = ui.line("", 12, MUTED, false);
-        private final TextView fallback = ui.text("", 20, MINT, true);
-        private final ImageView image = ui.poster(BG, 7, fallback);
-        private final TextView star = ui.line("♥", 16, MINT, true);
-        private final TextView fresh = ui.line(host.getString(R.string.episode_badge), 12, BG, true);
-        private final ProgressBar progress = new ProgressBar(host, null, android.R.attr.progressBarStyleHorizontal);
-
-        Card() {
-            super(host);
-            setLayoutParams(new AbsListView.LayoutParams(FILL, ui.dp(220)));
-            setOrientation(VERTICAL);
-            setBackground(ui.box(PANEL, 10, 0));
-            setClipToOutline(true);
-            // Let the artwork use the space left by the caption without overlapping it.
-            FrameLayout cover = new FrameLayout(host);
-            cover.setPadding(ui.dp(4), ui.dp(4), ui.dp(4), 0);
-            cover.addView(image, FILL, FILL);
-            fallback.setGravity(Gravity.CENTER);
-            fallback.setMaxLines(3);
-            cover.addView(fallback, FILL, FILL);
-            addView(cover, new LayoutParams(FILL, 0, 1f));
-            LinearLayout label = ui.column();
-            label.setPadding(ui.dp(9),ui.dp(6),ui.dp(8),ui.dp(3));
-            fresh.setBackground(ui.box(MINT, 5, 0));
-            fresh.setGravity(Gravity.CENTER);
-            fresh.setPadding(ui.dp(5), 0, ui.dp(5), 0);
-            label.addView(fresh, WRAP, ui.dp(20));
-            label.addView(title);
-            LinearLayout info = ui.row();
-            info.addView(subtitle, ui.weight());
-            info.addView(star);
-            label.addView(info);
-            addView(label, FILL, WRAP);
-            progress.setMax(1000);
-            addView(progress, FILL, ui.dp(5));
-        }
-
-        void bind(Show item) {
-            fallback.setText(item.title);
-            host.app.posters.bind(image, item);
-            title.setText(item.title);
-            star.setVisibility(host.library.favorite(item) ? VISIBLE : INVISIBLE);
-            boolean pending = host.library.newEpisode(item) != null;
-            fresh.setVisibility(pending ? VISIBLE : GONE);
-            Library.Record last = host.library.last(item);
-            subtitle.setText(history && last != null ? ShowText.shortProgress(host, last) : ShowText.source(item));
-            progress.setVisibility(last != null && last.duration > 0 ? VISIBLE : INVISIBLE);
-            if (last != null && last.duration > 0)
-                progress.setProgress(last.completed ? 1000 : (int)(1000d * last.position / last.duration));
-            setContentDescription(item.title + ", " + subtitle.getText() + (pending ? ", " + fresh.getText() : ""));
+            LinearLayout line = recycled == null ? ui.row() : (LinearLayout) recycled;
+            Row row = getItem(position);
+            // Keep a full focused card on screen even when new episodes take up a toolbar row.
+            int available = getHeight() - getPaddingTop() - getPaddingBottom() - ui.dp(54);
+            int art = Math.min(row.artHeight, available > 0 ? available : row.artHeight);
+            // GridView marks the first measured row for attachment in its layout params.
+            // Replacing them on reuse leaves that row drawn but detached on Android 9.
+            int height = art + ui.dp(54);
+            if (recycled == null) line.setLayoutParams(new AbsListView.LayoutParams(FILL, height));
+            else line.getLayoutParams().height = height;
+            Cell focus = hasFocus() ? plan.at(getSelectedItemPosition(), anchor) : null;
+            for (int i = 0; i < row.cells.size(); i++) {
+                Cell cell = row.cells.get(i);
+                PosterCard card = (PosterCard) line.getChildAt(i);
+                if (card == null) {
+                    card = new PosterCard(host);
+                    card.setOnClickListener(v -> open.accept(((Cell) v.getTag()).show));
+                    card.setOnLongClickListener(v -> {
+                        if (!history) return false;
+                        remove.accept(((Cell) v.getTag()).show);
+                        return true;
+                    });
+                    line.addView(card);
+                }
+                card.setTag(cell);
+                card.setLongClickable(history);
+                card.setVisibility(VISIBLE);
+                LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(cell.width, FILL);
+                if (i > 0) params.leftMargin = plan.gap;
+                card.setLayoutParams(params);
+                int imageHeight = Math.min(art - ui.dp(4), plan.imageHeight(cell.width, true));
+                card.bind(cell.show, history, cell.expanded, imageHeight);
+                card.highlight(cell == focus);
+            }
+            for (int i = row.cells.size(); i < line.getChildCount(); i++)
+                line.getChildAt(i).setVisibility(GONE);
+            return line;
         }
     }
 }
