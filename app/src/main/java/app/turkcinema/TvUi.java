@@ -3,6 +3,7 @@ package app.turkcinema;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.res.ColorStateList;
+import android.graphics.Bitmap;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.StateListDrawable;
@@ -11,6 +12,7 @@ import android.view.Gravity;
 import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.GridView;
+import android.widget.ImageView;
 import android.widget.TextView;
 
 import java.util.ArrayList;
@@ -35,6 +37,21 @@ final class TvUi {
     }
 
     int dp(float value) { return Math.round(value * density); }
+
+    /** Poster titles can touch any edge. Reserve cropping for the decorative backdrop. */
+    ImageView poster(int background, int radius, View placeholder) {
+        ImageView image = new ImageView(host) {
+            @Override public void setImageBitmap(Bitmap bitmap) {
+                super.setImageBitmap(bitmap);
+                // A recycled card can receive a cached image, a reset, or a later download.
+                if (placeholder != null) placeholder.setVisibility(bitmap == null ? VISIBLE : GONE);
+            }
+        };
+        image.setBackground(box(background, radius, 0));
+        image.setClipToOutline(true);
+        image.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        return image;
+    }
 
     LinearLayout row() {
         LinearLayout line = new LinearLayout(host);

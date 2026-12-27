@@ -20,8 +20,8 @@ The release environment assumes a single trusted maintainer. Before granting wri
 
 ## Subsequent releases
 
-1. On main, increment `versionCode` and set `versionName` in [app/build.gradle](../app/build.gradle). For example, use code 11 and name `0.9`. The Settings title and the updater read the same value.
-2. Write `docs/releases/v0.9.md` using the [bilingual release notes](releases/v0.8.md) as a guide. Commit the changes and create an annotated tag.
+1. On main, increment `versionCode` and set `versionName` in [app/build.gradle](../app/build.gradle). For example, use code 12 and name `0.9`. The Settings title and the updater read the same value.
+2. Write `docs/releases/v0.9.md` using the [bilingual release notes](releases/v0.8.1.md) as a guide. Commit the changes and create an annotated tag.
 3. Publish the tag from a clean checkout. The setup option is only needed when first configuring the original key.
 
 ```powershell

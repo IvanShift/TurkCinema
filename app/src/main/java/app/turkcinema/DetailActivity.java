@@ -69,10 +69,7 @@ public final class DetailActivity extends TvActivity {
         screen.setPadding(ui.dp(38), ui.dp(30), ui.dp(38), ui.dp(12));
         LinearLayout top = ui.row();
         top.setGravity(Gravity.TOP);
-        ImageView poster = new ImageView(this);
-        poster.setBackground(ui.box(PANEL,12,0));
-        poster.setClipToOutline(true);
-        poster.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        ImageView poster = ui.poster(PANEL, 12, null);
         app.posters.bind(poster, item);
         top.addView(poster, ui.dp(171), ui.dp(249));
         ui.gap(top,26);

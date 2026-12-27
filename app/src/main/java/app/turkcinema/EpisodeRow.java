@@ -90,10 +90,7 @@ final class EpisodeRow {
         row.setFocusable(true);
         row.setTag(show.id());
         row.setPadding(ui.dp(5), 0, ui.dp(9), 0);
-        ImageView poster = new ImageView(host);
-        poster.setBackground(ui.box(BG, 5, 0));
-        poster.setClipToOutline(true);
-        poster.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        ImageView poster = ui.poster(BG, 5, null);
         host.app.posters.bind(poster, show);
         row.addView(poster, ui.dp(34), ui.dp(48));
         ui.gap(row, 10);
