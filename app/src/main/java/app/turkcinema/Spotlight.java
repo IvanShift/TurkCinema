@@ -115,18 +115,18 @@ final class Spotlight extends FrameLayout {
         super.onDetachedFromWindow();
     }
 
-    void show(Show item, String message) {
-        show(item, message, false);
+    void show(Show item, String message, ShowGroups groups) {
+        show(item, message, false, groups);
     }
 
-    void shelf(HomeLayout.Row row, Show item) {
-        show(item, "", row == HomeLayout.Row.CONTINUE);
+    void shelf(HomeLayout.Row row, Show item, ShowGroups groups) {
+        show(item, "", row == HomeLayout.Row.CONTINUE, groups);
     }
 
     private void updateArtwork(Show previous, Show item) {
         if (art == null) return;
         if (item == null || previous == null) preview.now();
-        else if (!item.id().equals(previous.id()) || !item.poster.equals(previous.poster)) {
+        else if (!ShowGroups.sameArtwork(previous, item)) {
             host.app.posters.detach(art);
             preview.afterIdle();
         } else if (art.getDrawable() == null) {
@@ -135,11 +135,11 @@ final class Spotlight extends FrameLayout {
         }
     }
 
-    private void show(Show item, String message, boolean continuing) {
+    private void show(Show item, String message, boolean continuing, ShowGroups groups) {
         // Text follows every key. Avoid uploading a large preview for each card passed on a held key.
         Show previous = selection;
-        selection = item;
-        updateArtwork(previous, item);
+        selection = groups == null ? item : groups.artwork(item);
+        updateArtwork(previous, selection);
         label(meta, item == null ? "" : ShowText.metadata(item, host.library.language()));
         label(title, item == null ? host.getString(R.string.app_name) : item.title);
         Library.Record record = item == null ? null : host.library.last(item);

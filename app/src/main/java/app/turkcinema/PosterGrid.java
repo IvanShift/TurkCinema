@@ -103,7 +103,7 @@ final class PosterGrid extends GridView {
         int next = backwards ? getFirstVisiblePosition() - 1 : getLastVisiblePosition() + 1;
         if (next < 0 || next >= plan.rows.size()) return;
         Row row = plan.rows.get(next);
-        for (Cell cell : row.cells) host.app.posters.prefetch(cell.show, cell.width, row.artHeight);
+        for (Cell cell : row.cells) host.app.posters.prefetch(groups.artwork(cell.show), cell.width, row.artHeight);
     }
 
     Show selectedShow() {
@@ -158,7 +158,7 @@ final class PosterGrid extends GridView {
         PosterStyle style = host.library.posterStyle();
         int width = contentWidth();
         boolean reuse = !reset && plan != null && plan.matches(shows, style, width);
-        if (!reuse) plan = new PosterRows(shows, host.app.posters::wide, style,
+        if (!reuse) plan = new PosterRows(shows, item -> host.app.posters.wide(groups.artwork(item)), style,
                 width, getResources().getDisplayMetrics().density);
         if (old != null && plan.canPatch(previous) && cards.refreshVisible(previous)) {
             highlight.accept(plan.at(pos, anchor).show);

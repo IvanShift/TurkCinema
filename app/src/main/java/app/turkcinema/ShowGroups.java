@@ -167,6 +167,24 @@ final class ShowGroups {
         return group == null ? Collections.singletonList(show) : group.variants;
     }
 
+    /** Borrow only the image from a confirmed alternative. Navigation keeps the selected page. */
+    Show artwork(Show show) {
+        if (show == null || hasPoster(show)) return show;
+        for (Show variant : variants(show)) {
+            if (hasPoster(variant)) return variant;
+        }
+        return show;
+    }
+
+    private static boolean hasPoster(Show show) {
+        return show.poster != null && !show.poster.isEmpty();
+    }
+
+    static boolean sameArtwork(Show a, Show b) {
+        return a == b || a != null && b != null && a.source.equals(b.source)
+                && Objects.equals(a.poster, b.poster);
+    }
+
     Show latest(Show show) {
         Group group = byId.get(show.id());
         return group == null ? null : group.latest;

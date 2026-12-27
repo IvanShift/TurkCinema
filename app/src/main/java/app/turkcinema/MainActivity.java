@@ -64,7 +64,8 @@ public final class MainActivity extends TvActivity {
         spotlight = new Spotlight(this);
         screen.addView(spotlight, FILL, ui.dp(142));
         navigation = new ShowNavigation(this, feed, this::search, this::afterHide);
-        shelves = new HomeShelves(this, this::openShelf, spotlight::shelf, this::continueMenu);
+        shelves = new HomeShelves(this, this::openShelf,
+                (row, item) -> spotlight.shelf(row, item, shelves.groups(row)), this::continueMenu);
         home = new HomeSettings(this, () -> {
             configureShelves();
             render();
@@ -73,7 +74,7 @@ public final class MainActivity extends TvActivity {
         screen.addView(shelves.view, FILL, WRAP);
         screen.addView(toolbar(), FILL, ui.dp(56));
         grid = new PosterGrid(this, item -> {
-            if (!shelves.view.hasFocus()) spotlight.show(item, "");
+            if (!shelves.view.hasFocus()) spotlight.show(item, "", groups);
         }, this::openPoster, this::historyActions);
         screen.addView(grid, new LinearLayout.LayoutParams(FILL,0,1));
         setContentView(screen);
@@ -288,7 +289,7 @@ public final class MainActivity extends TvActivity {
         grid.updateGroups(groups, tab == Tab.HISTORY, reset || !interacted);
         reset = false;
         if (items.isEmpty()) {
-            if (!shelves.view.hasFocus()) spotlight.show(null, getString(emptyMessage()));
+            if (!shelves.view.hasFocus()) spotlight.show(null, getString(emptyMessage()), groups);
             if (getCurrentFocus() == null || grid.hasFocus())
                 (tab == Tab.FAVORITES ? libraryAction : tabs.get(tab)).requestFocus();
         } else if (firstResults) {

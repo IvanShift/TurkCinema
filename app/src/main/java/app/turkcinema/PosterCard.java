@@ -25,7 +25,7 @@ final class PosterCard extends LinearLayout {
     private final TextView fallback, fresh, title, year, subtitle, star;
     private final Paint line = new Paint();
     private final int inset;
-    private Show bound;
+    private Show bound, artwork;
     private PosterStatus status;
     private int coverHeight = -1;
     private boolean lightweight;
@@ -96,9 +96,11 @@ final class PosterCard extends LinearLayout {
         boolean resize = coverHeight != height;
         if (resize) layoutCover(height, wideInfo);
         boolean changed = bound == null || !item.id().equals(bound.id());
-        boolean reload = changed || !item.poster.equals(bound.poster);
+        Show coverSource = groups.artwork(item);
+        boolean reload = changed || !ShowGroups.sameArtwork(artwork, coverSource);
         if (reload) highlight(false);
-        if (reload || image.getDrawable() == null) host.app.posters.bind(image, item);
+        if (reload || image.getDrawable() == null) host.app.posters.bind(image, coverSource);
+        artwork = coverSource;
         PosterStatus next = new PosterStatus(item, history, groups, host.library);
         boolean sameLabels = !changed && !resize && item.title.equals(bound.title) && item.year.equals(bound.year);
         bound = item;
@@ -154,7 +156,7 @@ final class PosterCard extends LinearLayout {
         if (getVisibility() == GONE) return;
         setVisibility(GONE);
         setTag(null);
-        bound = null;
+        bound = artwork = null;
         status = null;
         host.app.posters.bind(image, null);
     }

@@ -28,6 +28,7 @@ final class EpisodeRow {
     private TextView holdHint;
     private final List<String> signature = new ArrayList<>();
     private final List<ImageView> posters = new ArrayList<>();
+    private ShowGroups groups;
     private int cursor, first, end;
 
     EpisodeRow(TvActivity host, HomeLayout.Row kind, Consumer<Show> open, Consumer<Show> highlight,
@@ -77,13 +78,15 @@ final class EpisodeRow {
     }
 
     void update(ShowGroups groups) {
+        this.groups = groups;
         List<Show> shows = groups.posters();
         List<String> keys = new ArrayList<>();
         List<Caption> captions = new ArrayList<>();
         for (Show show : shows) {
             Caption caption = caption(show, groups);
             captions.add(caption);
-            keys.add(show.id() + "|" + show.title + "|" + host.app.sources.posterUrl(show) + "|" + caption.text);
+            keys.add(show.id() + "|" + show.title + "|" + host.app.sources.posterUrl(groups.artwork(show))
+                    + "|" + caption.text);
         }
         boolean restore = view.hasFocus();
         view.setVisibility(shows.isEmpty() ? View.GONE : View.VISIBLE);
@@ -136,7 +139,8 @@ final class EpisodeRow {
         for (int i = first; i < end; i++)
             if (i < left || i >= right) host.app.posters.bind(posters.get(i), null);
         for (int i = left; i < right; i++)
-            if (i < first || i >= end) host.app.posters.bind(posters.get(i), (Show) cards.getChildAt(i).getTag());
+            if (i < first || i >= end) host.app.posters.bind(posters.get(i),
+                    groups.artwork((Show) cards.getChildAt(i).getTag()));
         first = left;
         end = right;
     }

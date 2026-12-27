@@ -81,6 +81,29 @@ public class ShowGroupsTest {
         assertSame(a, ShowGroups.of(Arrays.asList(b, a), NONE, favorites, null).posters().get(0));
     }
 
+    @Test public void aBookmarkCanBorrowArtWithoutChangingTheSelectedSourceOrItsHistory() {
+        Show illustrated = new Show(b.source, b.url, b.title, "https://b.test/cover.jpg", "", b.year, "");
+        List<Show> favorites = Arrays.asList(a, illustrated);
+        ShowGroups group = ShowGroups.of(favorites, Collections.singletonList(a), favorites, null);
+        assertSame(illustrated, group.artwork(a));
+        assertSame(illustrated, group.artwork(illustrated));
+        assertSame(a, group.posters().get(0));
+        assertSame(a, group.latest(a));
+        assertSame(a, group.favorite(a));
+        assertEquals("", a.poster);
+        assertEquals(favorites, group.variants(a));
+    }
+
+    @Test public void missingArtworkDoesNotBorrowFromRemakesOrHiddenResults() {
+        Show remake = new Show(b.source, b.url, b.title, "https://b.test/remake.jpg", "", "2006", "");
+        assertSame(a, groups(a, remake).artwork(a));
+        assertSame(a, groups(a, b).artwork(a));
+        Show known = new Show(b.source, b.url, b.title, "https://b.test/cover.jpg", "", b.year, "");
+        ShowGroups filtered = ShowGroups.catalogue(Collections.singletonList(a), Collections.singletonList(known),
+                NONE, NONE, null, Collections.singleton(a.source), "", "", "");
+        assertSame(a, filtered.artwork(a));
+    }
+
     @Test public void hiddenSitesNeverReappearFromHistoryOrFavorites() {
         ShowGroups result = ShowGroups.of(Arrays.asList(a, b), Collections.singletonList(c),
                 Collections.singletonList(c), c);
