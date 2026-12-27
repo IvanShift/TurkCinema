@@ -31,22 +31,26 @@ final class SearchKeyboard {
     private final TextView layout;
     private final boolean address;
     private final boolean proxy;
+    private final int keyHeight;
+    private final int keyGap;
     private boolean russian;
     private boolean typing;
 
-    static void open(Activity activity, String initialQuery, Consumer<String> onSearch) {
-        new SearchKeyboard(activity, initialQuery, R.string.keyboard_hint, onSearch);
+    static void open(Activity activity, String initialQuery, Consumer<String> onSearch, SearchAssist assist,
+                     boolean confirm) {
+        new SearchKeyboard(activity, initialQuery, R.string.keyboard_hint, onSearch, assist, confirm);
     }
 
     static void address(Activity activity, String host, Consumer<String> save) {
-        new SearchKeyboard(activity, host, R.string.site_hint, save);
+        new SearchKeyboard(activity, host, R.string.site_hint, save, null, false);
     }
 
     static Dialog proxy(Activity activity, String host, Consumer<String> apply) {
-        return new SearchKeyboard(activity, host, R.string.proxy_hint, apply).dialog;
+        return new SearchKeyboard(activity, host, R.string.proxy_hint, apply, null, false).dialog;
     }
 
-    private SearchKeyboard(Activity activity, String initialQuery, int hint, Consumer<String> onSearch) {
+    private SearchKeyboard(Activity activity, String initialQuery, int hint, Consumer<String> onSearch,
+                           SearchAssist assist, boolean confirm) {
         host = activity;
         address = hint != R.string.keyboard_hint;
         proxy = hint == R.string.proxy_hint;
@@ -55,7 +59,12 @@ final class SearchKeyboard {
         dialog = new Dialog(activity);
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
         LinearLayout content = ui.column();
-        int inset = ui.dp(20);
+        int screen = activity.getResources().getDisplayMetrics().heightPixels;
+        boolean compact = assist != null && screen < ui.dp(460);
+        int inset = ui.dp(compact ? 10 : 20);
+        keyGap = ui.dp(compact ? 4 : 7);
+        // The suggestion strip must not push Delete or Cancel below a short tablet screen.
+        keyHeight = compact ? Math.max(ui.dp(28), Math.min(ui.dp(44), (screen - ui.dp(194)) / 5)) : ui.dp(44);
         content.setPadding(inset, inset, inset, inset);
         LinearLayout top = ui.row();
         query = new EditText(activity);
@@ -74,6 +83,7 @@ final class SearchKeyboard {
         query.setText(initialQuery);
         query.setSelection(query.length());
         top.addView(query, new LinearLayout.LayoutParams(0, ui.dp(46), 1));
+        if (assist != null) assist.attach(content, top, query, dialog);
         ui.gap(top, 10);
         TextView search = ui.button(activity.getString(address ? R.string.site_save : R.string.keyboard_search), () -> {
             dialog.dismiss();
@@ -143,7 +153,7 @@ final class SearchKeyboard {
         dialog.show();
         int width = activity.getResources().getDisplayMetrics().widthPixels;
         window.setLayout(Math.min(ui.dp(740), width - ui.dp(48)), TvUi.WRAP);
-        letters[0].requestFocus();
+        (confirm ? search : letters[0]).requestFocus();
     }
 
     private TextView addKey(LinearLayout row, String label, Runnable action) {
@@ -152,8 +162,8 @@ final class SearchKeyboard {
         TextView key = ui.button(label, action);
         key.setTextSize(17);
         key.setPadding(0, 0, 0, 0);
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, ui.dp(44), 1);
-        params.topMargin = ui.dp(7);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, keyHeight, 1);
+        params.topMargin = keyGap;
         row.addView(key, params);
         return key;
     }

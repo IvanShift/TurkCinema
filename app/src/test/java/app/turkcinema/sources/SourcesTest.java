@@ -25,6 +25,14 @@ import okhttp3.ResponseBody;
 import static org.junit.Assert.*;
 
 public class SourcesTest {
+    @Test public void usesOnlyMetadataThatWasAlreadyServedWithTheShow() throws Exception {
+        String markup = "<ul class='short-list'><li>Оригинальное название: Uzak Şehir</li>"
+                + "<li>В ролях: Ozan Akbaba, Sinem Ünsal</li></ul>";
+        Show result = source(Map.of(PAGE, markup)).details(show(PAGE)).show;
+        assertEquals("Uzak Şehir", result.originalTitle);
+        assertEquals("Ozan Akbaba, Sinem Ünsal", result.cast);
+    }
+
     private static final String TUR = "turserial.ru";
     private static final String PAGE = "https://turserial.ru/serials/4-example.html";
     private static final String EP = "https://turserial.ru/serials/4-example/3-episode.html";

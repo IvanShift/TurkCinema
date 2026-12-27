@@ -89,6 +89,12 @@ Under **Settings → Home screen**, choose a startup section, rearrange the Cont
 
 Open **Favorites** to select a list or sort by date added, last watched, new episodes, title or year. A show can stay uncategorized or belong to Watching, Plan to watch, Watched, Paused or Dropped. Moving a title does not remove its star. **More** on the show page also lets you mark an episode or a season as watched. Hold OK on a numbered episode for a shortcut and confirm your choice.
 
+## Search from the couch
+
+The keyboard suggests matching titles from loaded catalogues and your library. For longer queries the local search allows a one-character typo. Original titles and cast names are searchable when supplied by a site. Select **Recent searches** to repeat or clear the ten most recent queries. Proxy and site address entries are excluded.
+
+**Voice** appears only if a compatible speech recognizer is installed. Its provider may use the network even when offline recognition is requested. Review the text on the keyboard before submitting it to enabled sites.
+
 ## Choose a source for a show
 
 Matching results from different sites share a poster. Select the poster to see the sources, favorite markers and progress. Ambiguous titles and conflicting release years stay separate. Use **More** on the show page to follow multiple sites. If the same season and episode are available elsewhere, confirm the suggested position before continuing on another site. Different cuts and dubbing can shift the timing.

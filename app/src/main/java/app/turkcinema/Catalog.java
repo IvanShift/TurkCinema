@@ -14,7 +14,9 @@ public final class Catalog {
                 fresh.poster.isEmpty() ? opened.poster : fresh.poster,
                 fresh.description.isEmpty() ? opened.description : fresh.description,
                 fresh.year.isEmpty() ? opened.year : fresh.year,
-                fresh.genres.isEmpty() ? opened.genres : fresh.genres);
+                fresh.genres.isEmpty() ? opened.genres : fresh.genres,
+                fresh.originalTitle.isEmpty() ? opened.originalTitle : fresh.originalTitle,
+                fresh.cast.isEmpty() ? opened.cast : fresh.cast);
     }
 
     static List<Show> mix(Collection<List<Show>> rows) {
@@ -105,10 +107,7 @@ public final class Catalog {
     }
 
     public static List<Show> match(List<Show> items, String query) {
-        String needle = normalized(query);
-        List<Show> found = new ArrayList<>();
-        for (Show item : items) if (normalized(item.title).contains(needle)) found.add(item);
-        return found;
+        return new SearchIndex(items).matches(query);
     }
 
     static final class Session {

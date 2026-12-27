@@ -1,0 +1,8 @@
+<resources>
+    <string name="search_recent">Недавние запросы</string>
+    <string name="search_clear">Очистить историю</string>
+    <string name="search_voice">Голос</string>
+    <string name="search_prompt">Поиск по названию или актёру</string>
+    <string name="search_unavailable">Не удалось запустить голосовой ввод. Введите текст с клавиатуры.</string>
+    <string name="search_empty">Не удалось распознать речь. Повторите или введите текст с клавиатуры.</string>
+</resources>

@@ -15,10 +15,15 @@ public final class Models {
     private Models() {}
 
     public static final class Show {
-        public final String source, url, title, poster, description, year, genres;
+        public final String source, url, title, poster, description, year, genres, originalTitle, cast;
 
         public Show(String source, String url, String title, String poster, String description,
                     String year, String genres) {
+            this(source, url, title, poster, description, year, genres, "", "");
+        }
+
+        public Show(String source, String url, String title, String poster, String description,
+                    String year, String genres, String originalTitle, String cast) {
             this.source = source;
             this.url = url;
             this.title = title;
@@ -26,6 +31,8 @@ public final class Models {
             this.description = description;
             this.year = year;
             this.genres = genres;
+            this.originalTitle = originalTitle;
+            this.cast = cast;
         }
 
         private static final Pattern ARTICLE = Pattern.compile("/(\\d+)(?:-[^/]*)?\\.html?$");
@@ -41,13 +48,15 @@ public final class Models {
         public JSONObject toJson() throws JSONException {
             return new JSONObject().put("source", source).put("url", url).put("title", title)
                     .put("poster", poster).put("description", description)
-                    .put("year", year).put("genres", genres);
+                    .put("year", year).put("genres", genres)
+                    .put("originalTitle", originalTitle).put("cast", cast);
         }
 
         public static Show fromJson(JSONObject obj) throws JSONException {
             return new Show(obj.getString("source"), obj.getString("url"), obj.getString("title"),
                     obj.optString("poster"), obj.optString("description"),
-                    obj.optString("year"), obj.optString("genres"));
+                    obj.optString("year"), obj.optString("genres"),
+                    obj.optString("originalTitle"), obj.optString("cast"));
         }
     }
 

@@ -1,0 +1,8 @@
+<resources>
+    <string name="search_recent">Recent searches</string>
+    <string name="search_clear">Clear history</string>
+    <string name="search_voice">Voice</string>
+    <string name="search_prompt">Search by title or actor</string>
+    <string name="search_unavailable">Could not start speech recognition. Use the keyboard instead.</string>
+    <string name="search_empty">No speech detected. Try again or use the keyboard.</string>
+</resources>

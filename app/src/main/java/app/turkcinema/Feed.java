@@ -21,6 +21,9 @@ final class Feed {
     private final Catalog.Session session = new Catalog.Session();
     private final Runnable changed;
     private final Map<String,Show> opened = new HashMap<>();
+    private Sources catalogOwner;
+    private List<Show> catalog = Collections.emptyList();
+    private List<Show> local = Collections.emptyList();
     private int token, remaining;
     private boolean refreshing;
 
@@ -31,7 +34,10 @@ final class Feed {
     }
 
     void start(String query) {
+        List<Show> matches = query.isEmpty() ? Collections.emptyList() : searchIndex().matches(query);
         cancel();
+        local = matches;
+        catalogOwner = app.sources;
         // Freeze the same selection for cache reads, network requests and pagination.
         sites = library.enabledSources();
         token = session.start(query);
@@ -41,6 +47,14 @@ final class Feed {
     }
 
     void cancel() {
+        if (catalogOwner != app.sources) {
+            catalog = Collections.emptyList();
+            opened.clear();
+        } else if (query().isEmpty()) {
+            List<Show> home = session.results();
+            if (!home.isEmpty()) catalog = home;
+        }
+        local = Collections.emptyList();
         for (Future<?> job : pending) job.cancel(true);
         pending.clear();
         remaining = 0;
@@ -57,8 +71,17 @@ final class Feed {
 
     void remember(Show item) { opened.put(item.id(), item); }
 
+    SearchIndex searchIndex() {
+        Set<String> active = library.enabledSources().keySet();
+        List<Show> loaded = catalogOwner == app.sources
+                ? SearchIndex.combine(active, items(), catalog, new ArrayList<>(opened.values()))
+                : Collections.emptyList();
+        return new SearchIndex(SearchIndex.combine(active, loaded, library.favorites(), library.history()));
+    }
+
     List<Show> items() {
         List<Show> result = session.results();
+        if (!local.isEmpty()) result = SearchIndex.combine(sites.keySet(), result, local);
         if (!opened.isEmpty()) result.replaceAll(show -> Catalog.enrich(show, opened.get(show.id())));
         return result;
     }
@@ -100,12 +123,14 @@ final class Feed {
                 CatalogCache cache = new CatalogCache(app);
                 if (!refresh && number == 1) {
                     List<Show> hits = cache.page(site, host, search);
-                    if (hits.isEmpty() && !search.isEmpty())
-                        hits = Catalog.match(cache.page(site, host, ""), search);
+                    // Local title matches outlive a successful but empty provider response.
+                    List<Show> known = search.isEmpty() ? Collections.emptyList()
+                            : Catalog.match(cache.page(site, host, ""), search);
                     List<Show> preview = hits;
-                    if (!preview.isEmpty()) main.post(() -> {
+                    if (!preview.isEmpty() || !known.isEmpty()) main.post(() -> {
                         if (session.current(request) && session.nextPage(site) == 1) {
-                            session.seed(site, preview);
+                            local = SearchIndex.combine(sites.keySet(), local, known);
+                            session.seed(site, preview.isEmpty() ? known : preview);
                             changed.run();
                         }
                     });

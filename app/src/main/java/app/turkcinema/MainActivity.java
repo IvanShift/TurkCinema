@@ -20,6 +20,7 @@ public final class MainActivity extends TvActivity {
     private final Map<Tab,TextView> tabs = new EnumMap<>(Tab.class);
     private Tab tab = Tab.HOME;
     private Feed feed;
+    private SearchAssist searchAssist;
     private UpdateController updates;
     private Spotlight spotlight;
     private PosterGrid grid;
@@ -42,6 +43,7 @@ public final class MainActivity extends TvActivity {
         super.onCreate(state);
         updates = new UpdateController(this, state);
         feed = new Feed(app, library, this::render);
+        searchAssist = new SearchAssist(this, feed, state, this::search);
         favorites = new FavoriteMenu(this);
         checks = new FavoriteChecks(this, this::libraryChanged);
         LinearLayout screen = ui.screen();
@@ -97,7 +99,7 @@ public final class MainActivity extends TvActivity {
         ui.gap(nav, 6);
         nav.addView(ui.line(getString(R.string.app_name), 22, TEXT, true), ui.weight());
         tab(nav, Tab.HOME, R.string.home, () -> activate(Tab.HOME, ""));
-        tab(nav, Tab.SEARCH, R.string.search, () -> SearchKeyboard.open(this, feed.query(), this::search));
+        tab(nav, Tab.SEARCH, R.string.search, () -> searchAssist.open());
         tab(nav, Tab.FAVORITES, R.string.favorites, () -> activate(Tab.FAVORITES, ""));
         tab(nav, Tab.HISTORY, R.string.history, () -> activate(Tab.HISTORY, ""));
         tab(nav, null, R.string.settings, this::settings);
@@ -465,6 +467,7 @@ public final class MainActivity extends TvActivity {
     }
 
     @Override protected void onSaveInstanceState(Bundle state) {
+        searchAssist.save(state);
         updates.save(state);
         super.onSaveInstanceState(state);
     }
@@ -557,6 +560,7 @@ public final class MainActivity extends TvActivity {
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
         if (BackupMenu.result(this, request, result, data)) return;
+        if (searchAssist.handle(request, result, data)) return;
         shelves.invalidate();
         if (result == RESULT_OK && data != null && data.hasExtra("search")) {
             search(data.getStringExtra("search"));

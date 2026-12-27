@@ -83,7 +83,8 @@ class DleSite implements SourceAdapter {
             if (title.isEmpty()) continue;
             String href = address.storePage(url);
             result.putIfAbsent(href, new Show(address.source, href, title, poster(card),
-                    text(card, ".short-story, .short-text, .short-description"), year(card), genres(card)));
+                    text(card, ".short-story, .short-text, .short-description"), year(card), genres(card),
+                    originalTitle(card), cast(card)));
         }
         return new ArrayList<>(result.values());
     }
@@ -102,7 +103,8 @@ class DleSite implements SourceAdapter {
         String plot = first(description(doc), attr(doc, "meta[property=og:description]", "content"),
                 show.description, attr(doc, "meta[name=description]", "content"));
         Show full = new Show(show.source, address.storeDetails(doc.location(), show.url), show.title, show.poster, plot,
-                first(year(doc), show.year), first(genres(doc), show.genres));
+                first(year(doc), show.year), first(genres(doc), show.genres),
+                first(originalTitle(doc), show.originalTitle), first(cast(doc), show.cast));
         return new Details(full, episodes(doc, pages));
     }
 
@@ -134,11 +136,25 @@ class DleSite implements SourceAdapter {
         return first(field(card, "Жанр"), text(card, ".th-cat, [itemprop=genre]"));
     }
 
-    private static String field(Element card, String key) {
+    // Search only labelled metadata supplied with the current card or detail page.
+    private static String originalTitle(Element card) {
+        String name = first(field(card, "Оригинал"), text(card, "[itemprop=alternateName]"),
+                attr(card, "meta[itemprop=alternateName]", "content"));
+        return name.length() > 160 ? "" : name;
+    }
+
+    private static String cast(Element card) {
+        String names = first(field(card, "В ролях", "Актёры", "Актеры"),
+                card.select("[itemprop=actor] [itemprop=name]").text());
+        return names.length() > 640 ? "" : names;
+    }
+
+    private static String field(Element card, String... keys) {
         for (Element e : card.select(".short-list li, .short-info, .pmovie__list li, .card__meta li")) {
             String line = e.text();
             int end = line.indexOf(':');
-            if (line.startsWith(key) && end > 0) return line.substring(end + 1).trim();
+            if (end > 0)
+                for (String key : keys) if (line.startsWith(key)) return line.substring(end + 1).trim();
         }
         return "";
     }
