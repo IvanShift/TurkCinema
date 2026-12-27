@@ -42,3 +42,17 @@ Prioritize the first three providers. Initial HTTP requests returned 403 for two
 4. Before relying on the app on the target TV, check hardware decoding, audio and wake behavior. Recheck providers after markup or WebView changes.
 
 See the [technical plan](docs/superpowers/plans/2026-12-26-turk-cinema.md), [Android TV navigation](https://developer.android.com/training/tv/get-started/navigation), [TV setup](https://developer.android.com/training/tv/get-started/create) and [Media3](https://developer.android.com/media/media3/ui/androidtv).
+
+## Release roadmap
+
+### 0.6 — Catalogue and episode updates
+
+Follow the [episode update plan](docs/superpowers/plans/2026-12-27-episode-updates.md). Default to hourly checks while browsing. Keep the viewer in control of the interval, refresh actions and playback.
+
+### 0.7 — Remote and touch controls
+
+Keep one APK, application ID and update path for Android TV and regular Android devices. Add Auto, Remote and Touch modes. In Auto, respond to both touch and D-pad input. Adapt the layout to tablet sizes and add touch playback controls, a seek bar and visible back navigation. Test switching inputs, tablet rotation and the existing remote-only flow.
+
+### 0.8 — Optional proxy settings
+
+Plan an opt-in proxy with type, host, port and a connection test. Check HTTPS and SOCKS support separately for catalogue requests, posters, Media3, WebView and app updates. Show which paths are covered, handle failures explicitly and keep proxy credentials out of logs. Document external player limitations. Verify routing with a controlled test proxy on Android 9 and a newer Android release.

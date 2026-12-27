@@ -12,7 +12,7 @@
     <string name="all_genres">Все жанры</string>
     <string name="year">Год</string>
     <string name="all_years">Все годы</string>
-    <string name="more">Ещё</string>
+    <string name="more">Загрузить ещё</string>
     <string name="refresh">Обновить</string>
     <string name="retry">Повторить</string>
     <string name="status">Источники %1$d/%2$d</string>

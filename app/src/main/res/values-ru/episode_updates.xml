@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="episode_updates">Новые серии\nваших сериалов</string>
+    <string name="episode_badge">Новая серия</string>
+    <string name="refresh_catalogue">Обновление каталога и серий</string>
+    <string name="refresh_manual">Вручную</string>
+    <string name="refresh_minutes">%1$d мин</string>
+    <string name="refresh_hours">%1$d ч</string>
+    <string name="checking_favorites">Проверяем серии…</string>
+</resources>

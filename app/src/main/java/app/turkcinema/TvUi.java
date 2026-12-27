@@ -12,6 +12,7 @@ import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.function.IntConsumer;
 
@@ -108,6 +109,21 @@ final class TvUi {
     LinearLayout.LayoutParams weight() { return new LinearLayout.LayoutParams(0, WRAP, 1f); }
     void gap(LinearLayout row, int amount) {
         row.addView(new View(host), dp(amount), dp(amount));
+    }
+
+    /** Bind each action to its label so adding a setting never shifts another action. */
+    final class Menu {
+        private final List<String> labels = new ArrayList<>();
+        private final List<IntConsumer> actions = new ArrayList<>();
+
+        void add(String label, IntConsumer action) {
+            labels.add(label);
+            actions.add(action);
+        }
+
+        void show(String title, int focused) {
+            choose(title, labels, focused, index -> actions.get(index).accept(index));
+        }
     }
 
     void choose(String title, List<String> labels, int position, IntConsumer selected) {

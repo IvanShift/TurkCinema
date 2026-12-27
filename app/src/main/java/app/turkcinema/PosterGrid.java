@@ -76,6 +76,7 @@ final class PosterGrid extends GridView {
         private final TextView subtitle = ui.line("", 12, MUTED, false);
         private final TextView fallback = ui.text("", 20, MINT, true);
         private final TextView star = ui.line("♥", 16, MINT, true);
+        private final TextView fresh = ui.line(host.getString(R.string.episode_badge), 12, BG, true);
         private final ProgressBar progress = new ProgressBar(host, null, android.R.attr.progressBarStyleHorizontal);
 
         Card() {
@@ -101,6 +102,12 @@ final class PosterGrid extends GridView {
             LayoutParams badge = new LayoutParams(ui.dp(25),ui.dp(25),Gravity.TOP | Gravity.END);
             badge.setMargins(0,ui.dp(8),ui.dp(8),0);
             addView(star, badge);
+            fresh.setBackground(ui.box(MINT, 7, 0));
+            fresh.setGravity(Gravity.CENTER);
+            fresh.setPadding(ui.dp(6), 0, ui.dp(6), 0);
+            LayoutParams tag = new LayoutParams(WRAP, ui.dp(23), Gravity.TOP | Gravity.START);
+            tag.setMargins(ui.dp(7), ui.dp(9), ui.dp(35), 0);
+            addView(fresh, tag);
             progress.setMax(1000);
             addView(progress, new LayoutParams(FILL, ui.dp(5),Gravity.BOTTOM));
         }
@@ -110,12 +117,14 @@ final class PosterGrid extends GridView {
             host.app.posters.bind(image, item);
             title.setText(item.title);
             star.setVisibility(host.library.favorite(item) ? VISIBLE : GONE);
+            boolean pending = host.library.newEpisode(item) != null;
+            fresh.setVisibility(pending ? VISIBLE : GONE);
             Library.Record last = host.library.last(item);
             subtitle.setText(history && last != null ? ShowText.shortProgress(host, last) : ShowText.source(item));
             progress.setVisibility(last != null && last.duration > 0 ? VISIBLE : GONE);
             if (last != null && last.duration > 0)
                 progress.setProgress(last.completed ? 1000 : (int)(1000d * last.position / last.duration));
-            setContentDescription(item.title + ", " + subtitle.getText());
+            setContentDescription(item.title + ", " + subtitle.getText() + (pending ? ", " + fresh.getText() : ""));
         }
     }
 }

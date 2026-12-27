@@ -1,0 +1,3 @@
+<resources>
+    <string name="detail_refresh_failed">Не удалось обновить. Показан прежний список.</string>
+</resources>

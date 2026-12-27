@@ -3,6 +3,7 @@ package app.turkcinema;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.res.Configuration;
+import app.turkcinema.Models.Details;
 import app.turkcinema.Models.Episode;
 import app.turkcinema.Models.Show;
 import app.turkcinema.sources.Sources;
@@ -16,11 +17,18 @@ final class Library {
     private final SharedPreferences prefs, progress, stars;
     private static final String LANGUAGE = "language";
     private static final String SOURCES = "enabledSources";
+    private static final String BASELINE = "baseline:", LATEST = "latest:", PLAYED = "played:";
 
     Library(Context context) {
-        prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE);
-        progress = context.getSharedPreferences("watch", Context.MODE_PRIVATE);
-        stars = context.getSharedPreferences("favorites", Context.MODE_PRIVATE);
+        this(context.getSharedPreferences("settings", Context.MODE_PRIVATE),
+                context.getSharedPreferences("watch", Context.MODE_PRIVATE),
+                context.getSharedPreferences("favorites", Context.MODE_PRIVATE));
+    }
+
+    Library(SharedPreferences prefs, SharedPreferences progress, SharedPreferences stars) {
+        this.prefs = prefs;
+        this.progress = progress;
+        this.stars = stars;
     }
 
     static Context localized(Context base) {
@@ -46,6 +54,10 @@ final class Library {
     }
 
     boolean automaticChecks() { return prefs.getBoolean("checkUpdates", true); }
+    int refreshMinutes() {
+        return RefreshSchedule.minutes(prefs.getInt("refreshMinutes", RefreshSchedule.DEFAULT_MINUTES));
+    }
+    void refreshMinutes(int value) { prefs.edit().putInt("refreshMinutes", RefreshSchedule.minutes(value)).apply(); }
     void toggleChecks() { prefs.edit().putBoolean("checkUpdates", !automaticChecks()).apply(); }
     boolean checkDue() {
         return UpdateSchedule.due(automaticChecks(), System.currentTimeMillis(),
@@ -62,8 +74,55 @@ final class Library {
     boolean favorite(Show show) { return stars.contains(show.id()); }
 
     void toggle(Show show) {
-        if (favorite(show)) stars.edit().remove(show.id()).apply();
-        else stars.edit().putString(show.id(), entry(show).toString()).apply();
+        String id = show.id();
+        if (stars.contains(id)) stars.edit().remove(id).remove(BASELINE + id).remove(LATEST + id).apply();
+        else stars.edit().putString(id, entry(show).toString()).apply();
+    }
+
+    // Positive season and episode numbers sort lexicographically in one preference value.
+    private static long order(int season, int number) {
+        return season > 0 && number > 0 ? ((long) season << 32) | number : 0;
+    }
+
+    /** Called on the UI thread. Only a change visible on the poster needs a redraw. */
+    boolean observe(Details details) {
+        if (details == null) return false;
+        String id = details.show.id();
+        if (!stars.contains(id)) return false;
+        long highest = 0;
+        for (Episode episode : details.episodes) {
+            if (episode.confirmed()) highest = Math.max(highest, order(episode.season, episode.number));
+        }
+        if (highest == 0) return false;
+        long baseline = stars.getLong(BASELINE + id, 0);
+        if (baseline == 0) {
+            stars.edit().putLong(BASELINE + id, Math.max(highest, played(id))).apply();
+            return false;
+        }
+        if (highest <= baseline || highest <= stars.getLong(LATEST + id, 0)
+                || highest <= progress.getLong(PLAYED + id, 0)) return false;
+        stars.edit().putLong(LATEST + id, highest).apply();
+        return true;
+    }
+
+    Episode newEpisode(Show show) {
+        String id = show.id();
+        long latest = stars.getLong(LATEST + id, 0);
+        if (latest == 0 || latest <= progress.getLong(PLAYED + id, 0)) return null;
+        return new Episode((int) (latest >>> 32), (int) latest, "", "", Collections.emptyList());
+    }
+
+    private static boolean started(long position, boolean completed) {
+        return position > 0 || completed;
+    }
+
+    private long played(String id) {
+        long highest = progress.getLong(PLAYED + id, -1);
+        if (highest >= 0) return highest;
+        // Before 0.6 only the most recent episode was recorded alongside its completion state.
+        Record previous = Record.read(progress.getString(id, null));
+        if (previous == null || !started(previous.position, previous.completed)) return 0;
+        return order(previous.season, previous.number);
     }
 
     private static JSONObject entry(Show show) {
@@ -72,8 +131,8 @@ final class Library {
         } catch (JSONException e) { throw new IllegalStateException(e); }
     }
 
-    private static String episodeKey(Show show, Episode episode) {
-        return "pos:" + show.id() + ":" + episode.season + ":" + episode.number;
+    private static String episodeKey(String id, Episode episode) {
+        return "pos:" + id + ":" + episode.season + ":" + episode.number;
     }
 
     void saveProgress(Show show, Episode episode, long positionMs, long durationMs,
@@ -83,13 +142,17 @@ final class Library {
             JSONObject value = entry(show).put("season", episode.season).put("number", episode.number)
                     .put("position", position).put("duration", durationMs).put("completed", completed)
                     .put("hasNext", hasNext);
-            progress.edit().putString(show.id(), value.toString())
-                    .putLong(episodeKey(show, episode), position).apply();
+            String id = show.id();
+            long highest = played(id);
+            if (started(positionMs, completed) && episode.confirmed())
+                highest = Math.max(highest, order(episode.season, episode.number));
+            progress.edit().putString(id, value.toString()).putLong(PLAYED + id, highest)
+                    .putLong(episodeKey(id, episode), position).apply();
         } catch (JSONException e) { throw new IllegalStateException(e); }
     }
 
     long position(Show show, Episode episode) {
-        return progress.getLong(episodeKey(show, episode), 0);
+        return progress.getLong(episodeKey(show.id(), episode), 0);
     }
 
     static final class Record {

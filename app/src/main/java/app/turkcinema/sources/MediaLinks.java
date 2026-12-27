@@ -68,7 +68,7 @@ final class MediaLinks {
                 }
             }
         }
-        return Collections.singletonList(new Episode(1, 1, "", doc.location(), streams));
+        return Collections.singletonList(Episode.standalone(doc.location(), streams));
     }
 
     static List<Stream> streams(Document doc, Pages pages) {

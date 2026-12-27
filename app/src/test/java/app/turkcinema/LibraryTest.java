@@ -1,0 +1,177 @@
+package app.turkcinema;
+
+import android.content.SharedPreferences;
+import app.turkcinema.Models.Details;
+import app.turkcinema.Models.Episode;
+import app.turkcinema.Models.Show;
+import org.json.JSONObject;
+import org.junit.Test;
+
+import java.lang.reflect.Proxy;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.Map;
+
+import static org.junit.Assert.*;
+
+public class LibraryTest {
+    private final SharedPreferences settings = preferences(), progress = preferences(), stars = preferences();
+    private final Library library = new Library(settings, progress, stars);
+    private final Show show = ModelTest.show("one.test", "42-show.html");
+    private final Episode first = episode(1, 1), second = episode(1, 2), third = episode(1, 3);
+    private final Episode tentative = new Episode(2, 99, Episode.PROVISIONAL, "", Collections.emptyList());
+
+    private static Episode episode(int season, int number) {
+        return new Episode(season, number, "", "https://one.test/watch", Collections.emptyList());
+    }
+
+    private boolean observe(Episode... episodes) {
+        return library.observe(new Details(show, Arrays.asList(episodes)));
+    }
+
+    private void assertPending(int season, int number) {
+        Episode pending = library.newEpisode(show);
+        assertNotNull(pending);
+        assertEquals(season, pending.season);
+        assertEquals(number, pending.number);
+        assertEquals("", pending.url);
+        assertTrue(pending.streams.isEmpty());
+    }
+
+    @Test public void onlyTheFirstConfirmedListSetsTheBaseline() {
+        assertFalse(observe(first));
+        library.toggle(show);
+        assertFalse(library.observe(null));
+        assertFalse(observe());
+        assertFalse(observe(Episode.standalone(show.url, Collections.emptyList())));
+        assertFalse(observe(tentative, episode(0, 5), episode(1, 0)));
+        assertFalse(observe(second, first, tentative));
+        assertNull(library.newEpisode(show));
+        assertTrue(observe(third, first, tentative, third));
+        assertPending(1, 3);
+    }
+
+    @Test public void seasonTakesPriorityAndPartialOrLateListsCannotResetAnAlert() {
+        library.toggle(show);
+        assertFalse(observe(episode(1, 95)));
+        assertTrue(observe(episode(2, 1), episode(1, 96)));
+        assertPending(2, 1);
+        assertFalse(observe(episode(1, 97)));
+        assertFalse(observe(episode(2, 1)));
+        assertFalse(observe(tentative));
+        assertFalse(observe());
+        assertFalse(library.observe(null));
+        assertPending(2, 1);
+        assertTrue(observe(episode(2, 3), episode(2, 2)));
+        assertPending(2, 3);
+    }
+
+    @Test public void readingDetailsOrSavingAnOlderEpisodeDoesNotAcknowledgeTheNewest() {
+        library.toggle(show);
+        observe(first);
+        assertTrue(observe(second, third));
+        assertFalse(observe(third));
+        library.saveProgress(show, second, 1000, 60000, false, true);
+        library.saveProgress(show, tentative, 1000, 60000, false, false);
+        library.saveProgress(show, third, 0, 60000, false, false);
+        assertPending(1, 3);
+        library.saveProgress(show, third, 1, 60000, false, false);
+        assertNull(library.newEpisode(show));
+        assertFalse(observe(third));
+        assertNull(library.newEpisode(show));
+    }
+
+    @Test public void playbackAheadOfRefreshSurvivesARewatchAndRestart() {
+        library.toggle(show);
+        observe(first);
+        assertTrue(observe(second));
+        library.saveProgress(show, episode(2, 1), 0, 60000, true, false);
+        assertNull(library.newEpisode(show));
+        library.saveProgress(show, first, 700, 60000, false, true);
+        assertFalse(observe(third));
+        assertFalse(observe(episode(2, 1)));
+        assertTrue(observe(episode(2, 2)));
+        Library reopened = new Library(settings, progress, stars);
+        assertEquals(2, reopened.newEpisode(show).season);
+        assertEquals(2, reopened.newEpisode(show).number);
+        assertEquals(1, reopened.last(show).season);
+        assertEquals(700, reopened.position(show, first));
+        assertEquals(1, reopened.favorites().size());
+        assertEquals(1, reopened.history().size());
+    }
+
+    @Test public void unstarDropsTrackingAndReaddingStartsSilently() {
+        library.toggle(show);
+        observe(first);
+        assertTrue(observe(second));
+        library.toggle(show);
+        assertNull(library.newEpisode(show));
+        assertFalse(observe(third));
+        assertTrue(library.favorites().isEmpty());
+        library.toggle(show);
+        assertNull(library.newEpisode(show));
+        assertFalse(observe(third));
+        assertNull(library.newEpisode(show));
+        assertTrue(observe(episode(1, 4)));
+    }
+
+    @Test public void movedArticleKeepsTrackingWithoutMixingProviders() {
+        library.toggle(show);
+        observe(first);
+        Show moved = ModelTest.show("one.test", "series/42-renamed.html");
+        Show other = ModelTest.show("two.test", "42-show.html");
+        library.toggle(other);
+        assertTrue(library.observe(new Details(moved, Collections.singletonList(second))));
+        assertPending(1, 2);
+        library.saveProgress(other, second, 5000, 60000, false, false);
+        assertNull(library.newEpisode(other));
+        assertPending(1, 2);
+    }
+
+    @Test public void legacyHistoryProtectsAgainstAPartialFirstList() throws Exception {
+        JSONObject old = new JSONObject().put("show", show.toJson()).put("time", 200);
+        stars.edit().putString(show.id(), old.toString()).apply();
+        old.put("season", 1).put("number", 3).put("position", 2500);
+        progress.edit().putString(show.id(), old.toString()).apply();
+        assertFalse(observe(first));
+        assertFalse(observe(second, third));
+        assertNull(library.newEpisode(show));
+        assertEquals(2500, library.last(show).position);
+        assertTrue(observe(episode(1, 4)));
+    }
+
+    @Test public void legacyPausedStartupDoesNotHideALaterRelease() throws Exception {
+        library.toggle(show);
+        JSONObject paused = new JSONObject().put("show", show.toJson()).put("season", 1)
+                .put("number", 2).put("position", 0).put("completed", false);
+        progress.edit().putString(show.id(), paused.toString()).apply();
+        assertFalse(observe(first));
+        assertTrue(observe(second));
+        assertPending(1, 2);
+    }
+
+    // Exercise the actual Library and its JSON format on the JVM, replacing only Android storage.
+    private static SharedPreferences preferences() {
+        Map<String, Object> values = new HashMap<>(), edits = new HashMap<>();
+        return (SharedPreferences) Proxy.newProxyInstance(LibraryTest.class.getClassLoader(),
+                new Class<?>[]{SharedPreferences.class, SharedPreferences.Editor.class}, (proxy, method, args) -> {
+                    switch (method.getName()) {
+                        case "contains": return values.containsKey(args[0]);
+                        case "getAll": return new HashMap<>(values);
+                        case "getLong": case "getString": return values.getOrDefault(args[0], args[1]);
+                        case "edit": return proxy;
+                        case "remove": edits.put((String) args[0], null); return proxy;
+                        case "putLong": case "putString": edits.put((String) args[0], args[1]); return proxy;
+                        case "apply":
+                            edits.forEach((key, value) -> {
+                                if (value == null) values.remove(key);
+                                else values.put(key, value);
+                            });
+                            edits.clear();
+                            return null;
+                        default: throw new AssertionError(method);
+                    }
+                });
+    }
+}

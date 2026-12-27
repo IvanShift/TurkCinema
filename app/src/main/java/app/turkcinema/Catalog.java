@@ -137,6 +137,21 @@ public final class Catalog {
         String query() { return query; }
         boolean current(int token) { return revision == token; }
 
+        void refresh(int token, String source, List<Show> first) {
+            if (!current(token)) return;
+            if (nextPage(source) == 1) {
+                accept(token, source, first);
+                return;
+            }
+            // After Load more, a new title can push the previous last card onto page two.
+            // Keep the expanded list and its cursor, with updated metadata taking precedence.
+            Map<String, Show> merged = new LinkedHashMap<>();
+            for (Show show : first) merged.putIfAbsent(show.id(), show);
+            if (nextPage(source) != 2)
+                for (Show show : pages.get(source)) merged.putIfAbsent(show.id(), show);
+            pages.put(source, new ArrayList<>(merged.values()));
+        }
+
         boolean accept(int token, String source, List<Show> items) {
             if (!current(token)) return false;
             if (cached.remove(source)) pages.get(source).clear();

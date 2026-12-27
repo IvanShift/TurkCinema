@@ -26,6 +26,7 @@ final class Feed {
     private final Runnable changed;
     private final Map<String,Show> opened = new HashMap<>();
     private int token, remaining;
+    private boolean refreshing;
 
     Feed(CinemaApp app, Library library, Runnable changed) {
         this.app = app;
@@ -76,23 +77,35 @@ final class Feed {
 
     boolean canLoad() { return sites.keySet().stream().anyMatch(this::hasPage); }
 
+    // Retry the same operation when all first-page checks failed after pagination.
+    boolean retryRefresh() { return refreshing && readyCount() == 0; }
+
     void more() {
+        load(false);
+    }
+
+    void refresh() {
+        load(true);
+    }
+
+    private void load(boolean refresh) {
         if (busy()) return;
+        refreshing = refresh;
         int request = token;
         String search = query();
         pending.clear();
         for (String site : sites.keySet()) {
-            if (!hasPage(site)) continue;
-            int number = session.nextPage(site);
+            if (!refresh && !hasPage(site)) continue;
+            int number = refresh ? 1 : session.nextPage(site);
             remaining++;
-            status.remove(site);
+            if (!refresh) status.remove(site);
             pending.add(app.io.submit(() -> {
                 try {
                     List<Show> result = search.isEmpty() ? app.sources.catalog(site, number)
                             : app.sources.search(site, search, number);
-                    main.post(() -> completed(request, site, result, ""));
+                    main.post(() -> completed(request, site, refresh, result, ""));
                 } catch (IOException | RuntimeException e) {
-                    main.post(() -> completed(request, site, Collections.emptyList(),
+                    main.post(() -> completed(request, site, refresh, Collections.emptyList(),
                             Sources.accessDenied(e) ? "403" : "error"));
                 }
             }));
@@ -100,11 +113,12 @@ final class Feed {
         changed.run();
     }
 
-    private void completed(int request, String site, List<Show> shows, String error) {
+    private void completed(int request, String site, boolean refresh, List<Show> shows, String error) {
         if (!session.current(request)) return;
         if (error.isEmpty()) {
-            boolean first = session.nextPage(site) == 1 && query().isEmpty();
-            session.accept(request, site, shows);
+            boolean first = (refresh || session.nextPage(site) == 1) && query().isEmpty();
+            if (refresh) session.refresh(request, site, shows);
+            else session.accept(request, site, shows);
             if (first && !shows.isEmpty()) store(site, shows);
         }
         status.put(site, error);

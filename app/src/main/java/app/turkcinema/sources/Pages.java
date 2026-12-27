@@ -67,7 +67,8 @@ final class Pages {
             if (Thread.currentThread().isInterrupted()) throw new InterruptedIOException("Cancelled");
             if (!onSite(domain, link)) throw new IOException("Outside source");
             Request.Builder builder = new Request.Builder().url(link).header("Accept", "text/html");
-            if (player) builder.header("Cache-Control", "no-cache, no-store");
+            // Catalogue and episode lists can change while their URLs remain identical.
+            builder.header("Cache-Control", player ? "no-cache, no-store" : "no-cache");
             Request request = builder.build();
             Call call = client.newCall(request);
             if (player) call.timeout().timeout(4, TimeUnit.SECONDS);

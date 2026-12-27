@@ -46,6 +46,14 @@ adb install -r .\app\build\outputs\apk\debug\app-debug.apk
 | Player menu | Up or down opens options. Choose Quality to select a resolution when available. Player switches between available playback options. Back closes the menu, then returns to the show. |
 | Settings | Change language, autoplay, default player or video ad filtering. Check for updates, toggle automatic checks or view the controls. |
 
+## Find new episodes
+
+Add a show to Favorites. The first successful check records its highest numbered episode for that source. An episode in a later season or with a higher number in the same season appears in **New episodes of your shows** on Home. Select it with OK to focus the episode. The green badge stays until the app records playback of that episode or a later one. External players may not report progress. Removing a favorite clears its tracking data.
+
+**Settings → Catalogue and episode refresh** offers 15 or 30 minutes, 1 hour (default), 2, 4 or 6 hours and Manual. The catalogue screen checks the first page and favorites from enabled sources. The show screen checks the open show. Timers pause during playback and while the app is in the background. Returning from playback always reloads the episode list.
+
+Use **Refresh** in Favorites, on a show page or in the source status menu to check immediately. **Load more** fetches the next page with the current filters.
+
 ## Playback preferences
 
 Media3 is the default for all four sources. When both resolutions are available, it waits up to **30 seconds for 720p to start**. If that attempt times out, it gives **480p another 30 seconds** to start. A playback error triggers the next attempt immediately. If 480p is missing, the app can try the next lower resolution. After the native attempts, it can switch to an available WebView player. Use the arrows and OK during the countdown to switch early.

@@ -62,6 +62,16 @@ public class SourcesTest {
 
     private final Sources offline = source(Collections.emptyMap());
 
+    @Test public void refreshedListsRequestCurrentHtmlEvenWithAPreviouslyCachedResponse() throws IOException {
+        Pages pages = new Pages(new OkHttpClient.Builder().addInterceptor(chain -> {
+            assertEquals("no-cache", chain.request().header("Cache-Control"));
+            return new Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
+                    .code(200).message("OK").body(ResponseBody.create("<title>Updated</title>",
+                            MediaType.get("text/html; charset=utf-8"))).build();
+        }).build());
+        assertEquals("Updated", pages.get(TUR, PAGE).title());
+    }
+
     @Test public void blockedEpisodePagesAreReportedSeparatelyFromPlaybackFailures() {
         String url = "https://turoktv.com/123-show-seria-151.html";
         Sources blocked = source(Map.of(url, "<title>Attention Required!</title><div id='cf-error-details'></div>"));

@@ -1,0 +1,3 @@
+<resources>
+    <string name="detail_refresh_failed">Could not refresh. Showing the previous list.</string>
+</resources>

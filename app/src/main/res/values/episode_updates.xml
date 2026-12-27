@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="episode_updates">New episodes\nof your shows</string>
+    <string name="episode_badge">New episode</string>
+    <string name="refresh_catalogue">Catalogue and episode refresh</string>
+    <string name="refresh_manual">Manual</string>
+    <string name="refresh_minutes">%1$d min</string>
+    <string name="refresh_hours">%1$d h</string>
+    <string name="checking_favorites">Checking episodes…</string>
+</resources>

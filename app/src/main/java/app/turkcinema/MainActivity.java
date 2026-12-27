@@ -22,7 +22,10 @@ public final class MainActivity extends TvActivity {
     private UpdateController updates;
     private Spotlight spotlight;
     private PosterGrid grid;
-    private TextView heading, source, genre, year, status, load, resume;
+    private EpisodeRow arrivals;
+    private FavoriteChecks checks;
+    private final RefreshClock clock = new RefreshClock(this, this::refreshCatalog);
+    private TextView heading, source, genre, year, status, load, resume, checkFavorites;
     private LinearLayout filters;
     private String site = "", category = "", date = "";
     private boolean reset, firstResults, interacted;
@@ -32,16 +35,25 @@ public final class MainActivity extends TvActivity {
         super.onCreate(state);
         updates = new UpdateController(this, state);
         feed = new Feed(app, library, this::render);
+        checks = new FavoriteChecks(this, this::render);
         LinearLayout screen = ui.screen();
         screen.addView(header(), FILL, ui.dp(61));
         spotlight = new Spotlight(this);
         screen.addView(spotlight, FILL, ui.dp(142));
+        arrivals = new EpisodeRow(this, show -> open(show, true), show -> spotlight.show(show, ""));
+        screen.addView(arrivals.view, FILL, ui.dp(70));
         screen.addView(toolbar(), FILL, ui.dp(56));
-        grid = new PosterGrid(this, item -> spotlight.show(item, ""), this::open);
+        grid = new PosterGrid(this, item -> {
+            if (!arrivals.view.hasFocus()) spotlight.show(item, "");
+        }, this::open);
+        grid.setOnFocusChangeListener((v, focused) -> {
+            if (focused && grid.getSelectedItem() instanceof Show) spotlight.show((Show) grid.getSelectedItem(), "");
+        });
         screen.addView(grid, new LinearLayout.LayoutParams(FILL,0,1));
         setContentView(screen);
         tabs.get(Tab.HOME).requestFocus();
         activate(Tab.HOME, "");
+        if (library.refreshMinutes() > 0) checks.refresh();
     }
 
     private LinearLayout header() {
@@ -75,6 +87,8 @@ public final class MainActivity extends TvActivity {
         bar.addView(heading, ui.weight());
         resume = ui.button(getString(R.string.resume), this::continueWatching);
         bar.addView(resume);
+        checkFavorites = ui.button(getString(R.string.refresh), checks::refresh);
+        bar.addView(checkFavorites);
         filters = ui.row();
         bar.addView(filters);
         source = control(this::chooseSource);
@@ -85,7 +99,7 @@ public final class MainActivity extends TvActivity {
         status = control(this::sourceStatus);
         load = control(() -> {
             if (feed.busy()) return;
-            if (!feed.canLoad()) feed.start(feed.query());
+            if (!feed.canLoad() || feed.retryRefresh()) refreshCatalog();
             else feed.more();
         });
         return bar;
@@ -125,8 +139,18 @@ public final class MainActivity extends TvActivity {
         }
     }
 
+    private void refreshCatalog() {
+        if (online()) feed.refresh();
+        checks.refresh();
+    }
+
     private void render() {
         if (isFinishing() || isDestroyed()) return;
+        boolean hadFocus = arrivals.view.hasFocus();
+        arrivals.update(onHomeScreen());
+        boolean visible = arrivals.view.getVisibility() == View.VISIBLE;
+        spotlight.getLayoutParams().height = ui.dp(visible ? 122 : 142);
+        if (hadFocus && !visible) tabs.get(tab).requestFocus();
         filters.setVisibility(online() ? View.VISIBLE : View.GONE);
         resume.setVisibility(tab == Tab.HOME && !library.continuing().isEmpty() ? View.VISIBLE : View.GONE);
         if (online()) {
@@ -138,15 +162,18 @@ public final class MainActivity extends TvActivity {
             status.setText(getString(R.string.status, feed.readyCount(), feed.sites.size()));
             int action = !feed.canLoad() ? R.string.refresh : feed.readyCount() > 0 ? R.string.more : R.string.retry;
             load.setText(feed.busy() ? "…" : getString(action));
-            boolean cached = site.isEmpty() ? feed.readyCount() == 0 && !raw.isEmpty() : feed.cached(site);
+            boolean cached = site.isEmpty() ? feed.readyCount() == 0 && feed.sites.keySet().stream().anyMatch(feed::cached)
+                    : feed.cached(site);
             if (tab == Tab.HOME) heading.setText(cached && !feed.busy() ? R.string.cached : R.string.show_latest);
         } else raw = tab == Tab.HISTORY ? library.history() : library.favorites();
+        checkFavorites.setVisibility(tab == Tab.FAVORITES && !raw.isEmpty() ? View.VISIBLE : View.GONE);
+        checkFavorites.setText(checks.busy() ? R.string.checking_favorites : R.string.refresh);
 
         List<Show> items = Catalog.filter(raw, site, category, date);
         grid.update(items, tab == Tab.HISTORY, reset || !interacted);
         reset = false;
         if (items.isEmpty()) {
-            spotlight.show(null, getString(emptyMessage()));
+            if (!arrivals.view.hasFocus()) spotlight.show(null, getString(emptyMessage()));
             if (getCurrentFocus() == null || grid.hasFocus()) tabs.get(tab).requestFocus();
         } else if (firstResults) {
             firstResults = false;
@@ -172,8 +199,15 @@ public final class MainActivity extends TvActivity {
         Set<String> current = library.enabledSources().keySet();
         SourcePicker.open(this, Sources.sites(), current, selected -> {
             boolean changed = !selected.equals(current);
-            if (changed) library.selectSources(selected);
-            if (!online()) return;
+            if (changed) {
+                library.selectSources(selected);
+                checks.clear();
+                if (library.refreshMinutes() > 0) checks.refresh();
+            }
+            if (!online()) {
+                render();
+                return;
+            }
             site = "";
             reset = true;
             if (changed) feed.start(feed.query());
@@ -206,7 +240,7 @@ public final class MainActivity extends TvActivity {
         }
         labels.add(getString(R.string.refresh));
         ui.choose(getString(R.string.sources), labels, -1, index -> {
-            if (index == sites.size()) feed.start(feed.query());
+            if (index == sites.size()) refreshCatalog();
             else {
                 site = sites.get(index);
                 reset = true;
@@ -238,57 +272,76 @@ public final class MainActivity extends TvActivity {
         settings(-1);
     }
 
+    private String intervalLabel(int minutes) {
+        if (minutes == 0) return getString(R.string.refresh_manual);
+        return minutes < 60 ? getString(R.string.refresh_minutes, minutes)
+                : getString(R.string.refresh_hours, minutes / 60);
+    }
+
+    private void chooseInterval(int index) {
+        List<String> labels = new ArrayList<>();
+        for (int minutes : RefreshSchedule.OPTIONS) labels.add(intervalLabel(minutes));
+        ui.choose(getString(R.string.refresh_catalogue), labels,
+                RefreshSchedule.OPTIONS.indexOf(library.refreshMinutes()), selected -> {
+                    int minutes = RefreshSchedule.OPTIONS.get(selected);
+                    library.refreshMinutes(minutes);
+                    if (minutes == 0) {
+                        checks.clear();
+                        render();
+                    }
+                    clock.resume();
+                    settings(index);
+                });
+    }
+
     private void settings(int focused) {
         String language = "ru".equals(library.language()) ? "Русский" : "English";
         PlayerPreferences preferences = new PlayerPreferences(this);
         Map<String,String> players = preferences.options();
         String current = preferences.preferred();
-        List<String> choices = Arrays.asList(settingLabel(R.string.language, language),
-                toggleLabel(R.string.autoplay, library.autoplay()),
-                settingLabel(R.string.pref_player, players.getOrDefault(current, getString(R.string.unavailable))),
-                toggleLabel(R.string.pref_skip_ads, preferences.skipAds()),
-                getString(R.string.update_check),
-                toggleLabel(R.string.update_automatic, library.automaticChecks()),
-                getString(R.string.update_changes),
-                settingLabel(R.string.sources, sourceLabel(library.enabledSources())),
-                getString(R.string.controls));
-        ui.choose(getString(R.string.settings_version, BuildConfig.VERSION_NAME), choices, focused, index -> {
-            if (index == 0) {
-                ui.choose(getString(R.string.language),Arrays.asList("Русский","English"),
+        TvUi.Menu menu = ui.new Menu();
+        menu.add(settingLabel(R.string.language, language), index ->
+                ui.choose(getString(R.string.language), Arrays.asList("Русский","English"),
                         "ru".equals(library.language()) ? 0 : 1, selected -> {
                     library.language(selected == 0 ? "ru" : "en");
                     recreate();
-                });
-            } else if (index == 1) {
-                library.toggleAutoplay();
-                settings(index);
-            } else if (index == 2) {
-                List<String> ids = new ArrayList<>(players.keySet());
-                ui.choose(getString(R.string.pref_player), new ArrayList<>(players.values()),
-                        ids.indexOf(current), selected -> {
-                    preferences.select(ids.get(selected));
-                    settings(index);
-                });
-            } else if (index == 3) {
-                preferences.toggleSkipAds();
-                settings(index);
-            } else if (index == 4) {
-                updates.checkNow();
-            } else if (index == 5) {
-                library.toggleChecks();
-                updates.onPreferenceChanged();
-                settings(index);
-            } else if (index == 6) {
-                updates.showInstalledNotes();
-            } else if (index == 7) {
-                chooseSource();
-            } else new AlertDialog.Builder(this).setTitle(R.string.controls).setMessage(R.string.help_text)
-                    .setPositiveButton(android.R.string.ok,null).show();
+                }));
+        menu.add(toggleLabel(R.string.autoplay, library.autoplay()), index -> {
+            library.toggleAutoplay();
+            settings(index);
         });
+        String player = players.getOrDefault(current, getString(R.string.unavailable));
+        menu.add(settingLabel(R.string.pref_player, player), index -> {
+            List<String> ids = new ArrayList<>(players.keySet());
+            ui.choose(getString(R.string.pref_player), new ArrayList<>(players.values()),
+                    ids.indexOf(current), selected -> {
+                preferences.select(ids.get(selected));
+                settings(index);
+            });
+        });
+        menu.add(toggleLabel(R.string.pref_skip_ads, preferences.skipAds()), index -> {
+            preferences.toggleSkipAds();
+            settings(index);
+        });
+        menu.add(settingLabel(R.string.refresh_catalogue, intervalLabel(library.refreshMinutes())), this::chooseInterval);
+        menu.add(getString(R.string.update_check), index -> updates.checkNow());
+        menu.add(toggleLabel(R.string.update_automatic, library.automaticChecks()), index -> {
+            library.toggleChecks();
+            updates.onPreferenceChanged();
+            settings(index);
+        });
+        menu.add(getString(R.string.update_changes), index -> updates.showInstalledNotes());
+        menu.add(settingLabel(R.string.sources, sourceLabel(library.enabledSources())), index -> chooseSource());
+        menu.add(getString(R.string.controls), index -> new AlertDialog.Builder(this)
+                .setTitle(R.string.controls).setMessage(R.string.help_text)
+                .setPositiveButton(android.R.string.ok, null).show());
+        menu.show(getString(R.string.settings_version, BuildConfig.VERSION_NAME), focused);
     }
 
     @Override protected void onResume() {
         super.onResume();
+        checks.resume();
+        clock.resume();
         updates.resume();
     }
 
@@ -298,6 +351,8 @@ public final class MainActivity extends TvActivity {
     }
 
     @Override protected void onPause() {
+        clock.pause();
+        checks.pause();
         updates.pause();
         super.onPause();
     }
@@ -308,26 +363,37 @@ public final class MainActivity extends TvActivity {
     }
 
     @Override public boolean dispatchKeyEvent(KeyEvent e) {
-        if (e.getAction() == KeyEvent.ACTION_DOWN) interacted = true;
-        if (grid.hasFocus() && e.getAction() == KeyEvent.ACTION_DOWN
-                && e.getKeyCode() == KeyEvent.KEYCODE_DPAD_UP && grid.getSelectedItemPosition() < grid.getNumColumns()) {
-            (online() ? source : tabs.get(tab)).requestFocus();
-            return true;
+        if (e.getAction() != KeyEvent.ACTION_DOWN) return super.dispatchKeyEvent(e);
+        interacted = true;
+        if (e.getKeyCode() == KeyEvent.KEYCODE_DPAD_UP) {
+            if (grid.hasFocus() && grid.getSelectedItemPosition() < grid.getNumColumns()) {
+                return (online() ? source : tab == Tab.FAVORITES ? checkFavorites : tabs.get(tab)).requestFocus();
+            }
+            if ((filters.hasFocus() || resume.hasFocus()) && arrivals.focus()) return true;
+            if (arrivals.view.hasFocus()) return tabs.get(Tab.HOME).requestFocus();
+            if (checkFavorites.hasFocus()) return tabs.get(Tab.FAVORITES).requestFocus();
+        } else if (e.getKeyCode() == KeyEvent.KEYCODE_DPAD_DOWN && arrivals.view.hasFocus()) {
+            return source.requestFocus();
         }
         return super.dispatchKeyEvent(e);
     }
 
     @Override public void onBackPressed() {
-        if (grid.hasFocus() || filters.hasFocus() || resume.hasFocus()) tabs.get(tab).requestFocus();
+        if (grid.hasFocus() || filters.hasFocus() || resume.hasFocus()
+                || arrivals.view.hasFocus() || checkFavorites.hasFocus()) tabs.get(tab).requestFocus();
         else if (tab != Tab.HOME) {
             tabs.get(Tab.HOME).requestFocus();
             activate(Tab.HOME, "");
         } else super.onBackPressed();
     }
 
-    @SuppressWarnings("deprecation")
     private void open(Show show) {
-        startActivityForResult(DetailActivity.intent(this, show), 1);
+        open(show, false);
+    }
+
+    @SuppressWarnings("deprecation")
+    private void open(Show show, boolean latest) {
+        startActivityForResult(DetailActivity.intent(this, show).putExtra("latest", latest), 1);
     }
 
     @Override protected void onActivityResult(int request, int result, Intent data) {

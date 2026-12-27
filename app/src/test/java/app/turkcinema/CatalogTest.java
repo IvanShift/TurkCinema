@@ -11,6 +11,35 @@ public class CatalogTest {
     private final Show c = new Show("one","https://one/3-c.html","Ветер","","","2023","драма");
     private final List<Show> all = Arrays.asList(a,b,c);
 
+    @Test public void refreshMergesNewFrontPageWithoutAdvancingPaginationOrDroppingLaterPages() {
+        Catalog.Session session = new Catalog.Session();
+        int token = session.start("");
+        session.accept(token, "one", List.of(a));
+        session.accept(token, "one", List.of(c));
+        Show updated = new Show("one", c.url, "Updated", "", "", "", "");
+        Show added = new Show("one", "https://one/4-new.html", "New", "", "", "", "");
+        session.refresh(token, "one", List.of(added, updated, updated));
+        assertEquals(List.of(added, updated, a), session.results());
+        assertEquals(3, session.nextPage("one"));
+        session.accept(token, "one", List.of(updated));
+        assertEquals(0, session.nextPage("one"));
+    }
+
+    @Test public void refreshAfterFailureReplacesCacheButRejectsLateResponses() {
+        Catalog.Session session = new Catalog.Session();
+        int token = session.start("");
+        session.seed("one", List.of(a));
+        session.refresh(token, "one", List.of(c));
+        assertFalse(session.cached("one"));
+        assertEquals(List.of(c), session.results());
+        assertEquals(2, session.nextPage("one"));
+        session.refresh(token, "one", List.of(a));
+        assertEquals(List.of(a), session.results());
+        session.start("new");
+        session.refresh(token, "one", List.of(c));
+        assertTrue(session.results().isEmpty());
+    }
+
     @Test public void interleavesResultsRemovingRepeatPagesWithinSameSource() {
         assertEquals(all, Catalog.mix(Arrays.asList(Arrays.asList(a, a, c),Collections.singletonList(b))));
     }

@@ -26,6 +26,15 @@ public class ModelTest {
     private final Episode two = new Episode(2,1,"B","",Collections.emptyList());
     private final Details details = new Details(show("example.test","test"), Arrays.asList(one,two));
 
+    @Test public void aStandaloneEmbedIsNotAnEpisodeNumberEvenAfterSessionRestore() throws Exception {
+        Episode standalone = Episode.standalone(one.url, one.streams);
+        Details data = new Details(details.show, Arrays.asList(standalone, one));
+        Details restored = Details.fromJson(data.toJson());
+        assertFalse(restored.episodes.get(0).confirmed());
+        assertTrue(restored.episodes.get(1).confirmed());
+        assertFalse(new Episode(1,2,Episode.PROVISIONAL,"",Collections.emptyList()).confirmed());
+    }
+
     @Test public void playbackSessionRestoresSourceRefererAndEpisodes() throws Exception {
         Details read = Details.fromJson(new JSONObject(details.toJson().toString()));
         assertEquals(2, read.episodes.size());

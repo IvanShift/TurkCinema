@@ -95,20 +95,33 @@ public final class Models {
         public final int season, number;
         public final String label, url;
         public final List<Stream> streams;
+        private final boolean numbered;
 
         public Episode(int season, int number, String label, String url, List<Stream> streams) {
+            this(season, number, label, url, streams, true);
+        }
+
+        private Episode(int season, int number, String label, String url, List<Stream> streams, boolean numbered) {
             this.season = season;
             this.number = number;
             this.label = label;
             this.url = url;
             this.streams = immutable(streams);
+            this.numbered = numbered;
         }
+
+        /** A standalone player can be opened, but says nothing about the latest episode. */
+        public static Episode standalone(String url, List<Stream> streams) {
+            return new Episode(1, 1, "", url, streams, false);
+        }
+
+        public boolean confirmed() { return numbered && !PROVISIONAL.equals(label) && season > 0 && number > 0; }
 
         private JSONObject toJson() throws JSONException {
             JSONArray items = new JSONArray();
             for (Stream s : streams) items.put(s.toJson());
             return new JSONObject().put("season", season).put("number", number)
-                    .put("label", label).put("url", url).put("streams", items);
+                    .put("label", label).put("url", url).put("streams", items).put("numbered", numbered);
         }
 
         private static Episode fromJson(JSONObject data) throws JSONException {
@@ -116,7 +129,7 @@ public final class Models {
             List<Stream> streams = new ArrayList<>();
             for (int i = 0; i < items.length(); i++) streams.add(Stream.fromJson(items.getJSONObject(i)));
             return new Episode(data.getInt("season"), data.getInt("number"),
-                    data.optString("label"), data.optString("url"), streams);
+                    data.optString("label"), data.optString("url"), streams, data.optBoolean("numbered", true));
         }
     }
 
