@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_settings">Home screen</string>
+    <string name="home_appearance">Layout</string>
+    <string name="home_rows">Rows</string>
+    <string name="home_classic">Classic</string>
+    <string name="home_start">Open on launch</string>
+    <string name="home_first">First available row</string>
+    <string name="home_last">Last watched show</string>
+    <string name="home_continue">Continue\nwatching</string>
+    <string name="home_up">Move up</string>
+    <string name="home_down">Move down</string>
+    <string name="home_show">Show row</string>
+    <string name="home_hide">Hide row</string>
+</resources>

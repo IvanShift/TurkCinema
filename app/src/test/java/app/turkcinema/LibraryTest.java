@@ -281,6 +281,77 @@ public class LibraryTest {
         assertPending(1, 2);
     }
 
+    @Test public void favoritesKeepTheirCategoryAndSortWithoutLosingReleaseTracking() {
+        library.toggle(show);
+        observe(first);
+        library.classify(show, FavoriteLists.Group.WATCHING);
+        library.filterFavorites(FavoriteLists.Group.WATCHING);
+        library.orderFavorites(FavoriteLists.Sort.NEW);
+        Library reopened = new Library(settings, progress, stars);
+        assertEquals(FavoriteLists.Sort.NEW, reopened.favoriteOrder());
+        assertEquals(FavoriteLists.Group.WATCHING, reopened.favoriteFilter());
+        assertEquals(FavoriteLists.Group.WATCHING, reopened.category(show));
+        assertTrue(observe(second));
+        library.classify(show, FavoriteLists.Group.DONE);
+        assertPending(1, 2);
+        assertTrue(FavoriteLists.visible(library).isEmpty());
+        assertEquals(1, library.favorites().size());
+        library.toggle(show);
+        library.classify(show, FavoriteLists.Group.PAUSED);
+        assertFalse(library.favorite(show));
+        library.toggle(show);
+        assertEquals(FavoriteLists.Group.DEFAULT, library.category(show));
+    }
+
+    @Test public void favoritesAreOrderedWithoutChangingTheUnderlyingLibrary() throws Exception {
+        Show a = new Show(show.source, show.url, "A", "", "", "2001", "");
+        Show b = new Show(show.source, "https://one.test/43-b.html", "B", "", "", "2023–2024", "");
+        stars.edit().putString(a.id(), new JSONObject().put("show", a.toJson()).put("time", 2).toString())
+                .putString(b.id(), new JSONObject().put("show", b.toJson()).put("time", 1).toString()).apply();
+        library.saveProgress(b, first, 40000, 50000, false, false);
+        library.observe(new Details(b, Collections.singletonList(first)));
+        library.observe(new Details(b, Arrays.asList(first, second)));
+        for (FavoriteLists.Sort sort : FavoriteLists.Sort.values()) {
+            library.orderFavorites(sort);
+            String expected = sort == FavoriteLists.Sort.ADDED || sort == FavoriteLists.Sort.TITLE ? "A" : "B";
+            assertEquals(expected, FavoriteLists.visible(library).get(0).title);
+            assertEquals("A", library.favorites().get(0).title);
+        }
+    }
+
+    @Test public void markingASeasonPreservesOtherPositionsAndOnlyAcknowledgesConfirmedNumbers() {
+        Episode nextSeason = episode(2, 1);
+        library.toggle(show);
+        observe(first);
+        observe(first, second, nextSeason);
+        library.saveProgress(show, first, 12345, 70000, false, true);
+        Details data = new Details(show, Arrays.asList(second, first, tentative, nextSeason));
+        library.markWatched(data, first, true);
+        assertEquals(0, library.position(show, first));
+        assertTrue(library.watched(show, first));
+        assertTrue(library.watched(show, second));
+        assertFalse(library.watched(show, nextSeason));
+        assertEquals(2, library.last(show).number);
+        assertFalse(library.last(show).hasNext);
+        assertPending(2, 1);
+        library.markWatched(data, tentative, false);
+        assertPending(2, 1);
+        library.markWatched(data, nextSeason, false);
+        assertNull(library.newEpisode(show));
+        library.removeHistory(show);
+        assertFalse(library.watched(show, first));
+    }
+
+    @Test public void manuallyMarkingAnEarlierEpisodeKeepsALaterResumePoint() {
+        Details details = new Details(show, Arrays.asList(first, second, third));
+        library.saveProgress(show, third, 25000, 70000, false, false);
+        library.markWatched(details, first, false);
+        assertTrue(library.watched(show, first));
+        assertFalse(library.watched(show, second));
+        assertEquals(3, library.last(show).number);
+        assertEquals(25000, library.position(show, third));
+    }
+
     // Exercise the actual Library and its JSON format on the JVM, replacing only Android storage.
     private static SharedPreferences preferences() {
         Map<String, Object> values = new HashMap<>(), edits = new HashMap<>();

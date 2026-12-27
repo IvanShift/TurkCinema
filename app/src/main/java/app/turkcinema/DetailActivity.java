@@ -31,6 +31,7 @@ public final class DetailActivity extends TvActivity {
     private DetailSelection preview;
     private Future<?> job;
     private int generation;
+    private String continuation;
     private boolean refreshOnResume = true, initialFocus = true;
     private final RefreshClock clock = new RefreshClock(this, this::refreshWhenDue);
     private TextView title, meta, plot, play, star, season, synopsis, message, elsewhere;
@@ -60,6 +61,7 @@ public final class DetailActivity extends TvActivity {
         super.onCreate(saved);
         item = readItem(getIntent());
         if (item == null) { finish(); return; }
+        if (saved == null && getIntent().getBooleanExtra("continue", false)) continuation = item.id();
         layout();
         updateHeader();
         play.setEnabled(false);
@@ -113,6 +115,8 @@ public final class DetailActivity extends TvActivity {
         toolbar.addView(season);
         ui.gap(toolbar, 8);
         toolbar.addView(ui.button(getString(R.string.refresh), this::refreshWhenDue));
+        ui.gap(toolbar, 8);
+        toolbar.addView(ui.button(getString(R.string.series_actions), this::seriesActions));
         ui.gap(toolbar, 12);
         message = ui.line("",15,MUTED,false);
         toolbar.addView(message,ui.weight());
@@ -133,8 +137,57 @@ public final class DetailActivity extends TvActivity {
         grid.setOnItemClickListener((parent, view, pos, id) -> {
             if (selection != null) watch(selection.visible.get(pos));
         });
+        grid.setOnItemLongClickListener((parent, view, pos, id) -> {
+            if (selection == null) return true;
+            Episode target = selection.episodeAt(pos);
+            if (target != null && target.confirmed()) confirmWatched(target, false);
+            return true;
+        });
         screen.addView(grid,new LinearLayout.LayoutParams(FILL,0,1));
         setContentView(screen);
+    }
+
+    private void seriesActions() {
+        TvUi.Menu menu = ui.new Menu();
+        if (library.favorite(item)) {
+            menu.add(getString(R.string.favorite_move), ignored ->
+                    new FavoriteMenu(this).move(item, this::updateHeader));
+        } else menu.add(getString(R.string.mark), ignored -> toggleFavorite());
+        List<Episode> confirmed = new ArrayList<>();
+        if (selection != null) {
+            for (int index : selection.visible) {
+                Episode episode = selection.details.episodes.get(index);
+                if (episode.confirmed()) confirmed.add(episode);
+            }
+        }
+        if (!confirmed.isEmpty()) {
+            menu.add(getString(R.string.watched_episode), ignored -> {
+                List<String> labels = new ArrayList<>();
+                for (Episode e : confirmed) labels.add(getString(R.string.episode, e.number)
+                        + (library.watched(item, e) ? "  ✓" : ""));
+                int cursor = confirmed.indexOf(selection.episodeAt(TvUi.cursor(grid)));
+                ui.choose(getString(R.string.watched_episode), labels, Math.max(0, cursor),
+                        index -> confirmWatched(confirmed.get(index), false));
+            });
+            menu.add(getString(R.string.watched_season), ignored -> confirmWatched(confirmed.get(0), true));
+        }
+        menu.show(item.title, 0);
+    }
+
+    private void confirmWatched(Episode target, boolean season) {
+        Details snapshot = selection.details;
+        String label = season ? getString(R.string.season, target.season)
+                : getString(R.string.short_episode, target.season, target.number);
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle(item.title + " · " + label)
+                .setMessage(season ? R.string.watched_confirm_season : R.string.watched_confirm_episode)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(android.R.string.ok, (d, which) -> {
+                    library.markWatched(snapshot, target, season);
+                    touched = null;
+                    restoreSelection(selection.details);
+                    grid.requestFocus();
+                }).show();
+        dialog.getButton(AlertDialog.BUTTON_NEGATIVE).requestFocus();
     }
 
     private void refreshWhenDue() {
@@ -195,6 +248,9 @@ public final class DetailActivity extends TvActivity {
             message.setText(R.string.detail_refresh_failed);
             return;
         }
+        // Consume the shortcut once, only on delivery of fresh source data.
+        String requested = continuation;
+        continuation = null;
         boolean moveFocus = initialFocus && star.hasFocus();
         initialFocus = false;
         if (result != null) {
@@ -217,6 +273,16 @@ public final class DetailActivity extends TvActivity {
         Episode latest = getIntent().getExtras().getBoolean("latest", false) ? library.newEpisode(item) : null;
         touched = latest;
         showSeason(result, 0, latest);
+        if (requested != null) {
+            Library.Record record = library.last(item);
+            int index = record == null ? -1 : DetailSelection.shortcut(result, requested,
+                    record.season, record.number, record.completed, record.position);
+            if (index >= 0) {
+                play.requestFocus();
+                watch(index);
+                return;
+            }
+        }
         if (moveFocus) {
             if (selection.targetFound) grid.requestFocus();
             else play.requestFocus();
@@ -303,7 +369,10 @@ public final class DetailActivity extends TvActivity {
         PlayerActivity.open(this, details, index, library.position(item, details.episodes.get(index)));
     }
 
-    @Override protected void onPointerDown() { initialFocus = false; }
+    @Override protected void onPointerDown() {
+        initialFocus = false;
+        continuation = null;
+    }
 
     @Override protected void onInputModeChanged() {
         if (back != null) back.setVisibility(touchMode() ? View.VISIBLE : View.GONE);
@@ -311,7 +380,7 @@ public final class DetailActivity extends TvActivity {
     }
 
     @Override protected boolean handleKeyEvent(KeyEvent event) {
-        if (event.getAction() == KeyEvent.ACTION_DOWN) initialFocus = false;
+        if (event.getAction() == KeyEvent.ACTION_DOWN) onPointerDown();
         return super.handleKeyEvent(event);
     }
 
@@ -327,6 +396,7 @@ public final class DetailActivity extends TvActivity {
     }
 
     @Override protected void onPause() {
+        continuation = null;
         clock.pause();
         if (job != null) {
             generation++;
@@ -356,7 +426,8 @@ public final class DetailActivity extends TvActivity {
             long resume = library.position(item,episode);
             label.setTextColor(resume > 0 ? MINT : TEXT);
             String name = getString(R.string.episode,episode.number);
-            if (resume == 0 && !episode.label.isEmpty()) name += "  " + episode.label;
+            if (library.watched(item, episode)) name += "  ✓";
+            else if (resume == 0 && !episode.label.isEmpty()) name += "  " + episode.label;
             label.setText(resume > 0 ? getString(R.string.watched_time,name,PlayerRules.time(resume)) : name);
             return label;
         }

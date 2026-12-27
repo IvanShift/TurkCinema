@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_settings">Главный экран</string>
+    <string name="home_appearance">Вид</string>
+    <string name="home_rows">Ряды</string>
+    <string name="home_classic">Классический</string>
+    <string name="home_start">При запуске</string>
+    <string name="home_first">Первый доступный ряд</string>
+    <string name="home_last">Последний просмотренный сериал</string>
+    <string name="home_continue">Продолжить\nпросмотр</string>
+    <string name="home_up">Переместить выше</string>
+    <string name="home_down">Переместить ниже</string>
+    <string name="home_show">Показать ряд</string>
+    <string name="home_hide">Скрыть ряд</string>
+</resources>

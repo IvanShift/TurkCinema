@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="favorite_actions">Списки и сортировка</string>
+    <string name="favorite_filter">Список</string>
+    <string name="favorite_order">Сортировка</string>
+    <string name="favorite_move">Изменить категорию</string>
+    <string name="favorite_empty">В этом списке пока нет сериалов. Выберите другой в меню «Списки и сортировка».</string>
+    <string name="series_actions">Ещё</string>
+    <string name="watched_episode">Отметить серию как просмотренную</string>
+    <string name="watched_season">Отметить сезон как просмотренный</string>
+    <string name="watched_confirm_episode">Отметить эту серию как просмотренную и сбросить её позицию?</string>
+    <string name="watched_confirm_season">Отметить все доступные серии сезона с подтверждёнными номерами как просмотренные и сбросить их позиции?</string>
+    <string-array name="favorite_groups">
+        <item>Всё избранное</item>
+        <item>Без категории</item>
+        <item>Смотрю</item>
+        <item>Буду смотреть</item>
+        <item>Просмотрено</item>
+        <item>Отложено</item>
+        <item>Брошено</item>
+    </string-array>
+    <string-array name="favorite_orders">
+        <item>По дате добавления</item>
+        <item>По последнему просмотру</item>
+        <item>Сначала с новыми сериями</item>
+        <item>По названию</item>
+        <item>По году выпуска</item>
+    </string-array>
+</resources>

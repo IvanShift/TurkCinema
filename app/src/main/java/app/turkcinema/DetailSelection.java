@@ -35,6 +35,29 @@ final class DetailSelection {
         position = visible.indexOf(targetFound ? target : primary);
     }
 
+    /** One-tap continuation must never open a substitute, a replay or an ambiguous episode. */
+    static int shortcut(Details details, String showId, int season, int number, boolean completed, long position) {
+        if (!showId.equals(details.show.id())) return -1;
+        int previous = unique(details, season, number, !completed && position > 0);
+        if (previous < 0 || !completed) return previous;
+        return unique(details, season, number + 1, false);
+    }
+
+    private static int unique(Details details, int season, int number, boolean resume) {
+        int found = -1;
+        for (int i = 0; i < details.episodes.size(); i++) {
+            Episode episode = details.episodes.get(i);
+            if (episode.season != season || episode.number != number) continue;
+            // For a previously watched page, the normal resolver still checks the exact
+            // episode number on the live site before returning any streams.
+            boolean verifyPage = resume && Episode.PROVISIONAL.equals(episode.label)
+                    && !episode.url.isEmpty() && episode.streams.isEmpty();
+            if (found >= 0 || !(episode.confirmed() || verifyPage)) return -1;
+            found = i;
+        }
+        return found;
+    }
+
     Episode episodeAt(int pos) {
         return pos < 0 || pos >= visible.size() ? null : details.episodes.get(visible.get(pos));
     }

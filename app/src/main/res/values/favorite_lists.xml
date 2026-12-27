@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="favorite_actions">Lists and sorting</string>
+    <string name="favorite_filter">List</string>
+    <string name="favorite_order">Sort by</string>
+    <string name="favorite_move">Change category</string>
+    <string name="favorite_empty">This list is empty. Pick another under Lists and sorting.</string>
+    <string name="series_actions">More</string>
+    <string name="watched_episode">Mark an episode as watched</string>
+    <string name="watched_season">Mark this season as watched</string>
+    <string name="watched_confirm_episode">Mark this episode as watched and clear its saved position?</string>
+    <string name="watched_confirm_season">Mark all available numbered episodes in this season as watched and clear their saved positions?</string>
+    <string-array name="favorite_groups">
+        <item>All favorites</item>
+        <item>Uncategorized</item>
+        <item>Watching</item>
+        <item>Plan to watch</item>
+        <item>Watched</item>
+        <item>On hold</item>
+        <item>Dropped</item>
+    </string-array>
+    <string-array name="favorite_orders">
+        <item>Recently added</item>
+        <item>Recently watched</item>
+        <item>New episodes first</item>
+        <item>Title</item>
+        <item>Newest year first</item>
+    </string-array>
+</resources>

@@ -83,6 +83,12 @@ Home and show descriptions can be displayed from a saved copy for up to a week. 
 
 The catalogue total includes the shared HTTP cache, which may contain older artwork after upgrading from 0.9. Clear both caches to remove both stores. Items already displayed may stay on screen. New requests can refill the caches. Clearing caches preserves favorites, history, playback positions and settings.
 
+## Personalize Home and Favorites
+
+Under **Settings → Home screen**, choose a startup section, rearrange the Continue, New episodes and Favorites rows or hide individual rows. Empty rows disappear. Classic mode preserves your choices. Use Up and Down to move between rows, and Left and Right to browse a row. Continue opens a known episode after a fresh check. When the match is uncertain, choose the episode on the show page.
+
+Open **Favorites** to select a list or sort by date added, last watched, new episodes, title or year. A show can stay uncategorized or belong to Watching, Plan to watch, Watched, Paused or Dropped. Moving a title does not remove its star. **More** on the show page also lets you mark an episode or a season as watched. Hold OK on a numbered episode for a shortcut and confirm your choice.
+
 ## Manage viewing history
 
 Open **History → Remove from history** and select a show. You can also hold **OK** or long-press its poster. Confirm the title and source to clear all saved episode positions for that entry and remove it from **Continue**. Favorites and other providers stay unchanged.

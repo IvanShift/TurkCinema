@@ -1,0 +1,108 @@
+package app.turkcinema;
+
+import android.view.View;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import app.turkcinema.HomeLayout.Row;
+import app.turkcinema.Models.Show;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
+import static app.turkcinema.TvUi.FILL;
+import static app.turkcinema.TvUi.WRAP;
+
+/** A bounded home panel. A short TV screen can scroll the shelves separately from the grid. */
+final class HomeShelves {
+    final ScrollView view;
+    private final LinearLayout stack;
+    private final TvActivity host;
+    private final BiConsumer<Row, Show> open;
+    private final Consumer<Show> highlight;
+    private final List<EpisodeRow> rows = new ArrayList<>();
+    private boolean dirty = true;
+    private int count;
+    private boolean continuing;
+
+    HomeShelves(TvActivity host, BiConsumer<Row, Show> open, Consumer<Show> highlight) {
+        this.host = host;
+        this.open = open;
+        this.highlight = highlight;
+        stack = host.ui.column();
+        view = new ScrollView(host);
+        view.setFocusable(false);
+        view.setVisibility(View.GONE);
+        view.addView(stack, FILL, WRAP);
+    }
+
+    void invalidate() { dirty = true; }
+
+    void configure(HomeLayout layout) {
+        rows.clear();
+        stack.removeAllViews();
+        for (Row kind : layout.visible()) {
+            EpisodeRow row = new EpisodeRow(host, kind, show -> open.accept(kind, show), highlight);
+            rows.add(row);
+            stack.addView(row.view, FILL, host.ui.dp(layout.classic ? 70 : 60));
+        }
+        view.scrollTo(0, 0);
+        invalidate();
+    }
+
+    int update(boolean home) {
+        if (!home) {
+            view.setVisibility(View.GONE);
+            return 0;
+        }
+        if (dirty) {
+            dirty = false;
+            List<Show> watching = host.library.continuing();
+            List<Show> favorites = host.library.favorites();
+            Set<String> enabled = host.library.enabledSources().keySet();
+            List<Show> arrivals = new ArrayList<>();
+            for (Show show : favorites)
+                if (enabled.contains(show.source) && host.library.newEpisode(show) != null) arrivals.add(show);
+            count = 0;
+            continuing = !watching.isEmpty();
+            int height = 0;
+            for (EpisodeRow row : rows) {
+                row.update(switch (row.kind) {
+                    case CONTINUE -> watching;
+                    case NEW -> arrivals;
+                    case FAVORITES -> favorites;
+                });
+                if (row.isVisible()) {
+                    count++;
+                    height += row.view.getLayoutParams().height;
+                    if (row.kind == Row.CONTINUE) continuing = false;
+                }
+            }
+            // Fit whole shelves on short TVs. The focused row scrolls into this viewport.
+            int available = host.getResources().getDisplayMetrics().heightPixels - host.ui.dp(405);
+            int rowHeight = count == 0 ? 1 : height / count;
+            view.getLayoutParams().height = rowHeight * Math.min(count, Math.max(1, available / rowHeight));
+        }
+        view.setVisibility(count == 0 ? View.GONE : View.VISIBLE);
+        return count;
+    }
+
+    boolean showContinueButton() { return continuing; }
+
+    /** Use each row's own cursor when crossing shelves with the remote. */
+    boolean move(int step) {
+        if (view.getVisibility() != View.VISIBLE) return false;
+        int start = step > 0 ? -1 : rows.size();
+        for (int i = 0; i < rows.size(); i++)
+            if (rows.get(i).view.hasFocus()) start = i;
+        for (int i = start + step; i >= 0 && i < rows.size(); i += step)
+            if (rows.get(i).focus()) return true;
+        return false;
+    }
+
+    boolean focusContinue() {
+        for (EpisodeRow row : rows)
+            if (row.kind == Row.CONTINUE) return row.focus();
+        return false;
+    }
+}

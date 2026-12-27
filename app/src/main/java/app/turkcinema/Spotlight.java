@@ -62,6 +62,15 @@ final class Spotlight extends FrameLayout {
         addView(copy, new LayoutParams(ui.dp(560), WRAP, Gravity.CENTER_VERTICAL));
     }
 
+    void shelves(int count) {
+        int height = host.ui.dp(count > 1 ? 82 : count == 1 ? 122 : 142);
+        if (getLayoutParams().height == height) return;
+        getLayoutParams().height = height;
+        title.setTextSize(count > 1 ? 26 : 32);
+        summary.setMaxLines(count > 1 ? 1 : 2);
+        requestLayout();
+    }
+
     void show(Show item, String message) {
         host.app.posters.bind(art, item);
         meta.setText(item == null ? "" : ShowText.metadata(item,host.library.language()));

@@ -18,6 +18,8 @@ final class Library {
     private static final String LANGUAGE = "language";
     private static final String INPUT = "inputMode", ADDRESS = "address:";
     private static final String POSTER_MODE = "posterMode", POSTER_SIZE = "posterSize";
+    private static final String FILTER = "favoriteFilter", SORT = "favoriteSort";
+    private static final long WATCHED = -1L;
     private static final String PROXY = "proxy";
     private static final String SOURCES = "enabledSources";
     private static final String BASELINE = "baseline:", LATEST = "latest:", PLAYED = "played:";
@@ -121,6 +123,34 @@ final class Library {
 
     boolean favorite(Show show) { return stars.contains(key(stars, show)); }
 
+    FavoriteLists.Group favoriteFilter() {
+        return enumPreference(FILTER, FavoriteLists.Group.ALL);
+    }
+
+    void filterFavorites(FavoriteLists.Group group) { prefs.edit().putString(FILTER, group.name()).apply(); }
+
+    FavoriteLists.Sort favoriteOrder() { return enumPreference(SORT, FavoriteLists.Sort.ADDED); }
+
+    void orderFavorites(FavoriteLists.Sort sort) { prefs.edit().putString(SORT, sort.name()).apply(); }
+
+    FavoriteLists.Group category(Show show) {
+        try {
+            JSONObject record = new JSONObject(stars.getString(key(stars, show), "{}"));
+            FavoriteLists.Group group = FavoriteLists.Group.valueOf(record.optString("category", "DEFAULT"));
+            if (group != FavoriteLists.Group.ALL) return group;
+        } catch (JSONException | IllegalArgumentException ignored) { /* Older or unknown category. */ }
+        return FavoriteLists.Group.DEFAULT;
+    }
+
+    void classify(Show show, FavoriteLists.Group group) {
+        if (!favorite(show) || group == FavoriteLists.Group.ALL) return;
+        String id = key(stars, show);
+        try {
+            JSONObject record = new JSONObject(stars.getString(id, "{}"));
+            stars.edit().putString(id, record.put("category", group.name()).toString()).apply();
+        } catch (JSONException ignored) { /* Keep the original record if unreadable. */ }
+    }
+
     void toggle(Show show) {
         String id = key(stars, show);
         if (stars.contains(id)) stars.edit().remove(id).remove(BASELINE + id).remove(LATEST + id).apply();
@@ -209,6 +239,11 @@ final class Library {
 
     void saveProgress(Show show, Episode episode, long positionMs, long durationMs,
                       boolean completed, boolean hasNext) {
+        saveProgress(show, episode, positionMs, durationMs, completed, hasNext, progress.edit());
+    }
+
+    private void saveProgress(Show show, Episode episode, long positionMs, long durationMs,
+                              boolean completed, boolean hasNext, SharedPreferences.Editor edit) {
         try {
             long position = completed ? 0 : PlayerRules.resume(positionMs, durationMs);
             JSONObject value = entry(show).put("season", episode.season).put("number", episode.number)
@@ -218,13 +253,41 @@ final class Library {
             long highest = played(id);
             if (started(positionMs, completed) && episode.confirmed())
                 highest = Math.max(highest, order(episode.season, episode.number));
-            progress.edit().putString(id, value.toString()).putLong(PLAYED + id, highest)
-                    .putLong(episodeKey(id, episode), position).apply();
+            edit.putString(id, value.toString()).putLong(PLAYED + id, highest)
+                    .putLong(episodeKey(id, episode), completed ? WATCHED : position).apply();
         } catch (JSONException e) { throw new IllegalStateException(e); }
     }
 
     long position(Show show, Episode episode) {
-        return progress.getLong(episodeKey(key(progress, show), episode), 0);
+        return Math.max(0, progress.getLong(episodeKey(key(progress, show), episode), 0));
+    }
+
+    boolean watched(Show show, Episode episode) {
+        return progress.getLong(episodeKey(key(progress, show), episode), 0) == WATCHED;
+    }
+
+    /** Mark confirmed entries in a single edit, keeping an unrelated later resume point intact. */
+    void markWatched(Details details, Episode target, boolean entireSeason) {
+        if (!target.confirmed()) return;
+        Show show = details.show;
+        String id = key(progress, show);
+        SharedPreferences.Editor edit = progress.edit();
+        Episode lastMarked = null;
+        for (Episode episode : details.episodes) {
+            if (!episode.confirmed() || episode.season != target.season
+                    || (!entireSeason && episode.number != target.number)) continue;
+            edit.putLong(episodeKey(id, episode), WATCHED);
+            if (lastMarked == null || episode.number > lastMarked.number) lastMarked = episode;
+        }
+        if (lastMarked == null) return;
+        Record last = last(show);
+        long highest = order(lastMarked.season, lastMarked.number);
+        if (last != null && order(last.season, last.number) > highest) {
+            edit.putLong(PLAYED + id, Math.max(played(id), highest)).apply();
+            return;
+        }
+        boolean hasNext = details.resumeIndex(lastMarked.season, lastMarked.number, true) >= 0;
+        saveProgress(show, lastMarked, 0, 0, true, hasNext, edit);
     }
 
     static final class Record {
