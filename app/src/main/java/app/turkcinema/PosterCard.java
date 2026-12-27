@@ -1,18 +1,21 @@
 package app.turkcinema;
 
+import android.annotation.SuppressLint;
+import android.graphics.Canvas;
+import android.graphics.Paint;
 import android.graphics.drawable.GradientDrawable;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.ProgressBar;
 import android.widget.TextView;
 
 import app.turkcinema.Models.Show;
 import static app.turkcinema.TvUi.*;
 
 /** The grid owns D-pad focus and supplies the artwork geometry before loading begins. */
+@SuppressLint("ViewConstructor") // PosterGrid constructs cards with their activity and library, outside XML.
 final class PosterCard extends LinearLayout {
     private final TvActivity host;
     private final GradientDrawable border;
@@ -20,7 +23,11 @@ final class PosterCard extends LinearLayout {
     private final LinearLayout caption;
     private final ImageView image;
     private final TextView fallback, fresh, title, year, subtitle, star;
-    private final ProgressBar progress;
+    private final Paint line = new Paint();
+    private final int inset;
+    private Show bound;
+    private PosterStatus status;
+    private int coverHeight = -1;
 
     PosterCard(TvActivity host) {
         super(host);
@@ -29,10 +36,12 @@ final class PosterCard extends LinearLayout {
         setFocusable(false);
         setOrientation(VERTICAL);
         setBackground(ui.box(PANEL, 10, 0));
-        setClipToOutline(true);
+        // Only the inset image needs a rounded clip. The status line fits inside the bottom corners.
+        inset = ui.dp(9);
+        setPadding(0, 0, 0, ui.dp(5));
         border = ui.box(0, 10, MINT);
+        border.setAlpha(0);
         setForeground(border);
-        highlight(false);
 
         cover = new FrameLayout(host);
         cover.setPadding(ui.dp(4), ui.dp(4), ui.dp(4), 0);
@@ -64,51 +73,73 @@ final class PosterCard extends LinearLayout {
         info.addView(subtitle, ui.weight());
         info.addView(star);
         addView(info, FILL, WRAP);
-        progress = new ProgressBar(host, null, android.R.attr.progressBarStyleHorizontal);
-        progress.setMax(1000);
-        addView(progress, FILL, ui.dp(5));
     }
 
     void bind(Show item, boolean history, boolean wideInfo, int artHeightPx, ShowGroups groups) {
-        highlight(false);
+        int height = wideInfo ? artHeightPx + cover.getPaddingTop() : 0;
+        boolean resize = coverHeight != height;
+        if (resize) layoutCover(height, wideInfo);
+        boolean changed = bound == null || !item.id().equals(bound.id());
+        boolean reload = changed || !item.poster.equals(bound.poster);
+        if (reload) highlight(false);
+        if (reload || image.getDrawable() == null) host.app.posters.bind(image, item);
+        PosterStatus next = new PosterStatus(item, history, groups, host.library);
+        boolean sameLabels = !changed && !resize && item.title.equals(bound.title) && item.year.equals(bound.year);
+        bound = item;
+        if (sameLabels && next.sameAs(status)) return;
+        if (status == null || status.progress != next.progress) invalidate();
+        status = next;
+        label(fallback, item.title);
+        label(title, item.title);
+        boolean showYear = wideInfo && !TextUtils.isEmpty(item.year);
+        label(year, showYear ? item.year : "");
+        year.setVisibility(showYear ? VISIBLE : GONE);
+        star.setVisibility(status.marked ? VISIBLE : GONE);
+        fresh.setVisibility(status.pending ? VISIBLE : GONE);
+        label(subtitle, status.episode == null ? ShowText.providers(host, item, groups)
+                : ShowText.cardProgress(host, status.episode));
+        setContentDescription(item.title + (showYear ? ", " + item.year : "") + ", " + subtitle.getText()
+                + (status.pending ? ", " + fresh.getText() : ""));
+    }
+
+    private void layoutCover(int height, boolean wideInfo) {
         // Fill the spare height with artwork, or with the caption under a fixed-width landscape.
-        cover.setLayoutParams(wideInfo ? new LayoutParams(FILL, artHeightPx + cover.getPaddingTop())
-                : new LayoutParams(FILL, 0, 1f));
+        coverHeight = height;
+        cover.setLayoutParams(wideInfo ? new LayoutParams(FILL, height) : new LayoutParams(FILL, 0, 1f));
         caption.setLayoutParams(wideInfo ? new LayoutParams(FILL, 0, 1f) : new LayoutParams(FILL, WRAP));
-        fallback.setText(item.title);
-        host.app.posters.bind(image, item);
         title.setTextSize(host.ui.font(wideInfo ? 17 : 14));
         // Reserve the same two lines across the row so short titles keep matching artwork heights.
         title.setMaxLines(wideInfo || host.ui.simple ? 2 : 1);
         title.setMinLines(host.ui.simple ? 2 : 1);
-        title.setText(item.title);
-        boolean showYear = wideInfo && !TextUtils.isEmpty(item.year);
-        year.setText(showYear ? item.year : "");
-        year.setVisibility(showYear ? VISIBLE : GONE);
-        java.util.List<Show> variants = groups == null ? java.util.Collections.singletonList(item) : groups.variants(item);
-        boolean marked = variants.stream().anyMatch(host.library::favorite);
-        star.setVisibility(marked ? VISIBLE : GONE);
-        boolean pending = variants.stream().anyMatch(show -> host.library.newEpisode(show) != null);
-        fresh.setVisibility(pending ? VISIBLE : GONE);
-
-        Show latest = groups == null ? null : groups.latest(item);
-        Library.Record last = host.library.last(latest == null ? item : latest);
         subtitle.setTextColor(wideInfo ? MINT : host.ui.contrast(MUTED));
-        String source = ShowText.providers(host, item, groups);
-        subtitle.setText(history && last != null ? ShowText.cardProgress(host, last) : source);
-        if (last != null && last.duration > 0) {
-            progress.setProgress(last.completed ? 1000 : (int) (1000d * last.position / last.duration));
-            progress.setVisibility(VISIBLE);
-        } else {
-            progress.setProgress(0);
-            progress.setVisibility(INVISIBLE);
+    }
+
+    // The bottom padding reserves a stable track without adding a ProgressBar to every card.
+    @Override public void onDrawForeground(Canvas canvas) {
+        if (status != null && status.progress >= 0) {
+            int top = getHeight() - getPaddingBottom(), right = getWidth() - inset;
+            line.setColor(0x55FFFFFF);
+            canvas.drawRect(inset, top, right, getHeight(), line);
+            line.setColor(MINT);
+            canvas.drawRect(inset, top, inset + (right - inset) * status.progress / 1000f, getHeight(), line);
         }
-        setContentDescription(item.title + (showYear ? ", " + item.year : "") + ", " + subtitle.getText()
-                + (pending ? ", " + fresh.getText() : ""));
+        super.onDrawForeground(canvas);
     }
 
     void highlight(boolean focused) {
         int opacity = focused ? 255 : 0;
-        if (border.getAlpha() != opacity) border.setAlpha(opacity);
+        if (border.getAlpha() == opacity) return;
+        border.setAlpha(opacity);
+        if (focused) host.app.posters.prioritize(image);
+    }
+
+    /** A shorter recycled row still owns its spare views. Drop stale artwork and pending requests. */
+    void hide() {
+        if (getVisibility() == GONE) return;
+        setVisibility(GONE);
+        setTag(null);
+        bound = null;
+        status = null;
+        host.app.posters.bind(image, null);
     }
 }

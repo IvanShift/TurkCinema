@@ -67,6 +67,14 @@ public class LinkedFavoritesTest {
         assertTrue(library.favorites().isEmpty());
     }
 
+    @Test public void removingTheFilteredSiteLeavesAnExclusionOnItsHiddenSibling() {
+        library.followSources(Arrays.asList(a,b));
+        LinkedFavorites.of(library, a, Collections.emptyList(), enabled).toggle();
+        assertFalse(library.favorite(a));
+        assertTrue(library.favorite(b));
+        assertEquals(Collections.singleton(a.source), library.exclusions(Collections.singletonList(b)));
+    }
+
     @Test public void linkedFavoritesAreCountedOnceAcrossSources() {
         LinkedFavorites.of(library, a, all, enabled).toggle();
         List<Show> starred = library.favorites();

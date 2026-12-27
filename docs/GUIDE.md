@@ -1,4 +1,4 @@
-# Turk Cinema 1.6 user guide
+# Turk Cinema 1.7 user guide
 
 **English** · [Русский](GUIDE.ru.md) · [Download the latest APK](https://github.com/IvanShift/TurkCinema/releases/latest) · [Release notes](releases/)
 
@@ -52,7 +52,7 @@ Open **Settings → Home screen** to customize the rows and choose where to star
 - **Layout → Classic** keeps the catalogue and the new-episode row when available. A **Continue** button gives access to unfinished shows. Returning to Rows restores your previous choices.
 - **Open on launch** can focus the first available row (default), last watched show, catalogue, favorites or history. Last watched may open History if the show is outside Continue. Launch focus does not start video.
 
-**Settings → Simple mode** is off by default. It enlarges small text, increases contrast and strengthens the focus outline. The tabs become **Home**, **My shows**, **Search** and **Settings**. In **My shows**, select **History** or **Favorites** to switch views. Home uses the default rows. If only Continue appears, check that you have favorites and that newer episodes have been found.
+**Settings → Simple mode** is off by default. It enlarges small text, increases contrast and strengthens the focus outline. The tabs become **Home**, **Favorites**, **Search** and **Settings**. Open **Favorites → History** to view your history. Select **Favorites** to return. Home uses the default rows. If only Continue appears, check that you have favorites and that newer episodes have been found.
 
 Simple mode hides the genre and year filters, source status counter and list sorting. For a clear match with a known year it can open the last watched or saved site directly. Back on the Home navigation asks before exiting. Use **Settings → All settings** for the full menu. Turning Simple mode off brings back the regular layout.
 
@@ -72,7 +72,7 @@ HD TurkSerial is retired from the catalogue. Old library entries can remain visi
 - **Sources 3/4** means three of four selected sites responded successfully. Open the counter for individual status, a temporary view of one source or **Refresh**. The separate source selector changes the saved selection.
 - **Genre** and **Year** use metadata on loaded pages. A site can omit a field. Opening a show can fill in missing information. Choose **All genres** and **All years** to clear the filters.
 - **Load more** requests another page where available and keeps the filters. **Refresh** checks the first page again. **Try again** retries after a failure. The app can show **Saved catalogue** while a site is unreachable.
-- **Sites · 3** under a poster means three matching sources are known. The count can grow as more pages load. Translations and original titles help match shows. Conflicting versions or uncertain remakes may appear separately.
+- **Sites · 3** under a poster means three matching sources are known. Matches from searches, previously opened shows, history and favorites count toward a visible title. Filters apply to both the poster and its available sites. Unrelated search results stay out of Home. Up to 160 pages per site can be remembered for seven days. For a site that disallows caching responses, only navigation links between matching pages from your search are remembered. Clearing the catalogue cache removes these records and keeps history and favorites. Translations and original titles help match shows. Conflicting versions or uncertain remakes may appear separately.
 
 Open **Search** and type with the on-screen keyboard. Switch between Russian and Latin letters, including Turkish characters. Use **Space**, **Backspace** and **Clear** to edit. Select a suggestion or press **Search**. Local suggestions use loaded pages, favorites and history. Longer titles allow a small typo. Original names and actors are searchable when provided by the site. For an actor, enter at least three characters. Search history only stores searches for shows. Site addresses and proxy entries stay out of this list. **Recent searches → Clear history** clears up to ten recent searches and keeps viewing history.
 

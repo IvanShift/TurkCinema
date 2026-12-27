@@ -27,8 +27,9 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 
 /** Worker-only, bounded snapshots. Never store playback URLs, stream lists or response bodies. */
 final class CatalogCache {
-    private static final int MAX_BYTES = 192 * 1024;
-    private static final long WEEK = TimeUnit.DAYS.toMillis(7), HOUR = TimeUnit.HOURS.toMillis(1);
+    static final int MAX_BYTES = 192 * 1024;
+    static final long WEEK = TimeUnit.DAYS.toMillis(7);
+    private static final long HOUR = TimeUnit.HOURS.toMillis(1);
     private static final Object LOCK = new Object();
     private static volatile long generation;
     private final long version = generation;
@@ -43,6 +44,10 @@ final class CatalogCache {
         this.directory = directory;
         this.clock = clock;
     }
+
+    boolean current() { return version == generation; }
+    static long generation() { return generation; }
+    long now() { return clock.getAsLong(); }
 
     // Retire the pre-0.10 preference cache on explicit clearing. It did not identify mirror hosts.
     private static SharedPreferences legacy(Context context) {
@@ -82,12 +87,18 @@ final class CatalogCache {
     }
 
     // Stable opaque filenames keep search terms and show paths out of directory listings.
-    private File key(String kind, String host, String id) {
-        return new File(directory, kind + "-" + UUID.nameUUIDFromBytes((host + "\n" + id).getBytes(UTF_8)));
+    File key(String kind, String host, String id) {
+        return new File(directory, kind + "-" + opaque(host, id));
     }
 
+    static String opaque(String scope, String id) {
+        return UUID.nameUUIDFromBytes((scope + "\n" + id).getBytes(UTF_8)).toString();
+    }
+
+    static String term(String query) { return query.trim().toLowerCase(Locale.ROOT); }
+
     private File pageKey(String site, String host, String query) {
-        String term = query.trim().toLowerCase(Locale.ROOT);
+        String term = term(query);
         return key(term.isEmpty() ? "home" : "search", host, site + "\n" + term);
     }
 
@@ -122,7 +133,7 @@ final class CatalogCache {
             Show show = Show.fromJson(data.getJSONObject("show"));
             if (!show.id().equals(requested.id())) return null;
             List<Episode> numbers = new ArrayList<>();
-            long age = clock.getAsLong() - data.getLong("time");
+            long age = now() - data.getLong("time");
             if (refreshMinutes == 0 || age < TimeUnit.MINUTES.toMillis(refreshMinutes)) {
                 JSONArray rows = data.getJSONArray("numbers");
                 for (int i = 0; i < rows.length(); i++) {
@@ -146,31 +157,31 @@ final class CatalogCache {
 
     void discardDetails(String host, Show show) { discard(key("details", host, show.id())); }
 
-    private void discard(File file) {
+    void discard(File file) {
         synchronized (LOCK) {
-            if (version == generation && file.exists()) file.delete();
+            if (current() && file.exists()) file.delete();
         }
     }
 
-    private JSONObject read(File file, long ttl) {
+    JSONObject read(File file, long ttl) {
         try {
             byte[] bytes;
             synchronized (LOCK) {
-                if (version != generation || !file.isFile() || file.length() > MAX_BYTES) return null;
+                if (!current() || !file.isFile() || file.length() > MAX_BYTES) return null;
                 bytes = Files.readAllBytes(file.toPath());
             }
             JSONObject data = new JSONObject(new String(bytes, UTF_8));
-            long age = clock.getAsLong() - data.getLong("time");
+            long age = now() - data.getLong("time");
             return age >= 0 && age < ttl ? data : null;
         } catch (IOException | JSONException ignored) { return null; }
     }
 
-    private void write(File file, JSONObject data, int count) throws JSONException {
-        long now = clock.getAsLong();
+    void write(File file, JSONObject data, int count) throws JSONException {
+        long now = now();
         byte[] bytes = data.put("time", now).toString().getBytes(UTF_8);
         if (bytes.length > MAX_BYTES) { discard(file); return; }
         synchronized (LOCK) {
-            if (version != generation || Thread.currentThread().isInterrupted()) return;
+            if (!current() || Thread.currentThread().isInterrupted()) return;
             if (!directory.isDirectory() && !directory.mkdirs()) return;
             File pending = new File(directory, "pending.tmp");
             try {

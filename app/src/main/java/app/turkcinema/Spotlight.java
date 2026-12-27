@@ -1,8 +1,10 @@
 package app.turkcinema;
 
+import android.annotation.SuppressLint;
 import android.graphics.Matrix;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.LayerDrawable;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.widget.FrameLayout;
@@ -13,7 +15,9 @@ import app.turkcinema.Models.Show;
 import static app.turkcinema.TvUi.*;
 
 /** Selection preview above the grid. Kept at a fixed height to prevent focus jumps. */
+@SuppressLint("ViewConstructor") // Activity-owned preview with a live library, created exclusively in Java.
 final class Spotlight extends FrameLayout {
+    private static final int PREVIEW_DELAY_MS = 280;
     private final TvActivity host;
     private final ImageView art;
     private final TextView meta, title, summary;
@@ -40,15 +44,15 @@ final class Spotlight extends FrameLayout {
             }
         };
         art.setScaleType(ImageView.ScaleType.MATRIX);
-        preview = new FeedRefresh(task -> postDelayed(task, 115), this::removeCallbacks,
+        preview = new FeedRefresh(task -> postDelayed(task, PREVIEW_DELAY_MS), this::removeCallbacks,
                 () -> host.app.posters.bind(art, selection));
+        art.setForeground(new LayerDrawable(new Drawable[]{
+                new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                        new int[]{BG,0xDD0D1017,0x440D1017,0x130D1017,0x220D1017}),
+                new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                        new int[]{BG,0x220D1017,0x000D1017,0x330D1017,BG})
+        }));
         addView(art, new LayoutParams(ui.dp(470), FILL, Gravity.END));
-        FrameLayout shade = new FrameLayout(host);
-        shade.setBackground(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
-                new int[]{BG,0xDD0D1017,0x440D1017,0x130D1017,0x220D1017}));
-        shade.setForeground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{BG,0x220D1017,0x000D1017,0x330D1017,BG}));
-        addView(shade, new LayoutParams(ui.dp(471), FILL, Gravity.END));
 
         LinearLayout copy = ui.column();
         copy.setPadding(ui.dp(39), 0, 0, 0);
@@ -75,8 +79,9 @@ final class Spotlight extends FrameLayout {
         requestLayout();
     }
 
-    private static void label(TextView view, String value) {
-        if (!TextUtils.equals(view.getText(), value)) view.setText(value);
+    @Override protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        if (selection != null) preview.now();
     }
 
     @Override protected void onDetachedFromWindow() {
@@ -94,10 +99,16 @@ final class Spotlight extends FrameLayout {
 
     private void show(Show item, String message, boolean continuing) {
         // Text follows every key. Avoid uploading a large preview for each card passed on a held key.
-        boolean immediate = item == null || selection == null;
+        Show previous = selection;
         selection = item;
-        if (immediate) preview.now();
-        else preview.afterIdle();
+        if (item == null || previous == null) preview.now();
+        else if (!item.id().equals(previous.id()) || !item.poster.equals(previous.poster)) {
+            host.app.posters.detach(art);
+            preview.afterIdle();
+        } else if (art.getDrawable() == null) {
+            // A repeated metadata refresh must not keep pushing an outstanding preview into the future.
+            preview.request();
+        }
         label(meta, item == null ? "" : ShowText.metadata(item, host.library.language()));
         label(title, item == null ? host.getString(R.string.app_name) : item.title);
         Library.Record record = item == null ? null : host.library.last(item);

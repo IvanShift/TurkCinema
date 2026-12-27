@@ -19,6 +19,7 @@ import java.util.Map;
 import static app.turkcinema.TvUi.*;
 
 /** Shared playback controls for Media3 and compatible HTML5 videos. */
+@android.annotation.SuppressLint("ViewConstructor") // Programmatic view bound to a live player session.
 final class PlayerControls extends LinearLayout {
     enum Action { QUALITY, SIZE, STREAM, NEXT, EXTERNAL, SPEED, AUDIO, CAPTIONS, SLEEP, INTRO }
 

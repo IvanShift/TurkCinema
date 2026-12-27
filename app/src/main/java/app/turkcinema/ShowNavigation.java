@@ -78,9 +78,10 @@ final class ShowNavigation {
     @SuppressWarnings("deprecation")
     private void launch(Row row, Show show, ShowGroups snapshot, boolean replay) {
         Intent intent = DetailActivity.intent(host, show);
-        // Filtered rows can omit known providers. Reuse local matches without any extra requests.
+        // Catalogue tiles already carry the exact provider set, including the active filters.
+        // Personal shelves may still need additional sources for their detail actions.
         Set<String> active = host.library.enabledSources().keySet();
-        if (active.contains(show.source) && (snapshot == null || !snapshot.covers(show, active))) {
+        if (active.contains(show.source) && (snapshot == null || (!snapshot.catalogueCard(show) && !snapshot.covers(show, active)))) {
             List<Show> pages = feed.known(active);
             if (snapshot != null) pages = SearchIndex.combine(active, snapshot.variants(show), pages);
             snapshot = sources(show, pages, host.library.history(), host.library.favorites(), active);

@@ -13,6 +13,7 @@ import static android.view.KeyEvent.*;
 import static app.turkcinema.TvUi.*;
 
 /** Displays one Media3 attempt. PlayerOutput owns the attempt timeout. */
+@android.annotation.SuppressLint("ViewConstructor") // Programmatic view bound to a live player session.
 final class PlayerStartup extends FrameLayout {
     private final TextView episode, quality, next, clock, lower, web, hint;
     private final LinearLayout actions;

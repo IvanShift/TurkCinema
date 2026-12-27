@@ -10,7 +10,6 @@ import org.json.JSONTokener;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.net.URI;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
@@ -74,10 +73,8 @@ final class BackupData {
             if (record == null) continue;
             require(rows.length() < MAX_TITLES);
             Show show = record.show;
-            String url = clean(show.url), poster = clean(show.poster);
-            if (!poster.isEmpty() && !allowed(poster, show.source, true)) poster = "";
-            JSONObject title = new JSONObject().put("source", show.source).put("url", url)
-                    .put("title", show.title).put("poster", poster).put("year", show.year);
+            JSONObject title = new JSONObject().put("source", show.source).put("url", StoredShow.clean(show.url))
+                    .put("title", show.title).put("poster", StoredShow.poster(show)).put("year", show.year);
             // Keep cross-site title matching stable after a restore, including translated names.
             if (!show.originalTitle.isEmpty()) title.put("originalTitle", show.originalTitle);
             JSONObject row = new JSONObject().put("show", title).put("time", record.time);
@@ -109,19 +106,6 @@ final class BackupData {
             }
         }
         return rows;
-    }
-
-    private static String clean(String url) { return url == null ? "" : url.split("[?#]", 2)[0]; }
-
-    private static boolean allowed(String url, String source, boolean image) {
-        try {
-            URI uri = URI.create(url);
-            String host = uri.getHost();
-            return "https".equals(uri.getScheme()) && host != null && uri.getRawUserInfo() == null
-                    && uri.getPort() == -1 && uri.getRawQuery() == null && uri.getRawFragment() == null
-                    && (source.equals(host) || ("www." + source).equals(host) || image && host.endsWith("." + source))
-                    && !uri.getPath().toLowerCase(java.util.Locale.ROOT).matches(".*\\.(m3u8|mpd|mp4|ts|mkv)$");
-        } catch (IllegalArgumentException invalid) { return false; }
     }
 
     private static void require(boolean valid) {
@@ -223,14 +207,14 @@ final class BackupData {
             JSONObject row = rows.getJSONObject(i);
             JSONObject title = row.getJSONObject("show");
             String site = string(title, "source", 253);
-            if (title.has("originalTitle")) string(title, "originalTitle", 512);
+            if (title.has("originalTitle")) string(title, "originalTitle", StoredShow.MAX_TITLE);
             require(title.length() == (title.has("originalTitle") ? 6 : 5));
             require(Sources.known(site));
-            require(allowed(string(title, "url", 2048), site, false));
-            String poster = string(title, "poster", 2048);
-            require(poster.isEmpty() || allowed(poster, site, true));
-            require(!string(title, "title", 512).trim().isEmpty());
-            string(title, "year", 48);
+            require(StoredShow.allowed(string(title, "url", StoredShow.MAX_URL), site, false));
+            String poster = string(title, "poster", StoredShow.MAX_URL);
+            require(poster.isEmpty() || StoredShow.allowed(poster, site, true));
+            require(!string(title, "title", StoredShow.MAX_TITLE).trim().isEmpty());
+            string(title, "year", StoredShow.MAX_YEAR);
             String id = Show.fromJson(title).id();
             Map<String,Object> group = new HashMap<>();
             require(target.put(id, group) == null);

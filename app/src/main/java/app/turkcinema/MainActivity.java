@@ -128,18 +128,18 @@ public final class MainActivity extends TvActivity {
 
     private void tab(LinearLayout nav, Tab section, int label, Runnable action) {
         if (ui.simple && section == Tab.HISTORY) {
-            // History is nested under My shows and shares its navigation focus.
+            // History is nested under Favorites and shares its navigation focus.
             tabs.put(Tab.HISTORY, tabs.get(Tab.FAVORITES));
             return;
         }
-        boolean myShows = ui.simple && section == Tab.FAVORITES;
-        TextView link = ui.button(getString(myShows ? R.string.my_series : label), action);
+        boolean simpleFavorites = ui.simple && section == Tab.FAVORITES;
+        TextView link = ui.button(getString(label), action);
         ui.buttonColors(link, 0);
         if (section != null) tabs.put(section, link);
-        // Keep Search after My shows in both the visual and D-pad order.
+        // Keep Search after Favorites in both the visual and D-pad order.
         if (ui.simple && section == Tab.SEARCH) return;
         addLink(nav, link);
-        if (myShows) addLink(nav, tabs.get(Tab.SEARCH));
+        if (simpleFavorites) addLink(nav, tabs.get(Tab.SEARCH));
     }
 
     private void addLink(LinearLayout nav, TextView link) {
@@ -261,9 +261,12 @@ public final class MainActivity extends TvActivity {
         else libraryAction.setText(tab == Tab.HISTORY ? R.string.history_remove
                 : checks.busy() ? R.string.checking_favorites : R.string.favorite_actions);
 
-        List<Show> filtered = Catalog.filter(raw, site, category, date);
-        groups = ShowGroups.of(filtered, tab == Tab.HISTORY ? raw : library.history(),
-                tab == Tab.FAVORITES ? raw : library.favorites(), reset ? null : grid.selectedShow());
+        Show focused = reset ? null : grid.selectedShow();
+        groups = online()
+                ? ShowGroups.catalogue(raw, feed.alternatives(raw), library.history(), library.favorites(),
+                        focused, feed.sites.keySet(), site, category, date)
+                : ShowGroups.of(raw, tab == Tab.HISTORY ? raw : library.history(),
+                        tab == Tab.FAVORITES ? raw : library.favorites(), focused);
         List<Show> items = groups.posters();
         grid.updateGroups(groups, tab == Tab.HISTORY, reset || !interacted);
         reset = false;

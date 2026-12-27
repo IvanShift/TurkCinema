@@ -45,6 +45,20 @@ final class LinkedFavorites {
     }
 
     void apply(Set<String> selected) {
-        library.selectFavorites(items, selected);
+        // A filtered grid may show only one of several starred sites. Keep the other stars
+        // and record exclusions on them, so automatic discovery cannot undo this removal.
+        List<Show> saved = library.favorites();
+        List<Show> scope = new ArrayList<>(items);
+        scope.addAll(saved);
+        ShowGroups groups = ShowGroups.of(scope, Collections.emptyList(), saved, null);
+        List<Show> affected = new ArrayList<>(items);
+        Set<String> kept = new HashSet<>(selected);
+        for (Show other : groups.variants(items.get(0))) {
+            if (items.stream().noneMatch(item -> item.id().equals(other.id())) && library.favorite(other)) {
+                affected.add(other);
+                kept.add(other.source);
+            }
+        }
+        library.selectFavorites(affected, kept);
     }
 }

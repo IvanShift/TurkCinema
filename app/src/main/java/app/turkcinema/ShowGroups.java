@@ -18,10 +18,34 @@ final class ShowGroups {
         }
     }
 
+    static ShowGroups catalogue(List<Show> page, List<Show> known, List<Show> history, List<Show> favorites,
+                                Show focused, Set<String> enabled, String site, String genre, String year) {
+        List<Show> visible = Catalog.filter(page, site, genre, year);
+        visible.removeIf(item -> !enabled.contains(item.source));
+        // An off-page match can supply an action but never a new tile or a position on this page.
+        List<Show> extras = visible.isEmpty() || !site.isEmpty() ? Collections.emptyList()
+                : Catalog.filter(SearchIndex.combine(enabled, known, history, favorites), site, genre, year);
+        return build(visible, history, favorites, focused, extras);
+    }
+
+    private boolean scoped;
+
+    boolean catalogueCard(Show show) {
+        Group group = byId.get(show.id());
+        return scoped && group != null && group.preferred != null;
+    }
+
     static ShowGroups of(List<Show> visible, List<Show> history, List<Show> favorites, Show focused) {
+        return build(visible, history, favorites, focused, null);
+    }
+
+    private static ShowGroups build(List<Show> visible, List<Show> history, List<Show> favorites,
+                                    Show focused, List<Show> extras) {
         ShowGroups index = new ShowGroups();
+        index.scoped = extras != null;
         Map<String, Show> unique = new LinkedHashMap<>();
         for (Show show : visible) unique.putIfAbsent(show.id(), show);
+        if (extras != null) for (Show show : extras) unique.putIfAbsent(show.id(), show);
         Map<String, List<ShowIdentity>> titles = new LinkedHashMap<>();
         Map<String, String> originals = new HashMap<>();
         Map<String, String> translations = new HashMap<>();
@@ -49,12 +73,12 @@ final class ShowGroups {
         // The first visible occurrence defines the card slot. An incoming source must not steal focus.
         Map<String, Integer> watched = ranks(history), starred = ranks(favorites);
         String keep = focused == null ? "" : focused.id();
-        for (Show item : unique.values()) {
+        for (Show item : visible) {
             Group group = index.byId.get(item.id());
             if (group.preferred != null) continue;
             group.latest = first(group.variants, watched);
             group.favorite = first(group.variants, starred);
-            group.preferred = group.latest != null ? group.latest
+            group.preferred = index.scoped ? item : group.latest != null ? group.latest
                     : group.favorite != null ? group.favorite : item;
             for (Show variant : group.variants) if (variant.id().equals(keep)) group.preferred = variant;
             index.cards.add(group.preferred);

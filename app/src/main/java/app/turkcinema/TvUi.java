@@ -93,6 +93,11 @@ final class TvUi {
         return view;
     }
 
+    /** Reassigning the same text still asks a TextView to measure its layout again. */
+    static void label(TextView view, String value) {
+        if (!TextUtils.equals(view.getText(), value)) view.setText(value);
+    }
+
     GradientDrawable box(int fill, float radius, int stroke) {
         GradientDrawable drawable = new GradientDrawable();
         drawable.setCornerRadius(dp(radius));

@@ -24,6 +24,9 @@ final class Feed {
     private final Consumer<List<Show>> discovered;
     private int discovery;
     private final Map<String,Show> opened = new HashMap<>();
+    private final Map<String, List<Show>> remembered = new LinkedHashMap<>();
+    private SiteLinks links = SiteLinks.EMPTY;
+    private long cacheGeneration = CatalogCache.generation();
     private Sources catalogOwner;
     private List<Show> catalog = Collections.emptyList();
     private List<Show> local = Collections.emptyList();
@@ -57,6 +60,10 @@ final class Feed {
         if (catalogOwner != app.sources) {
             catalog = Collections.emptyList();
             opened.clear();
+            remembered.clear();
+            links = SiteLinks.EMPTY;
+        } else if (!query().isEmpty() && busy()) {
+            rememberSearch();
         } else if (query().isEmpty()) {
             List<Show> home = session.results();
             if (!home.isEmpty()) catalog = home;
@@ -77,6 +84,7 @@ final class Feed {
     }
 
     void remember(Show item) {
+        checkCache();
         opened.put(item.id(), item);
         // The user may have tapped the heart before the last provider responded.
         if (!busy() && library.favorite(item)) discover();
@@ -86,11 +94,12 @@ final class Feed {
         Set<String> enabled = library.enabledSources().keySet();
         if (enabled.size() < 2 || catalogOwner != app.sources) return;
         int batch = ++discovery;
+        long generation = CatalogCache.generation();
         List<Show> page = known(enabled);
         app.io.submit(() -> {
             FavoriteDiscovery matches = FavoriteDiscovery.match(library.favorites(), page, enabled);
             main.post(() -> {
-                if (batch != discovery || catalogOwner != app.sources
+                if (batch != discovery || generation != CatalogCache.generation() || catalogOwner != app.sources
                         || !enabled.equals(library.enabledSources().keySet())) return;
                 List<Show> added = matches.apply(library, new EpisodeAlerts(app));
                 if (!added.isEmpty()) discovered.accept(added);
@@ -105,12 +114,42 @@ final class Feed {
 
     /** Include previously opened pages and the last home catalogue even from the Favorites tab. */
     List<Show> known(Set<String> active) {
-        return catalogOwner == app.sources
-                ? SearchIndex.combine(active, items(), catalog, new ArrayList<>(opened.values()))
-                : Collections.emptyList();
+        if (catalogOwner != app.sources) return Collections.emptyList();
+        List<Show> page = items();
+        return SearchIndex.combine(active, page, alternatives(page));
+    }
+
+    /** Only attach alternatives to real results. Cached lookups must not become new home tiles. */
+    List<Show> alternatives(List<Show> page) {
+        if (catalogOwner != app.sources) return Collections.emptyList();
+        checkCache();
+        List<Show> extra = new ArrayList<>(opened.values());
+        if (!query().isEmpty()) extra.addAll(catalog);
+        for (List<Show> site : remembered.values()) extra.addAll(site);
+        extra.addAll(links.alternatives(page));
+        return extra;
+    }
+
+    private void checkCache() {
+        long generation = CatalogCache.generation();
+        if (cacheGeneration != generation) {
+            remembered.clear();
+            catalog = Collections.emptyList();
+            opened.clear();
+            links = SiteLinks.EMPTY;
+            cacheGeneration = generation;
+        }
+    }
+
+    private void recall(int request, CatalogCache cache, String site, List<Show> matches) {
+        if (!session.current(request) || !cache.current() || catalogOwner != app.sources) return;
+        checkCache();
+        List<Show> previous = remembered.put(site, matches);
+        if (!matches.isEmpty() || (previous != null && !previous.isEmpty())) redraw.request();
     }
 
     List<Show> items() {
+        checkCache();
         List<Show> result = session.results();
         if (!local.isEmpty()) result = SearchIndex.combine(sites.keySet(), result, local);
         if (!opened.isEmpty()) result.replaceAll(show -> Catalog.enrich(show, opened.get(show.id())));
@@ -137,6 +176,32 @@ final class Feed {
         load(true);
     }
 
+    private Map<String,String> hosts() {
+        Map<String,String> hosts = new LinkedHashMap<>();
+        for (String key : sites.keySet()) hosts.put(key, catalogOwner.address(key));
+        return hosts;
+    }
+
+    private void rememberSearch() {
+        if (query().isEmpty() || catalogOwner != app.sources || readyCount() == 0) return;
+        List<Show> matches = items();
+        Map<String,String> active = hosts();
+        CatalogCache cache = new CatalogCache(app);
+        Sources savedOwner = catalogOwner;
+        app.io.execute(() -> {
+            SiteLinks.record(cache, active, matches);
+            SiteLinks found = SiteLinks.load(cache, active);
+            main.post(() -> {
+                // A quick Back can finish loading Home before this search has been written.
+                if (!cache.current() || savedOwner != app.sources || catalogOwner != savedOwner
+                        || !query().isEmpty() || !sites.keySet().equals(active.keySet())) return;
+                checkCache();
+                links = found;
+                redraw.request();
+            });
+        });
+    }
+
     private void load(boolean refresh) {
         if (busy()) return;
         discovery++;
@@ -145,14 +210,32 @@ final class Feed {
         String search = query();
         Sources sources = app.sources;
         pending.clear();
+        if (search.isEmpty()) {
+            CatalogCache cache = new CatalogCache(app);
+            Map<String,String> active = hosts();
+            pending.add(app.io.submit(() -> {
+                SiteLinks found = SiteLinks.load(cache, active);
+                main.post(() -> {
+                    if (!session.current(request) || !cache.current() || catalogOwner != app.sources) return;
+                    checkCache();
+                    links = found;
+                    redraw.request();
+                });
+            }));
+        }
         for (String site : sites.keySet()) {
             if (!refresh && !hasPage(site)) continue;
             int number = refresh ? 1 : session.nextPage(site);
             remaining++;
             if (!refresh) status.remove(site);
+            CatalogCache cache = new CatalogCache(app);
             pending.add(app.io.submit(() -> {
                 String host = sources.address(site);
-                CatalogCache cache = new CatalogCache(app);
+                KnownShows index = new KnownShows(cache);
+                if (number == 1) {
+                    List<Show> previous = index.list(site, host);
+                    main.post(() -> recall(request, cache, site, previous));
+                }
                 if (!refresh && number == 1) {
                     List<Show> hits = cache.page(site, host, search);
                     // Local title matches outlive a successful but empty provider response.
@@ -169,10 +252,16 @@ final class Feed {
                 }
                 try (SnapshotPolicy policy = new SnapshotPolicy(() -> {
                     if (number == 1) cache.storePage(site, host, search, Collections.emptyList());
+                    index.discard(site, host, search, number);
+                    List<Show> retained = index.list(site, host);
+                    main.post(() -> recall(request, cache, site, retained));
                 })) {
                     List<Show> result = search.isEmpty() ? sources.catalog(site, number)
                             : sources.search(site, search, number);
-                    if (number == 1 && policy.allowed()) cache.storePage(site, host, search, result);
+                    if (policy.allowed() && !Thread.currentThread().isInterrupted()) {
+                        if (number == 1) cache.storePage(site, host, search, result);
+                        index.remember(site, host, search, number, result);
+                    }
                     main.post(() -> completed(request, site, refresh, result, ""));
                 } catch (IOException | RuntimeException e) {
                     main.post(() -> completed(request, site, refresh, Collections.emptyList(),
@@ -193,7 +282,10 @@ final class Feed {
                 ? Diagnostics.Failure.DENIED : Diagnostics.Failure.CATALOGUE);
         status.put(site, error);
         remaining--;
-        if (!busy() && readyCount() > 0) discover();
+        if (!busy() && readyCount() > 0) {
+            rememberSearch();
+            discover();
+        }
         redraw.request();
     }
 }

@@ -87,6 +87,23 @@ final class PosterRows {
         return width == availableWidth && mode == style && entries.equals(shows);
     }
 
+    /** Metadata can be newer while the order and dimensions of every attached row stay valid. */
+    boolean canPatch(PosterRows previous) {
+        if (this == previous) return true;
+        if (previous == null || width != previous.width || mode != previous.mode
+                || gap != previous.gap || rows.size() != previous.rows.size()) return false;
+        for (int i = 0; i < rows.size(); i++) {
+            Row before = previous.rows.get(i), after = rows.get(i);
+            if (before.artHeight != after.artHeight || before.cells.size() != after.cells.size()) return false;
+            for (int j = 0; j < after.cells.size(); j++) {
+                Cell a = before.cells.get(j), b = after.cells.get(j);
+                if (a.width != b.width || a.expanded != b.expanded || !a.show.id().equals(b.show.id()))
+                    return false;
+            }
+        }
+        return true;
+    }
+
     private void group(List<Item> items, int start, int count) {
         if (start < items.size()) add(items.subList(start, Math.min(items.size(), start + count)), count);
     }

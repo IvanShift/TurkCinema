@@ -43,8 +43,9 @@ final class DetailLoader {
         int interval = host.library.refreshMinutes();
         CinemaApp app = host.app;
         Sources sources = app.sources;
+        CatalogCache cache = new CatalogCache(app);
         job = app.io.submit(() -> {
-            CatalogCache cache = new CatalogCache(app);
+            KnownShows index = new KnownShows(cache);
             String domain = sources.address(requested.source);
             if (first) {
                 Details saved = cache.details(domain, requested, interval);
@@ -52,11 +53,16 @@ final class DetailLoader {
                     if (active(request)) host.preview(saved);
                 });
             }
-            try (SnapshotPolicy policy = new SnapshotPolicy(() -> cache.discardDetails(domain, requested))) {
+            try (SnapshotPolicy policy = new SnapshotPolicy(() -> {
+                cache.discardDetails(domain, requested);
+                index.discard(domain, requested);
+            })) {
                 Details loaded = sources.details(requested);
                 deliver(request, loaded);
-                if (policy.allowed() && loaded.show.id().equals(requested.id()))
+                if (policy.allowed() && loaded.show.id().equals(requested.id()) && !Thread.currentThread().isInterrupted()) {
                     cache.storeDetails(domain, loaded);
+                    index.remember(domain, loaded.show);
+                }
             } catch (IOException | RuntimeException unavailable) {
                 deliver(request, null);
             }

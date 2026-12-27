@@ -7,22 +7,21 @@ import android.graphics.BitmapFactory;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.LruCache;
+import android.view.View;
 import android.widget.ImageView;
 import app.turkcinema.Models.Show;
 import app.turkcinema.sources.Sources;
 
 import java.io.File;
 import java.io.IOException;
-import java.util.Collections;
-import java.util.HashMap;
+import java.lang.ref.WeakReference;
 import java.util.HashSet;
-import java.util.WeakHashMap;
-import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import okhttp3.Call;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.Response;
@@ -32,22 +31,50 @@ final class Posters {
     private static final class Image {
         final Bitmap bitmap;
         final long expires;
+        final int edge;
 
-        Image(Bitmap bitmap, long expires) {
+        Image(Bitmap bitmap, long expires, int edge) {
             this.bitmap = bitmap;
             this.expires = expires;
+            this.edge = edge;
         }
     }
 
-    private static final class Pending {
-        // A layout pass can bind the same view several times before the first response.
-        final Set<ImageView> views = Collections.newSetFromMap(new WeakHashMap<>());
-        final int generation;
+    // The target lives on the ImageView. Neither the cache nor the queue keeps an Activity alive.
+    private final class Target implements View.OnLayoutChangeListener, View.OnAttachStateChangeListener {
+        String url = "", source;
+        int displayed;
+        boolean paused;
 
-        Pending(int generation) { this.generation = generation; }
+        Target(ImageView view) {
+            view.setTag(this);
+            view.addOnLayoutChangeListener(this);
+            view.addOnAttachStateChangeListener(this);
+        }
+
+        @Override public void onViewDetachedFromWindow(View v) {
+            queue.detach(url, (ImageView) v);
+        }
+
+        @Override public void onViewAttachedToWindow(View v) {
+            load((ImageView) v, this);
+        }
+
+        @Override public void onLayoutChange(View v, int left, int top, int right, int bottom,
+                                             int oldLeft, int oldTop, int oldRight, int oldBottom) {
+            if (right - left != oldRight - oldLeft || bottom - top != oldBottom - oldTop)
+                load((ImageView) v, this);
+        }
+
+        void show(ImageView view, Image image) {
+            displayed = image.edge;
+            view.setImageBitmap(image.bitmap);
+        }
     }
 
-    private final ExecutorService io = Executors.newFixedThreadPool(4);
+    private final PosterQueue<ImageView> queue = new PosterQueue<>();
+    private WeakReference<ImageView> selected = new WeakReference<>(null);
+    private final ExecutorService io = Executors.newFixedThreadPool(PosterQueue.WORKERS);
     private final ScheduledExecutorService measurements = Executors.newSingleThreadScheduledExecutor();
     private volatile PosterSizes sizes = new PosterSizes();
     private final SharedPreferences storedSizes;
@@ -58,7 +85,6 @@ final class Posters {
     private final PosterDisk disk;
     private volatile CacheOptions options;
     private volatile int generation;
-    private final Map<String, Pending> loading = new HashMap<>();
     private final LruCache<String, Image> images = new LruCache<String, Image>(
             (int)Math.min(Runtime.getRuntime().maxMemory()/8, 32L << 20)) {
         @Override protected int sizeOf(String key, Image value) { return value.bitmap.getByteCount(); }
@@ -97,6 +123,7 @@ final class Posters {
     void configure(CacheOptions selected) {
         options = selected;
         if (!selected.images) trim();
+        if (!selected.allowPrefetch()) cancelPrefetch();
         io.execute(() -> {
             synchronized (disk) { disk.resize(options.megabytes * 1024L * 1024); }
         });
@@ -139,89 +166,161 @@ final class Posters {
         });
     }
 
-    void bind(ImageView view, Show show) { load(view, show); }
-
-    void prefetch(Show show) {
-        if (options.allowPrefetch() && loading.size() < 12) load(null, show);
-    }
-
-    private void load(ImageView view, Show show) {
+    void bind(ImageView view, Show show) {
+        Target target = view.getTag() instanceof Target t ? t : new Target(view);
         Sources sources = app.sources;
         String key = show == null ? "" : sources.posterUrl(show);
-        Image cached = options.images ? images.get(key) : null;
-        if (cached != null && cached.expires <= System.currentTimeMillis()) {
-            images.remove(key);
-            cached = null;
+        if (!key.equals(target.url)) {
+            queue.detach(target.url, view);
+            target.url = key;
+            target.source = show == null ? "" : sources.address(show.source);
+            if (selected.get() == view) selected.clear();
+            target.displayed = 0;
+            view.setImageBitmap(null);
         }
-        if (view != null) {
-            if (key.equals(view.getTag()) && view.getDrawable() != null) return;
-            view.setTag(key);
-            view.setImageBitmap(cached == null ? null : cached.bitmap);
+        target.paused = false;
+        load(view, target);
+    }
+
+    /** Keep the last artwork on screen until the next preview settles. */
+    void detach(ImageView view) {
+        if (view.getTag() instanceof Target target) {
+            target.paused = true;
+            queue.detach(target.url, view);
         }
-        if (cached != null || !PlayerRules.https(key)) return;
-        Pending active = loading.get(key);
-        if (active != null && active.generation == generation) {
-            if (view != null) active.views.add(view);
+    }
+
+    void prioritize(ImageView view) {
+        if (view.getTag() instanceof Target target) {
+            if (selected.get() != view) selected = new WeakReference<>(view);
+            queue.prioritize(target.url, view);
+        }
+    }
+
+    void cancelPrefetch() { queue.cancelPrefetch(); }
+
+    void prefetch(Show show, int width, int height) {
+        if (!options.allowPrefetch()) return;
+        String key = app.sources.posterUrl(show);
+        int edge = PosterDecode.edge(width, height, false);
+        if (!PlayerRules.https(key) || cached(key, edge) != null) return;
+        queue.request(key, app.sources.address(show.source), generation, edge, null, false);
+        drain();
+    }
+
+    private void load(ImageView view, Target target) {
+        if (target.paused || target.url.isEmpty() || !view.isAttachedToWindow()) return;
+        boolean backdrop = view.getScaleType() == ImageView.ScaleType.MATRIX;
+        int edge = PosterDecode.edge(view.getWidth(), view.getHeight(), backdrop);
+        if (edge <= target.displayed || !PlayerRules.https(target.url)) return;
+        Image image = cached(target.url, edge);
+        if (image != null) {
+            target.show(view, image);
             return;
         }
-        Pending request = new Pending(generation);
-        loading.put(key, request);
-        if (view != null) request.views.add(view);
+        queue.request(target.url, target.source, generation, edge, view, backdrop || selected.get() == view);
+        drain();
+    }
+
+    private Image cached(String url, int edge) {
+        Image image = options.images ? images.get(url) : null;
+        if (image == null) return null;
+        if (image.expires > System.currentTimeMillis()) return image.edge >= edge ? image : null;
+        images.remove(url);
+        return null;
+    }
+
+    private void drain() {
+        for (PosterQueue.Job<ImageView> job; (job = queue.take()) != null;) start(job, null);
+    }
+
+    private void start(PosterQueue.Job<ImageView> job, PosterDisk.Entry original) {
         io.execute(() -> {
-            Image image = fetch(key, sources.address(show.source), request.generation);
-            main.post(() -> {
-                if (!loading.remove(key, request) || image == null) return;
-                synchronized (images) {
-                    if (request.generation == generation && options.images && image.expires > System.currentTimeMillis())
-                        images.put(key, image);
+            PosterDisk.Entry bytes = original;
+            Image image = null;
+            try {
+                if (!job.cancelled && bytes == null && options.images) {
+                    bytes = disk.get(job.url, System.currentTimeMillis());
+                    if (bytes != null) {
+                        image = decode(job, bytes);
+                        if (image == null && !job.cancelled) disk.discard(job.url);
+                    }
                 }
-                for (ImageView target : request.views) {
-                    if (key.equals(target.getTag())) target.setImageBitmap(image.bitmap);
+                if (image == null && !job.cancelled) {
+                    boolean download = original == null;
+                    if (download) bytes = fetch(job);
+                    if (bytes != null && !job.cancelled) image = decode(job, bytes);
+                    if (download && image != null) {
+                        synchronized (disk) {
+                            if (!job.cancelled && options.images && job.generation == generation)
+                                disk.put(job.url, bytes.bytes, bytes.expires, System.currentTimeMillis());
+                        }
+                    }
                 }
-            });
+            } catch (IOException | IllegalArgumentException unavailable) {
+                // A failed poster must not block the remaining queue.
+            } finally {
+                Image result = image;
+                PosterDisk.Entry encoded = bytes;
+                main.post(() -> complete(job, result, encoded));
+            }
         });
     }
 
-    private Image fetch(String url, String source, int generation) {
-        try {
-            if (options.images) {
-                PosterDisk.Entry cached = disk.get(url, System.currentTimeMillis());
-                if (cached != null) {
-                    Image image = decode(url, source, cached.bytes, cached.expires, generation);
-                    if (image != null) return image;
-                    disk.discard(url);
-                }
+    private void complete(PosterQueue.Job<ImageView> job, Image image, PosterDisk.Entry encoded) {
+        // A larger view joined after decode started. Reuse the same response even for no-store images.
+        if (!job.cancelled && image != null && image.edge < job.edge) {
+            start(job, encoded);
+            return;
+        }
+        if (queue.finish(job) && image != null) {
+            synchronized (images) {
+                if (job.generation == generation && options.images && image.expires > System.currentTimeMillis())
+                    images.put(job.url, image);
             }
-            Request request = new Request.Builder().url(url).header("Accept", "image/*")
-                    .header("Referer", "https://" + source + "/").build();
-            try (Response response = client.newCall(request).execute()) {
-                if (response.code() != 200) return null;
-                byte[] bytes = response.peekBody(PosterDisk.MAX_IMAGE + 1).bytes();
-                if (bytes.length > PosterDisk.MAX_IMAGE) return null;
-                long expires = PosterDisk.expires(response.headers(), response.receivedResponseAtMillis());
-                Image image = decode(url, source, bytes, expires, generation);
-                synchronized (disk) {
-                    if (image != null && options.images && generation == this.generation)
-                        disk.put(url, bytes, expires, System.currentTimeMillis());
-                }
-                return image;
+            for (ImageView view : job.views) {
+                if (view.getTag() instanceof Target target && job.url.equals(target.url) && !target.paused)
+                    target.show(view, image);
             }
-        } catch (IOException | IllegalArgumentException unavailable) { return null; }
+        }
+        drain();
     }
 
-    private Image decode(String url, String source, byte[] bytes, long expires, int request) {
+    private PosterDisk.Entry fetch(PosterQueue.Job<ImageView> job) throws IOException {
+        Request request = new Request.Builder().url(job.url).header("Accept", "image/*")
+                .header("Referer", "https://" + job.source + "/").build();
+        Call call = client.newCall(request);
+        job.onCancel(call::cancel);
+        try (Response response = call.execute()) {
+            if (response.code() != 200) return null;
+            byte[] bytes = response.peekBody(PosterDisk.MAX_IMAGE + 1).bytes();
+            if (bytes.length > PosterDisk.MAX_IMAGE) return null;
+            long expires = PosterDisk.expires(response.headers(), response.receivedResponseAtMillis());
+            return new PosterDisk.Entry(bytes, expires);
+        }
+    }
+
+    private Image decode(PosterQueue.Job<ImageView> job, PosterDisk.Entry original) {
+        byte[] bytes = original.bytes;
         BitmapFactory.Options o = new BitmapFactory.Options();
         o.inJustDecodeBounds = true;
         BitmapFactory.decodeByteArray(bytes, 0, bytes.length, o);
-        if (o.outWidth < 1 || o.outHeight < 1) return null;
+        if (o.outWidth < 1 || o.outHeight < 1 || job.cancelled) return null;
         int width = o.outWidth, height = o.outHeight;
-        o.inSampleSize = 1;
-        while (Math.max(width, height) / o.inSampleSize > 920) o.inSampleSize *= 2;
+        int edge = job.edge;
+        int longest = Math.max(width, height);
+        o.inSampleSize = PosterDecode.sample(longest, edge);
         o.inJustDecodeBounds = false;
         o.inPreferredConfig = Bitmap.Config.RGB_565;
         Bitmap bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.length, o);
-        if (bitmap == null) return null;
-        measured(source, url, width, height, request);
-        return new Image(bitmap, expires);
+        if (bitmap == null || job.cancelled) return null;
+        measured(job.source, job.url, width, height, job.generation);
+        // Power-of-two decoding bounds peak memory. Scale the remaining excess before GPU upload.
+        int big = Math.max(bitmap.getWidth(), bitmap.getHeight());
+        if (big > edge) {
+            bitmap = Bitmap.createScaledBitmap(bitmap, PosterDecode.scaled(bitmap.getWidth(), big, edge),
+                    PosterDecode.scaled(bitmap.getHeight(), big, edge), true);
+        }
+        return new Image(bitmap, original.expires, longest <= edge ? Integer.MAX_VALUE : edge);
     }
 }

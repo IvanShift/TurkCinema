@@ -1,5 +1,6 @@
 package app.turkcinema;
 
+import android.annotation.SuppressLint;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
@@ -18,6 +19,7 @@ import java.util.function.Consumer;
 import static app.turkcinema.TvUi.FILL;
 
 /** GridView recycles and scrolls whole rows. The horizontal anchor selects one card per row. */
+@SuppressLint("ViewConstructor") // MainActivity injects the navigation callbacks, no XML inflation.
 final class PosterGrid extends GridView {
     private final TvActivity host;
     private final TvUi ui;
@@ -27,7 +29,8 @@ final class PosterGrid extends GridView {
     private ShowGroups groups;
     private int anchor;
     private boolean history;
-    private boolean scrolling;
+    private boolean scrolling, backwards;
+    private int priorFirst, priorTop;
     private final Runnable prefetch = this::loadNextRow;
 
     PosterGrid(TvActivity host, Consumer<Show> highlight, Consumer<Show> open, Consumer<Show> remove) {
@@ -47,11 +50,18 @@ final class PosterGrid extends GridView {
         setAdapter(cards);
         setOnScrollListener(new OnScrollListener() {
             @Override public void onScrollStateChanged(AbsListView view, int state) {
+                if (!scrolling && state != SCROLL_STATE_IDLE) host.app.posters.cancelPrefetch();
                 scrolling = state != SCROLL_STATE_IDLE;
                 schedulePrefetch();
             }
 
             @Override public void onScroll(AbsListView view, int first, int visible, int total) {
+                int top = TvUi.offset(PosterGrid.this);
+                if (first != priorFirst || top != priorTop) {
+                    backwards = first < priorFirst || first == priorFirst && top > priorTop;
+                    priorFirst = first;
+                    priorTop = top;
+                }
                 schedulePrefetch();
             }
         });
@@ -74,9 +84,11 @@ final class PosterGrid extends GridView {
     }
 
     private void loadNextRow() {
-        int next = getLastVisiblePosition() + 1;
-        if (!isShown() || !hasWindowFocus() || plan == null || next <= 0 || next >= plan.rows.size()) return;
-        for (Cell cell : plan.rows.get(next).cells) host.app.posters.prefetch(cell.show);
+        if (!isShown() || !hasWindowFocus() || plan == null || getChildCount() == 0) return;
+        int next = backwards ? getFirstVisiblePosition() - 1 : getLastVisiblePosition() + 1;
+        if (next < 0 || next >= plan.rows.size()) return;
+        Row row = plan.rows.get(next);
+        for (Cell cell : row.cells) host.app.posters.prefetch(cell.show, cell.width, row.artHeight);
     }
 
     Show selectedShow() {
@@ -132,14 +144,22 @@ final class PosterGrid extends GridView {
         int pos = reset ? 0 : TvUi.cursor(this);
         int offset = reset ? 0 : TvUi.offset(this);
         Cell old = reset || plan == null ? null : plan.at(pos, anchor);
+        PosterRows previous = plan;
         this.history = history;
         PosterStyle style = host.library.posterStyle();
         int width = contentWidth();
         boolean reuse = !reset && plan != null && plan.matches(shows, style, width);
         if (!reuse) plan = new PosterRows(shows, host.app.posters::wide, style,
                 width, getResources().getDisplayMetrics().density);
+        if (old != null && plan.canPatch(previous) && cards.refreshVisible(previous)) {
+            highlight.accept(plan.at(pos, anchor).show);
+            return;
+        }
         Cell kept = old == null || reuse ? old : plan.find(old.show.id());
-        if (reset) anchor = 0;
+        if (reset) {
+            anchor = 0;
+            backwards = false;
+        }
         if (kept != null) {
             pos = kept.row;
             if (plan.at(pos, anchor) != kept) anchor = kept.center();
@@ -156,9 +176,26 @@ final class PosterGrid extends GridView {
         @Override public Row getItem(int pos) { return plan.rows.get(pos); }
         @Override public long getItemId(int pos) { return pos; }
 
+        /** Preserve the current scroll offset. Recycled rows bind against the new plan on demand. */
+        boolean refreshVisible(PosterRows previous) {
+            int first = getFirstVisiblePosition(), count = getChildCount();
+            if (count == 0 || first < 0 || first + count > getCount()) return false;
+            // A second result may arrive before Android has laid out an earlier dataset change.
+            for (int i = 0; i < count; i++)
+                if (getChildAt(i).getTag() != previous.rows.get(first + i)) return false;
+            for (int i = 0; i < count; i++)
+                bind((LinearLayout) getChildAt(i), getItem(first + i), false);
+            return true;
+        }
+
         @Override public View getView(int position, View recycled, ViewGroup parent) {
             LinearLayout line = recycled == null ? ui.row() : (LinearLayout) recycled;
-            Row row = getItem(position);
+            bind(line, getItem(position), true);
+            return line;
+        }
+
+        private void bind(LinearLayout line, Row row, boolean layout) {
+            line.setTag(row);
             // Keep a full focused card on screen even when new episodes take up a toolbar row.
             int caption = ui.dp(ui.simple ? 80 : 54);
             int available = getHeight() - getPaddingTop() - getPaddingBottom() - caption;
@@ -166,8 +203,8 @@ final class PosterGrid extends GridView {
             // GridView marks the first measured row for attachment in its layout params.
             // Replacing them on reuse leaves that row drawn but detached on Android 9.
             int height = art + caption;
-            if (recycled == null) line.setLayoutParams(new AbsListView.LayoutParams(FILL, height));
-            else line.getLayoutParams().height = height;
+            if (line.getLayoutParams() == null) line.setLayoutParams(new AbsListView.LayoutParams(FILL, height));
+            else if (layout) line.getLayoutParams().height = height;
             Cell focus = hasFocus() ? plan.at(getSelectedItemPosition(), anchor) : null;
             for (int i = 0; i < row.cells.size(); i++) {
                 Cell cell = row.cells.get(i);
@@ -185,16 +222,22 @@ final class PosterGrid extends GridView {
                 card.setTag(cell);
                 card.setLongClickable(history);
                 card.setVisibility(VISIBLE);
-                LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(cell.width, FILL);
-                if (i > 0) params.leftMargin = plan.gap;
-                card.setLayoutParams(params);
+                if (layout) {
+                    LinearLayout.LayoutParams params = (LinearLayout.LayoutParams) card.getLayoutParams();
+                    int gap = i > 0 ? plan.gap : 0;
+                    if (params.width != cell.width || params.height != FILL || params.leftMargin != gap) {
+                        params.width = cell.width;
+                        params.height = FILL;
+                        params.leftMargin = gap;
+                        card.setLayoutParams(params);
+                    }
+                }
                 int imageHeight = Math.min(art - ui.dp(4), plan.imageHeight(cell.width, true));
                 card.bind(cell.show, history, cell.expanded, imageHeight, groups);
                 card.highlight(cell == focus);
             }
             for (int i = row.cells.size(); i < line.getChildCount(); i++)
-                line.getChildAt(i).setVisibility(GONE);
-            return line;
+                ((PosterCard) line.getChildAt(i)).hide();
         }
     }
 }

@@ -108,6 +108,7 @@ final class CacheMenu {
             host.runOnUiThread(() -> {
                 if (host.isDestroyed() || !progress.isShowing()) return;
                 progress.dismiss();
+                if (action != R.string.storage_clear_images) host.render();
                 Toast.makeText(host, result, Toast.LENGTH_SHORT).show();
                 show(row);
             });

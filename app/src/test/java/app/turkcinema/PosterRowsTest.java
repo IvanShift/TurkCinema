@@ -102,6 +102,20 @@ public class PosterRowsTest {
         assertFalse(layout.matches(feed("WPP"), MIXED, 894));
     }
 
+    @Test public void incomingMetadataCanRefreshAttachedCardsWithoutMovingFocus() {
+        List<Show> items = feed("PWPPP");
+        PosterRows layout = rows(items, MIXED);
+        List<Show> updated = feed("PWPPP");
+        Show first = updated.get(0);
+        updated.set(0, new Show(first.source, first.url, "Revised", "new.jpg", "", "2024", ""));
+        assertTrue(rows(updated, MIXED).canPatch(layout));
+        assertFalse(rows(updated, UNIFORM).canPatch(layout));
+        assertFalse(new PosterRows(updated, ignored -> false, MIXED, 894, 1f).canPatch(layout));
+        java.util.Collections.swap(updated, 0, 2);
+        assertFalse(rows(updated, MIXED).canPatch(layout));
+        assertFalse(rows(feed("PWPP"), MIXED).canPatch(layout));
+    }
+
     @Test public void eachShapeIsReadOnceAndLateImageResultsOnlyAffectANewPlan() {
         List<Show> items = feed("PPPPPPPPPP");
         AtomicInteger count = new AtomicInteger();
