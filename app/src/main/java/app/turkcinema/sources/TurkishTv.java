@@ -5,7 +5,7 @@ import org.jsoup.nodes.Element;
 import org.jsoup.select.Elements;
 
 final class TurkishTv extends DleSite {
-    TurkishTv() { super("turkishtv.cc", "TurkishTV"); }
+    TurkishTv(SiteAddress address) { super(address, "TurkishTV"); }
 
     @Override String links(Document doc) { return ".poster a.poster__link[href]"; }
     @Override boolean accepts(Element link, String path) {

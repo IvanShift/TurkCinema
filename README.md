@@ -4,7 +4,7 @@ Turk Cinema brings four providers of Turkish series into one native Android TV c
 
 [Download the latest release](https://github.com/IvanShift/TurkCinema/releases/latest) · [Release notes](docs/releases) · [Build status](https://github.com/IvanShift/TurkCinema/actions)
 
-**Requirements** — Android 9 or newer, an internet connection, a D-pad remote with OK and Back, and a working Android System WebView for embedded players. The interface defaults to Russian. Choose **Настройки → Язык → English** to switch languages. Show names, plot summaries and provider-supplied video stay in their original language.
+**Requirements** — Android 9 or newer, an internet connection, a D-pad remote or touchscreen, and a working Android System WebView for embedded players. The interface defaults to Russian. Choose **Настройки → Язык → English** to switch languages. Show names, plot summaries and provider-supplied video stay in their original language.
 
 ## Install on a TV
 
@@ -18,7 +18,15 @@ For installation or sharing, use the signed APK from **Releases → Assets**. Th
 
 **Android 9 and other affected TVs** — If versions 0.2 through 0.4 block a valid download with a package, version or signature message, install the signed APK from 0.4.1 or later over the existing app once. Keep the app installed to preserve your library. The currently installed version performs the check, so it needs this one-time manual update.
 
-Version 0.1 needs one manual upgrade to 0.2 or later. From 0.2 onward, the app checks for stable releases on Home once a day. If a request fails, it can retry after an hour on a later visit. It does not run a background service or interrupt playback. Open **Settings → Check for updates** to check immediately. **Check automatically** turns scheduled checks on or off.
+Version 0.1 needs one manual upgrade to 0.2 or later. Starting with 0.7, release builds check GitHub when you open the app or return from the launcher. A check waits for the catalogue if you return directly to a show or player. Automatic offers appear on Home. **Settings → Check on app launch** controls automatic checks. Use **Check for updates** at any time. Catalogue refresh intervals are independent of app updates.
+
+## Touch and remote controls
+
+From 0.7 the same APK supports TVs and tablets in landscape. Choose **Settings → Controls → Auto**, **Remote** or **Touch**. Auto uses the device type initially and follows subsequent D-pad or touch input. Tap a poster, choose an episode and tap the video to reveal the controls. Drag the Media3 timeline or use the 10-second buttons. Embedded and external players may have their own controls.
+
+## When a site moves
+
+Open **Settings → Site addresses**, select a source and choose **Edit**. Enter the trusted replacement domain or the root HTTPS address of the same service. Do not include a show path, query string or account information. Select **Save**, or use **Reset** to restore the original address. Provider keys, history and favorites stay on the device. The setting does not verify site ownership. If paths, markup or player integrations change, the adapter may need an update.
 
 Starting with 0.3, the update prompt shows the changes from the GitHub release in the selected app language. Use Up and Down to scroll the notes and Left and Right to choose an action. **Settings → What’s new** shows the notes packaged with the installed version, including when offline. Version 0.2 still uses its original update prompt when installing 0.3.
 
@@ -83,7 +91,7 @@ Version 0.5 removes **HD TurkSerial** from the catalogue and search. All four sh
 
 Genre and year filters use the information on loaded pages. Some listings omit these fields. Opening a show can fill in missing metadata during the current session. A single numbered sequence is displayed as season 1 if the provider publishes no separate seasons.
 
-A web player can implement its own controls and may not expose time, quality or completion. Autoplay requires a confirmed end event. Public VK Video embeds are recognized. Direct playback depends on a compatible published media URL.
+A web player can implement its own controls and may not expose time, quality or completion. Autoplay requires a confirmed end event. Both autoplay and Next stay in the current season and choose the next higher episode number. At the last available episode, playback stops and the show page opens. Choose another season explicitly. Public VK Video embeds are recognized. Direct playback depends on a compatible published media URL.
 
 Favorites, settings and history are local to the device. The app caches recent listing data and images, and stores the most recent playback session for process recovery. There is no account or video download feature. As with visiting a site, catalogue, image and video hosts receive network requests, and embedded players can load third-party content.
 
@@ -103,7 +111,7 @@ The installable test build is `app/build/outputs/apk/debug/app-debug.apk`. The p
 ## Extend the catalogue
 
 1. Read [SourceAdapter](app/src/main/java/app/turkcinema/sources/SourceAdapter.java). For another DataLife Engine template, extend [DleSite](app/src/main/java/app/turkcinema/sources/DleSite.java) and override the differing selectors. [TurSerial](app/src/main/java/app/turkcinema/sources/TurSerial.java) is a compact example.
-2. Register the adapter once in [Sources](app/src/main/java/app/turkcinema/sources/Sources.java). Mark it active to include it in the catalogue and search. Retired adapters can still resolve saved shows. Keep adapters stateless because requests run concurrently.
+2. Register the adapter once in [Sources](app/src/main/java/app/turkcinema/sources/Sources.java) with `registry.register("default.domain", Provider::new, true)`. Accept a `SiteAddress` in the provider constructor and pass it to the base adapter. Its source key is permanent. Its host comes from settings. Retired adapters can still resolve saved shows. Keep adapters stateless because requests run concurrently.
 3. Reuse [Pages](app/src/main/java/app/turkcinema/sources/Pages.java) for HTTPS and same-site redirect checks. Keep host-specific player extraction in the sources package. Return ordered episodes and label direct versus embedded streams explicitly. Never treat trailers as episodes.
 4. Add synthetic markup cases in [SourcesTest](app/src/test/java/app/turkcinema/sources/SourcesTest.java) and verify a live example separately. Unit tests must be independent of network availability.
 

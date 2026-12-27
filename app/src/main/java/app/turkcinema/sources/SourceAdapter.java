@@ -16,7 +16,8 @@ import java.util.List;
  * A null pages argument means that the caller supplied HTML and no extra requests are allowed.
  */
 interface SourceAdapter {
-    String domain();
+    SiteAddress address();
+    default String domain() { return address().host; }
     String name();
     default boolean paged() { return true; }
     String catalogUrl(int page);

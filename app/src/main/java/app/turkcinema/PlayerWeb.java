@@ -1,7 +1,6 @@
 package app.turkcinema;
 
 import android.annotation.SuppressLint;
-import android.content.Context;
 import android.graphics.Color;
 import android.text.TextUtils;
 import android.view.KeyEvent;
@@ -38,6 +37,7 @@ final class PlayerWeb {
     }
 
     private final WebView view;
+    private final Sources sources;
     private final Listener listener;
     private final Stream frame;
     private final KodikPlayer kodik;
@@ -53,14 +53,15 @@ final class PlayerWeb {
     private boolean start, started;
 
     @SuppressLint("SetJavaScriptEnabled")
-    PlayerWeb(Context context, ViewGroup container, Stream stream, long position,
+    PlayerWeb(TvActivity context, ViewGroup container, Stream stream, long position,
               boolean play, boolean filter, Listener listener) {
         this.listener = listener;
+        sources = context.app.sources;
         frame = stream;
         this.filter = filter;
-        KodikEmbed hosted = KodikEmbed.forStream(stream);
+        KodikEmbed hosted = sources.kodikEmbed(stream);
         pageUrl = hosted != null ? stream.referer : stream.web ? stream.url : LOCAL_PLAYER;
-        String selector = Sources.embedSelector(stream);
+        String selector = sources.embedSelector(stream);
         frameQuery = selector.isEmpty() ? null : PlayerFrames.query(selector);
         state = new PlayerWebState(position);
         start = play;
@@ -184,8 +185,8 @@ final class PlayerWeb {
             view.evaluateJavascript(frameQuery, result -> {
                 checking = false;
                 if (closed) return;
-                Stream frame = PlayerFrames.select(result, url -> Sources.embedded(pageUrl, url));
-                if (frame != null && frame.web && Sources.embedSelector(frame).isEmpty()) {
+                Stream frame = PlayerFrames.select(result, url -> sources.embedded(pageUrl, url));
+                if (frame != null && frame.web && sources.embedSelector(frame).isEmpty()) {
                     listener.found(frame);
                 }
             });

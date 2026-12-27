@@ -16,6 +16,7 @@ import java.util.*;
 final class Library {
     private final SharedPreferences prefs, progress, stars;
     private static final String LANGUAGE = "language";
+    private static final String INPUT = "inputMode", ADDRESS = "address:";
     private static final String SOURCES = "enabledSources";
     private static final String BASELINE = "baseline:", LATEST = "latest:", PLAYED = "played:";
 
@@ -35,11 +36,32 @@ final class Library {
         Library library = new Library(base);
         Configuration config = new Configuration(base.getResources().getConfiguration());
         config.setLocale(Locale.forLanguageTag(library.language()));
+        android.util.DisplayMetrics metrics = base.getResources().getDisplayMetrics();
+        config.densityDpi = InputMode.density(metrics.widthPixels, metrics.heightPixels, metrics.densityDpi);
         return base.createConfigurationContext(config);
     }
 
     String language() { return prefs.getString(LANGUAGE, "ru"); }
     void language(String locale) { prefs.edit().putString(LANGUAGE, locale).apply(); }
+    InputMode inputMode() { return InputMode.read(prefs.getString(INPUT, "")); }
+    void inputMode(InputMode mode) { prefs.edit().putString(INPUT, mode.name()).apply(); }
+
+    Map<String, String> addresses() {
+        Map<String, String> result = new LinkedHashMap<>();
+        for (String source : Sources.sites().keySet()) {
+            String host = prefs.getString(ADDRESS + source, null);
+            if (host != null) result.put(source, host);
+        }
+        return result;
+    }
+
+    /** Only store explicit overrides. The built-in address follows future releases. */
+    void sourceAddress(String source, String host) {
+        String key = ADDRESS + source;
+        if (source.equals(host)) prefs.edit().remove(key).apply();
+        else prefs.edit().putString(key, host).apply();
+    }
+
     boolean autoplay() { return prefs.getBoolean("autoplay", true); }
     void toggleAutoplay() { prefs.edit().putBoolean("autoplay", !autoplay()).apply(); }
 
@@ -59,22 +81,21 @@ final class Library {
     }
     void refreshMinutes(int value) { prefs.edit().putInt("refreshMinutes", RefreshSchedule.minutes(value)).apply(); }
     void toggleChecks() { prefs.edit().putBoolean("checkUpdates", !automaticChecks()).apply(); }
-    boolean checkDue() {
-        return UpdateSchedule.due(automaticChecks(), System.currentTimeMillis(),
-                prefs.getLong("updateSuccess", 0), prefs.getLong("updateAttempt", 0));
+
+    // Pre-0.7 path-based records can use the www spelling. Keep the original
+    // record and its related keys together without rewriting saved episodes.
+    private static String key(SharedPreferences store, Show show) {
+        String id = show.id();
+        String prefix = show.source + ":https://";
+        if (!id.startsWith(prefix) || store.contains(id)) return id;
+        String legacy = prefix + "www." + id.substring(prefix.length());
+        return store.contains(legacy) ? legacy : id;
     }
 
-    void recordCheck(boolean success) {
-        long now = System.currentTimeMillis();
-        SharedPreferences.Editor editor = prefs.edit().putLong("updateAttempt", now);
-        if (success) editor.putLong("updateSuccess", now);
-        editor.apply();
-    }
-
-    boolean favorite(Show show) { return stars.contains(show.id()); }
+    boolean favorite(Show show) { return stars.contains(key(stars, show)); }
 
     void toggle(Show show) {
-        String id = show.id();
+        String id = key(stars, show);
         if (stars.contains(id)) stars.edit().remove(id).remove(BASELINE + id).remove(LATEST + id).apply();
         else stars.edit().putString(id, entry(show).toString()).apply();
     }
@@ -87,7 +108,7 @@ final class Library {
     /** Called on the UI thread. Only a change visible on the poster needs a redraw. */
     boolean observe(Details details) {
         if (details == null) return false;
-        String id = details.show.id();
+        String id = key(stars, details.show);
         if (!stars.contains(id)) return false;
         long highest = 0;
         for (Episode episode : details.episodes) {
@@ -95,20 +116,20 @@ final class Library {
         }
         if (highest == 0) return false;
         long baseline = stars.getLong(BASELINE + id, 0);
+        String history = key(progress, details.show);
         if (baseline == 0) {
-            stars.edit().putLong(BASELINE + id, Math.max(highest, played(id))).apply();
+            stars.edit().putLong(BASELINE + id, Math.max(highest, played(history))).apply();
             return false;
         }
         if (highest <= baseline || highest <= stars.getLong(LATEST + id, 0)
-                || highest <= progress.getLong(PLAYED + id, 0)) return false;
+                || highest <= progress.getLong(PLAYED + history, 0)) return false;
         stars.edit().putLong(LATEST + id, highest).apply();
         return true;
     }
 
     Episode newEpisode(Show show) {
-        String id = show.id();
-        long latest = stars.getLong(LATEST + id, 0);
-        if (latest == 0 || latest <= progress.getLong(PLAYED + id, 0)) return null;
+        long latest = stars.getLong(LATEST + key(stars, show), 0);
+        if (latest == 0 || latest <= progress.getLong(PLAYED + key(progress, show), 0)) return null;
         return new Episode((int) (latest >>> 32), (int) latest, "", "", Collections.emptyList());
     }
 
@@ -142,7 +163,7 @@ final class Library {
             JSONObject value = entry(show).put("season", episode.season).put("number", episode.number)
                     .put("position", position).put("duration", durationMs).put("completed", completed)
                     .put("hasNext", hasNext);
-            String id = show.id();
+            String id = key(progress, show);
             long highest = played(id);
             if (started(positionMs, completed) && episode.confirmed())
                 highest = Math.max(highest, order(episode.season, episode.number));
@@ -152,7 +173,7 @@ final class Library {
     }
 
     long position(Show show, Episode episode) {
-        return progress.getLong(episodeKey(show.id(), episode), 0);
+        return progress.getLong(episodeKey(key(progress, show), episode), 0);
     }
 
     static final class Record {
@@ -179,7 +200,7 @@ final class Library {
         }
     }
 
-    Record last(Show show) { return Record.read(progress.getString(show.id(), null)); }
+    Record last(Show show) { return Record.read(progress.getString(key(progress, show), null)); }
 
     List<Show> history() { return ordered(progress, false); }
     List<Show> continuing() { return ordered(progress, true); }

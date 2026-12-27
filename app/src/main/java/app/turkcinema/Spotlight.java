@@ -68,7 +68,8 @@ final class Spotlight extends FrameLayout {
         title.setText(item == null ? host.getString(R.string.app_name) : item.title);
         Library.Record record = item == null ? null : host.library.last(item);
         String description = item == null ? message : item.description;
-        if (description.isEmpty()) description = host.getString(R.string.details_hint);
+        if (description.isEmpty())
+            description = host.getString(host.touchMode() ? R.string.touch_details_hint : R.string.details_hint);
         summary.setText(record == null ? description : ShowText.progress(host, record));
     }
 }

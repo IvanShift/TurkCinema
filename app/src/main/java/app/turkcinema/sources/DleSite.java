@@ -24,26 +24,26 @@ class DleSite implements SourceAdapter {
     private static final Pattern SUFFIX = Pattern.compile(
             "(?iu)\\s*(?:\\[\\d+\\s*[-–—]\\s*\\d+\\s*сер[^]]*]|\\d+ сезон \\d+ серия(?: на русском)?)\\s*$");
 
-    private final String domain;
+    private final SiteAddress address;
     private final String name;
 
-    DleSite(String domain, String name) {
-        this.domain = domain;
+    DleSite(SiteAddress address, String name) {
+        this.address = address;
         this.name = name;
     }
 
-    @Override public String domain() { return domain; }
+    @Override public SiteAddress address() { return address; }
     @Override public String name() { return name; }
 
     @Override public String catalogUrl(int page) {
-        return "https://" + domain + "/" + (page == 1 ? "" : paginationRoot() + "page/" + page + "/");
+        return "https://" + domain() + "/" + (page == 1 ? "" : paginationRoot() + "page/" + page + "/");
     }
 
     String paginationRoot() { return ""; }
 
     @Override public String searchUrl(String query, int page) {
         if (localSearch()) return catalogUrl(page);
-        HttpUrl.Builder url = new HttpUrl.Builder().scheme("https").host(domain)
+        HttpUrl.Builder url = new HttpUrl.Builder().scheme("https").host(domain())
                 .addPathSegment("index.php").addQueryParameter("do", "search")
                 .addQueryParameter("subaction", "search").addQueryParameter("story", query);
         if (page > 1) searchPage(url, page);
@@ -72,7 +72,7 @@ class DleSite implements SourceAdapter {
         Map<String, Show> result = new LinkedHashMap<>();
         for (Element link : doc.select(links(doc))) {
             String target = link.absUrl("href");
-            if (!Pages.onSite(domain, target)) continue;
+            if (!Pages.onSite(domain(), target)) continue;
             HttpUrl url = HttpUrl.get(target).newBuilder().fragment(null).build();
             if (!accepts(link, url.encodedPath())) continue;
             Element card = link.closest(".short-item, .poster, .th-item, a.th-in, article, .shortstory, .carousel_news");
@@ -81,8 +81,8 @@ class DleSite implements SourceAdapter {
             String title = SUFFIX.matcher(first(text(link, ".th-title, .poster__title"),
                     link.text(), link.attr("title"), attr(card, "img", "alt"))).replaceFirst("").trim();
             if (title.isEmpty()) continue;
-            String href = url.toString();
-            result.putIfAbsent(href, new Show(domain, href, title, poster(card),
+            String href = address.storePage(url);
+            result.putIfAbsent(href, new Show(address.source, href, title, poster(card),
                     text(card, ".short-story, .short-text, .short-description"), year(card), genres(card)));
         }
         return new ArrayList<>(result.values());
@@ -92,9 +92,8 @@ class DleSite implements SourceAdapter {
         Element image = card.selectFirst("img");
         if (image == null) return "";
         for (String key : new String[]{"data-src", "data-original", "data-lazy-src", "src"}) {
-            HttpUrl url = Pages.https(image.absUrl(key));
-            if (url != null && (url.host().equals(domain) || url.host().endsWith("." + domain)))
-                return url.toString();
+            String url = address.storePoster(Pages.https(image.absUrl(key)));
+            if (!url.isEmpty()) return url;
         }
         return "";
     }
@@ -102,7 +101,7 @@ class DleSite implements SourceAdapter {
     @Override public Details details(Show show, Document doc, Pages pages) {
         String plot = first(description(doc), attr(doc, "meta[property=og:description]", "content"),
                 show.description, attr(doc, "meta[name=description]", "content"));
-        Show full = new Show(show.source, doc.location(), show.title, show.poster, plot,
+        Show full = new Show(show.source, address.storeDetails(doc.location(), show.url), show.title, show.poster, plot,
                 first(year(doc), show.year), first(genres(doc), show.genres));
         return new Details(full, episodes(doc, pages));
     }

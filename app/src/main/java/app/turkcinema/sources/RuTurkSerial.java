@@ -20,7 +20,7 @@ final class RuTurkSerial extends DleSite {
     private static final String PLAYER = "RalodePlayer.init(";
     private static final Pattern SERIES = Pattern.compile("(?iu)\\[\\s*\\d+(?:\\s*[-–—]\\s*\\d+)?\\s+сер");
 
-    RuTurkSerial() { super("ruturkserial.net", "RuTurkSerial"); }
+    RuTurkSerial(SiteAddress address) { super(address, "RuTurkSerial"); }
 
     @Override String links(Document doc) {
         // The same layout is reused for actors and news, but only shows have episode ranges.

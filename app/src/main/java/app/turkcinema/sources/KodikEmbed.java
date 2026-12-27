@@ -18,10 +18,10 @@ public final class KodikEmbed {
 
     private KodikEmbed(HttpUrl frame) { this.frame = frame; }
 
-    public static KodikEmbed forStream(Stream stream) {
-        if (!stream.web) return null;
+    static KodikEmbed forStream(Stream stream, String parentHost) {
+        if (!stream.web || !Pages.onSite(parentHost, stream.referer)) return null;
         HttpUrl frame = Pages.https(stream.url), parent = Pages.https(stream.referer);
-        if (parent == null || !parent.host().equals("turkishtv.cc") || !parent.encodedPath().startsWith("/serialy/")
+        if (parent == null || !parent.encodedPath().startsWith("/serialy/")
                 || frame == null || !frame.host().equals(Kodik.HOST) || !frame.encodedPath().startsWith("/serial/")
                 || !selected(frame, "season") || !selected(frame, "episode")) return null;
         return new KodikEmbed(frame);

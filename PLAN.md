@@ -51,7 +51,7 @@ Follow the [episode update plan](docs/superpowers/plans/2026-12-27-episode-updat
 
 ### 0.7 — Remote and touch controls
 
-Keep one APK, application ID and update path for Android TV and regular Android devices. Add Auto, Remote and Touch modes. In Auto, respond to both touch and D-pad input. Adapt the layout to tablet sizes and add touch playback controls, a seek bar and visible back navigation. Test switching inputs, tablet rotation and the existing remote-only flow.
+Follow the [touch and site address plan](docs/superpowers/plans/2026-12-27-touch-and-addresses.md). Keep one landscape APK and update path for TVs and tablets. Provide Auto, Remote and Touch modes. Allow changing the HTTPS domain of a provider while preserving its identity. Check for new app versions at each opening and on demand. Stop playback at the last available episode of the season.
 
 ### 0.8 — Optional proxy settings
 

@@ -10,6 +10,7 @@ import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.LinearLayout;
+import android.widget.GridView;
 import android.widget.TextView;
 
 import java.util.ArrayList;
@@ -22,6 +23,7 @@ final class TvUi {
             PANEL = 0xFF1B2230, MUTED = 0xFFAFB9CC;
     static final int FILL = -1, WRAP = -2;
     private static final int[] FOCUSED = {android.R.attr.state_focused};
+    private static final int[] PRESSED = {android.R.attr.state_pressed};
     private static final int[] SELECTED = {android.R.attr.state_selected};
     private static final int[] NORMAL = {};
     private final Activity host;
@@ -88,7 +90,7 @@ final class TvUi {
 
     TextView button(String label, Runnable onClick) {
         TextView v = line(label, 15, TEXT, true);
-        v.setMinHeight(dp(35));
+        v.setMinHeight(dp(host instanceof TvActivity && ((TvActivity) host).touchMode() ? 46 : 35));
         v.setPadding(dp(14), dp(6), dp(14), dp(6));
         v.setGravity(Gravity.CENTER);
         v.setFocusable(true);
@@ -99,14 +101,49 @@ final class TvUi {
 
     void buttonColors(TextView v, int fill) {
         StateListDrawable draw = new StateListDrawable();
+        draw.addState(PRESSED, box(MINT, 10, 0));
         draw.addState(FOCUSED, box(MINT, 10, 0));
         draw.addState(SELECTED, box(0xFF213B39, 10, 0));
         draw.addState(NORMAL, box(fill, 10, 0));
         v.setBackground(draw);
-        v.setTextColor(new ColorStateList(new int[][]{FOCUSED,SELECTED,NORMAL}, new int[]{BG,MINT,TEXT}));
+        v.setTextColor(new ColorStateList(new int[][]{PRESSED,FOCUSED,SELECTED,NORMAL}, new int[]{BG,BG,MINT,TEXT}));
     }
 
     LinearLayout.LayoutParams weight() { return new LinearLayout.LayoutParams(0, WRAP, 1f); }
+
+    // A touch scroll has no D-pad selection. Anchor the first visible row instead.
+    static int cursor(GridView grid) {
+        int selected = grid.getSelectedItemPosition();
+        return selected >= 0 ? selected : grid.getFirstVisiblePosition();
+    }
+
+    static int offset(GridView grid) {
+        View first = grid.getChildAt(0);
+        return first == null ? 0 : first.getTop() - grid.getPaddingTop();
+    }
+
+    static void restore(GridView grid, int position, int offset) {
+        if (!grid.isInTouchMode()) {
+            grid.setSelection(position);
+            return;
+        }
+        // An empty GridView has no row height until its first layout. Android 9
+        // otherwise ignores a jump to a new episode near the bottom of the list.
+        grid.post(() -> {
+            if (grid.isAttachedToWindow() && grid.isInTouchMode() && position < grid.getCount()
+                    && (grid.getFirstVisiblePosition() != position || offset(grid) != offset)) {
+                grid.smoothScrollToPositionFromTop(position, offset, 120);
+                if (position >= grid.getCount() - grid.getNumColumns()) {
+                    grid.postDelayed(() -> {
+                        if (grid.isAttachedToWindow() && grid.isInTouchMode()
+                                && position >= grid.getLastVisiblePosition() && position < grid.getCount()) {
+                            grid.scrollListBy(grid.getHeight());
+                        }
+                    }, 240);
+                }
+            }
+        });
+    }
     void gap(LinearLayout row, int amount) {
         row.addView(new View(host), dp(amount), dp(amount));
     }

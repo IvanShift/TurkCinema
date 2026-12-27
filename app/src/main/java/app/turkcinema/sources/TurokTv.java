@@ -22,7 +22,7 @@ final class TurokTv extends DleSite {
     private static final Pattern NUMBER = Pattern.compile("(?iu)\\b(\\d{1,5})\\s+сер");
     private static final Pattern LINK = Pattern.compile("-(?:seri[ay]+-(\\d+)|(\\d+)-seri[ay]+)\\.html$");
 
-    TurokTv() { super("turoktv.com", "TurokTV"); }
+    TurokTv(SiteAddress address) { super(address, "TurokTV"); }
 
     @Override String links(Document doc) {
         String cards = "article.navodchik > a[href], .carousel_mainnews .carousel_news a.thumbnail[href]";

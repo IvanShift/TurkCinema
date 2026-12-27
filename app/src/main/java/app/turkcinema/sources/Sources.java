@@ -14,38 +14,102 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 
 import okhttp3.OkHttpClient;
 
 /** Blocking entry points. The parse* variants accept already-rendered HTML and perform no I/O. */
 public final class Sources {
-    private static final Map<String, SourceAdapter> ADAPTERS = new LinkedHashMap<>();
-    private static final Map<String, String> ACTIVE = new LinkedHashMap<>();
-    private static final Map<String, String> SITES = Collections.unmodifiableMap(ACTIVE);
+    private static final String TURKISH_TV = "turkishtv.cc";
+    private static final Map<String, SourceAdapter> DEFAULTS;
+    private static final Map<String, Function<SiteAddress, SourceAdapter>> FACTORIES;
+    private static final Map<String, String> SITES;
 
     static {
-        register(new TurokTv(), true);
-        register(new RuTurkSerial(), true);
-        register(new TurSerial(), true);
-        register(new TurkishTv(), true);
-        register(new HdTurkSerial(), false); // Trailer-only catalog. Keep saved show links usable.
+        Registry registry = new Registry();
+        registry.register("turoktv.com", TurokTv::new, true);
+        registry.register("ruturkserial.net", RuTurkSerial::new, true);
+        registry.register("turserial.ru", TurSerial::new, true);
+        registry.register(TURKISH_TV, TurkishTv::new, true);
+        registry.register("hd.turkserial.pro", HdTurkSerial::new, false); // Keep old saved links usable.
+        DEFAULTS = Collections.unmodifiableMap(registry.defaults);
+        FACTORIES = Collections.unmodifiableMap(registry.factories);
+        SITES = Collections.unmodifiableMap(registry.sites);
     }
 
-    private static void register(SourceAdapter site, boolean active) {
-        if (ADAPTERS.put(site.domain(), site) != null) throw new IllegalStateException(site.domain());
-        if (active) ACTIVE.put(site.domain(), site.name());
+    private static final class Registry {
+        final Map<String, SourceAdapter> defaults = new LinkedHashMap<>();
+        final Map<String, Function<SiteAddress, SourceAdapter>> factories = new LinkedHashMap<>();
+        final Map<String, String> sites = new LinkedHashMap<>();
+
+        void register(String source, Function<SiteAddress, SourceAdapter> factory, boolean active) {
+            SourceAdapter site = factory.apply(new SiteAddress(source, source));
+            if (defaults.put(source, site) != null) throw new IllegalStateException(source);
+            if (active) {
+                factories.put(source, factory);
+                sites.put(source, site.name());
+            }
+        }
     }
 
-    private static SourceAdapter adapter(String domain) throws IOException {
-        SourceAdapter site = ADAPTERS.get(domain);
+    private SourceAdapter adapter(String source) throws IOException {
+        SourceAdapter site = adapters.get(source);
         if (site == null) throw new IOException("Unknown source");
         return site;
     }
 
+    private SourceAdapter owner(String url) throws IOException {
+        String host = Pages.host(url);
+        for (SourceAdapter site : adapters.values()) if (site.domain().equals(host)) return site;
+        throw new IOException("Outside source");
+    }
+
     private final Pages pages;
+    private final Map<String, SourceAdapter> adapters;
 
     public Sources(OkHttpClient http) {
+        this(http, Collections.emptyMap());
+    }
+
+    public Sources(OkHttpClient http, Map<String, String> overrides) {
         pages = new Pages(http);
+        Map<String, SourceAdapter> configured = new LinkedHashMap<>(DEFAULTS);
+        for (String source : SITES.keySet()) {
+            String host = normalizeAddress(overrides.get(source));
+            if (host != null && !source.equals(host) && available(configured, source, host))
+                configured.put(source, FACTORIES.get(source).apply(new SiteAddress(source, host)));
+        }
+        adapters = Collections.unmodifiableMap(configured);
+    }
+
+    public static String normalizeAddress(String input) { return SiteAddress.normalize(input); }
+
+    /** A host has a single parser even if another provider is disabled or moved. */
+    public boolean acceptsAddress(String source, String input) {
+        String host = normalizeAddress(input);
+        return host != null && SITES.containsKey(source) && available(adapters, source, host);
+    }
+
+    private static boolean available(Map<String, SourceAdapter> configured, String source, String host) {
+        if (DEFAULTS.containsKey(host)) return host.equals(source);
+        for (SourceAdapter site : configured.values())
+            if (!source.equals(site.address().source) && host.equals(site.domain())) return false;
+        return true;
+    }
+
+    public String address(String source) {
+        SourceAdapter site = adapters.get(source);
+        return site == null ? "" : site.domain();
+    }
+
+    public String pageUrl(Show show) {
+        SourceAdapter site = adapters.get(show.source);
+        return site == null ? "" : site.address().page(show.url);
+    }
+
+    public String posterUrl(Show show) {
+        SourceAdapter site = adapters.get(show.source);
+        return site == null ? "" : site.address().poster(show.poster);
     }
 
     public static Map<String, String> sites() {
@@ -66,26 +130,30 @@ public final class Sources {
 
     /** Library entries can outlive a source's availability in the catalog. */
     public static String name(String source) {
-        SourceAdapter site = ADAPTERS.get(source);
+        SourceAdapter site = DEFAULTS.get(source);
         return site == null ? source : site.name();
     }
 
     public static boolean paged(String source) {
-        return ACTIVE.containsKey(source) && ADAPTERS.get(source).paged();
+        return SITES.containsKey(source) && DEFAULTS.get(source).paged();
     }
 
-    public static String embedSelector(Stream stream) {
+    public KodikEmbed kodikEmbed(Stream stream) {
+        return KodikEmbed.forStream(stream, address(TURKISH_TV));
+    }
+
+    public String embedSelector(Stream stream) {
         if (!stream.web) return "";
         try {
-            return adapter(Pages.host(stream.url)).embedSelector(stream);
+            return owner(stream.url).embedSelector(stream);
         } catch (IOException unsupported) {
             return "";
         }
     }
 
-    public static Stream embedded(String pageUrl, String frameUrl) {
+    public Stream embedded(String pageUrl, String frameUrl) {
         try {
-            return adapter(Pages.host(pageUrl)).embedded(pageUrl, frameUrl);
+            return owner(pageUrl).embedded(pageUrl, frameUrl);
         } catch (IOException unsupported) {
             return null;
         }
@@ -96,18 +164,18 @@ public final class Sources {
         return MediaLinks.visibleMedia(frame, currentSrc);
     }
 
-    public static String catalogUrl(String source, int page) throws IOException {
+    public String catalogUrl(String source, int page) throws IOException {
         return adapter(source).catalogUrl(Math.max(1, page));
     }
 
-    public static String searchUrl(String source, String query, int page) throws IOException {
+    public String searchUrl(String source, String query, int page) throws IOException {
         return query.trim().isEmpty() ? catalogUrl(source, page)
                 : adapter(source).searchUrl(query.trim(), Math.max(1, page));
     }
 
     public List<Show> catalog(String source, int page) throws IOException {
         SourceAdapter site = adapter(source);
-        if (!ACTIVE.containsKey(source)) return Collections.emptyList();
+        if (!SITES.containsKey(source)) return Collections.emptyList();
         List<Show> items = site.loadCatalog(pages, Math.max(1, page));
         if (items.isEmpty() && page <= 1) throw new IOException("No catalog cards");
         return items;
@@ -116,14 +184,15 @@ public final class Sources {
     public List<Show> search(String source, String query, int page) throws IOException {
         if (query.trim().isEmpty()) return catalog(source, page);
         SourceAdapter site = adapter(source);
-        if (!ACTIVE.containsKey(source)) return Collections.emptyList();
+        if (!SITES.containsKey(source)) return Collections.emptyList();
         List<Show> results = site.search(pages, query.trim(), Math.max(1, page));
         // Several search forms match actor biographies and plot descriptions as well as titles.
         return Catalog.match(results, query);
     }
 
     public Details details(Show show) throws IOException {
-        return adapter(show.source).details(show, pages.get(show.source, show.url), pages);
+        SourceAdapter site = adapter(show.source);
+        return site.details(show, pages.get(site.domain(), pageUrl(show)), pages);
     }
 
     public List<Stream> resolve(Episode episode) throws IOException {
@@ -136,13 +205,12 @@ public final class Sources {
         if (refresh && episode.season == 1 && episode.number == 1) {
             for (Stream stream : episode.streams) {
                 if (stream.web || !episode.url.equals(stream.referer)) continue;
-                String host = Pages.host(episode.url);
-                return adapter(host).streams(pages.player(host, episode.url), pages);
+                SourceAdapter site = owner(episode.url);
+                return site.streams(pages.player(site.domain(), episode.url), pages);
             }
         }
         if (!episode.streams.isEmpty()) return MediaLinks.withNative(episode.streams, pages);
-        String host = Pages.host(episode.url);
-        return adapter(host).resolve(pages, episode);
+        return owner(episode.url).resolve(pages, episode);
     }
 
     /** Called on a worker thread after a permitted dynamic iframe has appeared. */
@@ -151,16 +219,18 @@ public final class Sources {
     }
 
     public List<Show> parseCatalog(String source, String finalUrl, String html) throws IOException {
-        return adapter(source).catalog(Pages.parse(source, finalUrl, html));
+        SourceAdapter site = adapter(source);
+        return site.catalog(Pages.parse(site.domain(), finalUrl, html));
     }
 
     public Details parseDetails(Show show, String finalUrl, String html) throws IOException {
-        return adapter(show.source).details(show, Pages.parse(show.source, finalUrl, html), null);
+        SourceAdapter site = adapter(show.source);
+        return site.details(show, Pages.parse(site.domain(), finalUrl, html), null);
     }
 
     public List<Stream> parseStreams(String finalUrl, String html) throws IOException {
-        String host = Pages.host(finalUrl);
-        Document doc = Pages.parse(host, finalUrl, html);
-        return adapter(host).streams(doc, null);
+        SourceAdapter site = owner(finalUrl);
+        Document doc = Pages.parse(site.domain(), finalUrl, html);
+        return site.streams(doc, null);
     }
 }

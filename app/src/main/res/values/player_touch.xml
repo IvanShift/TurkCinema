@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="touch_player_back">← Back</string>
+    <string name="touch_player_options">Playback options</string>
+    <string name="touch_rewind">−10 s</string>
+    <string name="touch_forward">+10 s</string>
+    <string name="touch_seek">Seek in episode</string>
+    <string name="touch_play_prompt">Tap to play</string>
+</resources>

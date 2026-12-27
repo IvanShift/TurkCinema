@@ -39,6 +39,42 @@ public class LibraryTest {
         assertTrue(pending.streams.isEmpty());
     }
 
+    @Test public void legacyWwwFavoritesAndProgressMatchFreshCatalogueLinks() throws Exception {
+        Show old = new Show("turoktv.com", "https://www.turoktv.com/series/", "Name", "", "", "", "");
+        Show fresh = new Show(old.source, "https://turoktv.com/series/", old.title, "", "", "", "");
+        String id = old.source + ":" + old.url;
+        JSONObject data = new JSONObject().put("show", old.toJson()).put("time", 200);
+        stars.edit().putString(id, data.toString()).apply();
+        progress.edit().putString(id, data.put("season", 1).put("number", 1)
+                .put("position", 5000).toString()).putLong("pos:" + id + ":1:1", 5000L).apply();
+        assertEquals(old.id(), fresh.id());
+        assertTrue(library.favorite(fresh));
+        assertEquals(5000, library.position(fresh, first));
+        library.saveProgress(fresh, first, 15000, 80000, false, true);
+        assertEquals(1, library.history().size());
+        assertEquals(15000, library.last(old).position);
+        assertFalse(library.observe(new Details(fresh, Arrays.asList(first))));
+        assertTrue(library.observe(new Details(fresh, Arrays.asList(first, second))));
+        assertEquals(2, library.newEpisode(old).number);
+        library.toggle(fresh);
+        assertTrue(library.favorites().isEmpty());
+    }
+
+    @Test public void switchingHostsAndInputModesKeepsSavedShows() {
+        assertEquals(InputMode.AUTO, library.inputMode());
+        library.inputMode(InputMode.TOUCH);
+        library.toggle(show);
+        library.saveProgress(show, first, 12000, 80000, false, true);
+        library.sourceAddress("turoktv.com", "alternate.example");
+        Library next = new Library(settings, progress, stars);
+        assertEquals(InputMode.TOUCH, next.inputMode());
+        assertEquals("alternate.example", next.addresses().get("turoktv.com"));
+        next.sourceAddress("turoktv.com", "turoktv.com");
+        assertTrue(library.addresses().isEmpty());
+        assertTrue(next.favorite(show));
+        assertEquals(12000, next.position(show, first));
+    }
+
     @Test public void onlyTheFirstConfirmedListSetsTheBaseline() {
         assertFalse(observe(first));
         library.toggle(show);

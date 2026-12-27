@@ -199,20 +199,20 @@ public final class MainActivity extends TvActivity {
         Set<String> current = library.enabledSources().keySet();
         SourcePicker.open(this, Sources.sites(), current, selected -> {
             boolean changed = !selected.equals(current);
-            if (changed) {
-                library.selectSources(selected);
-                checks.clear();
-                if (library.refreshMinutes() > 0) checks.refresh();
-            }
-            if (!online()) {
-                render();
-                return;
-            }
-            site = "";
-            reset = true;
-            if (changed) feed.start(feed.query());
-            else render();
+            if (changed) library.selectSources(selected);
+            reloadSources(changed);
         });
+    }
+
+    private void reloadSources(boolean changed) {
+        site = "";
+        reset = true;
+        if (changed) {
+            checks.clear();
+            if (library.refreshMinutes() > 0) checks.refresh();
+        }
+        if (changed && online()) feed.start(feed.query());
+        else render();
     }
 
     private void chooseFacet(int title, int all, List<String> options, String current, Consumer<String> change) {
@@ -332,8 +332,21 @@ public final class MainActivity extends TvActivity {
         });
         menu.add(getString(R.string.update_changes), index -> updates.showInstalledNotes());
         menu.add(settingLabel(R.string.sources, sourceLabel(library.enabledSources())), index -> chooseSource());
-        menu.add(getString(R.string.controls), index -> new AlertDialog.Builder(this)
-                .setTitle(R.string.controls).setMessage(R.string.help_text)
+        menu.add(getString(R.string.site_addresses), index ->
+                SourceAddresses.open(this, () -> reloadSources(true)));
+        List<String> modes = Arrays.asList(getString(R.string.input_auto), getString(R.string.input_remote),
+                getString(R.string.input_touch));
+        int mode = library.inputMode().ordinal();
+        menu.add(settingLabel(R.string.controls, modes.get(mode)), index ->
+                ui.choose(getString(R.string.controls), modes, mode, selected -> {
+                    if (selected == mode) settings(index);
+                    else {
+                        library.inputMode(InputMode.values()[selected]);
+                        recreate();
+                    }
+                }));
+        menu.add(getString(R.string.control_help), index -> new AlertDialog.Builder(this)
+                .setTitle(R.string.controls).setMessage(touchMode() ? R.string.touch_help : R.string.help_text)
                 .setPositiveButton(android.R.string.ok, null).show());
         menu.show(getString(R.string.settings_version, BuildConfig.VERSION_NAME), focused);
     }
@@ -362,8 +375,10 @@ public final class MainActivity extends TvActivity {
         super.onSaveInstanceState(state);
     }
 
-    @Override public boolean dispatchKeyEvent(KeyEvent e) {
-        if (e.getAction() != KeyEvent.ACTION_DOWN) return super.dispatchKeyEvent(e);
+    @Override protected void onPointerDown() { interacted = true; }
+
+    @Override protected boolean handleKeyEvent(KeyEvent e) {
+        if (e.getAction() != KeyEvent.ACTION_DOWN) return super.handleKeyEvent(e);
         interacted = true;
         if (e.getKeyCode() == KeyEvent.KEYCODE_DPAD_UP) {
             if (grid.hasFocus() && grid.getSelectedItemPosition() < grid.getNumColumns()) {
@@ -375,7 +390,7 @@ public final class MainActivity extends TvActivity {
         } else if (e.getKeyCode() == KeyEvent.KEYCODE_DPAD_DOWN && arrivals.view.hasFocus()) {
             return source.requestFocus();
         }
-        return super.dispatchKeyEvent(e);
+        return super.handleKeyEvent(e);
     }
 
     @Override public void onBackPressed() {
@@ -410,6 +425,7 @@ public final class MainActivity extends TvActivity {
     }
 
     @Override protected void onDestroy() {
+        updates.destroy();
         feed.cancel();
         super.onDestroy();
     }

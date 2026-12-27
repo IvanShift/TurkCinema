@@ -46,12 +46,27 @@ public class ModelTest {
         assertEquals("https://cdn.test/a.m3u8", stream.url);
     }
 
-    @Test public void completionAdvancesOnlyWhenAnotherEpisodeExists() {
+    @Test public void completionAdvancesOnlyWithinTheCurrentSeason() {
         assertEquals(0, details.resumeIndex(1,1,false));
-        assertEquals(1, details.resumeIndex(1,1,true));
+        assertEquals(-1, details.resumeIndex(1,1,true));
         assertEquals(1, details.resumeIndex(2,1,false));
         assertEquals(-1, details.resumeIndex(2,1,true));
         assertEquals(-1, details.resumeIndex(99,10,false));
+    }
+
+    @Test public void nextUsesEpisodeNumbersInsteadOfSourceOrderAndNeverWraps() {
+        Episode first = new Episode(1, 1, "", "", Collections.emptyList());
+        Episode second = new Episode(1, 2, "", "", Collections.emptyList());
+        Episode third = new Episode(1, 3, "", "", Collections.emptyList());
+        Details list = new Details(details.show, Arrays.asList(third, first, second, first, details.episodes.get(1)));
+        assertEquals(2, list.nextIndex(1));
+        assertEquals(0, list.nextIndex(2));
+        assertEquals(-1, list.nextIndex(0));
+        assertEquals(-1, list.nextIndex(4));
+        assertEquals(-1, list.nextIndex(-1));
+        assertEquals(-1, list.nextIndex(5));
+        assertEquals(0, list.resumeIndex(1, 2, true));
+        assertEquals(-1, list.resumeIndex(1, 3, true));
     }
 
     @Test public void primaryButtonAlwaysTargetsTheSelectedSeason() {

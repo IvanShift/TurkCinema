@@ -1,6 +1,7 @@
 package app.turkcinema;
 
 import android.app.Application;
+import android.content.pm.PackageManager;
 import app.turkcinema.sources.Sources;
 import app.turkcinema.updates.ReleaseClient;
 import java.io.File;
@@ -14,7 +15,9 @@ import okhttp3.OkHttpClient;
 public final class CinemaApp extends Application {
     final ExecutorService io = Executors.newFixedThreadPool(6);
     private OkHttpClient client;
-    Sources sources;
+    volatile Sources sources;
+    boolean pointerInput;
+    final UpdateSchedule updateSchedule = new UpdateSchedule();
     Posters posters;
 
     @Override public void onCreate() {
@@ -24,9 +27,14 @@ public final class CinemaApp extends Application {
                 .callTimeout(20, TimeUnit.SECONDS)
                 .connectTimeout(8, TimeUnit.SECONDS)
                 .followSslRedirects(false).build();
-        sources = new Sources(client);
-        posters = new Posters(client);
+        PackageManager pm = getPackageManager();
+        pointerInput = pm.hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN)
+                && !pm.hasSystemFeature(PackageManager.FEATURE_LEANBACK);
+        configureSources(new Library(this));
+        posters = new Posters(client, this);
     }
+
+    void configureSources(Library library) { sources = new Sources(client, library.addresses()); }
 
     ReleaseClient newReleaseClient() { return new ReleaseClient(client); }
 

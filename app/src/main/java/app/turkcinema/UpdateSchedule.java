@@ -1,18 +1,32 @@
 package app.turkcinema;
 
-import java.util.concurrent.TimeUnit;
-
-/** Limit automatic prompts and network retries. A manual check always bypasses this policy. */
+/** Process-local foreground tracking, called on the UI thread by every app activity. */
 final class UpdateSchedule {
-    private UpdateSchedule() {}
+    private int visible;
+    private boolean opening = true, external;
 
-    static boolean due(boolean enabled, long now, long lastSuccess, long lastAttempt) {
-        return enabled && elapsed(now, lastSuccess, TimeUnit.DAYS.toMillis(1))
-                && elapsed(now, lastAttempt, TimeUnit.HOURS.toMillis(1));
+    void started() {
+        visible++;
+        external = false;
     }
 
-    private static boolean elapsed(long now, long previous, long interval) {
-        // Some TV boxes briefly start with the wrong wall clock before network time sync.
-        return previous <= 0 || now < previous || now - previous >= interval;
+    void stopped(boolean changingConfiguration) {
+        // During navigation the incoming screen starts before the outgoing one stops.
+        visible--;
+        if (visible == 0 && !changingConfiguration && !external) opening = true;
+    }
+
+    /** An installer, permission screen or external player belongs to the existing visit. */
+    void expectExternalReturn() { external = true; }
+
+    /** A destroyed catalogue can no longer deliver the result to Home. */
+    void retryInterrupted() { opening = true; }
+
+    boolean takeOpening(boolean enabled) {
+        // Some system dialogs pause the catalogue without stopping it.
+        external = false;
+        boolean check = enabled && opening;
+        opening = false;
+        return check;
     }
 }

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="site_addresses">Site addresses</string>
+    <string name="last_available">This is the last available episode of this season.</string>
+    <string name="site_explain">Current address\nhttps://%1$s\n\nDefault address\nhttps://%2$s\n\nUse a trusted HTTPS domain for the same site. Favorites and history stay on this device.</string>
+    <string name="site_invalid">Enter a domain such as turoktv.com or its HTTPS address. Omit paths, sign-in details and query parameters. Each source needs a different domain.</string>
+    <string name="site_hint">Site domain</string>
+    <string name="site_save">Save</string>
+    <string name="site_default">Reset</string>
+    <string name="site_change">Edit</string>
+    <string name="input_auto">Auto</string>
+    <string name="input_cancel">Cancel</string>
+    <string name="touch_source_hint">Select sites and tap Apply</string>
+    <string name="touch_details_hint">Tap a poster for episodes</string>
+    <string name="touch_help">Tap a poster to open a show. Swipe to browse the list, then tap an episode to play it.\n\nTap the video to show or hide controls. Pause, skip 10 seconds or drag the timeline to seek. Use the top buttons to change options or go back.\n\nEmbedded and external players may have their own controls.</string>
+    <string name="input_remote">Remote</string>
+    <string name="input_touch">Touch</string>
+    <string name="control_help">How to use the controls</string>
+</resources>

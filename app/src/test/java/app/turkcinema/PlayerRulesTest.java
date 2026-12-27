@@ -21,11 +21,11 @@ public class PlayerRulesTest {
         assertNull(PlayerRules.externalUrl(Arrays.asList(), 0));
     }
 
-    @Test public void autoplayNeverWrapsOrSkipsPastLastEpisode() {
-        assertEquals(1, PlayerRules.nextEpisode(0, 2, true));
-        assertEquals(-1, PlayerRules.nextEpisode(1, 2, true));
-        assertEquals(-1, PlayerRules.nextEpisode(0, 2, false));
-        assertEquals(-1, PlayerRules.nextEpisode(-1, 0, true));
+    @Test public void autoplayRequiresAnEnabledSettingAndAnAvailableSuccessor() {
+        assertTrue(PlayerRules.advance(true, 1));
+        assertTrue(PlayerRules.advance(true, 0));
+        assertFalse(PlayerRules.advance(false, 1));
+        assertFalse(PlayerRules.advance(true, -1));
     }
 
     @Test public void expiredPositionRestartsButUnknownDurationKeepsProgress() {

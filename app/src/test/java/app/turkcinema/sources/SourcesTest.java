@@ -49,7 +49,11 @@ public class SourcesTest {
     }
 
     private static Sources source(Map<String, String> pages, AtomicInteger requests) {
-        return new Sources(new OkHttpClient.Builder().addInterceptor(chain -> {
+        return new Sources(client(pages, requests));
+    }
+
+    private static OkHttpClient client(Map<String, String> pages, AtomicInteger requests) {
+        return new OkHttpClient.Builder().addInterceptor(chain -> {
             requests.incrementAndGet();
             String url = chain.request().url().toString();
             String page = pages.get(url);
@@ -57,10 +61,125 @@ public class SourcesTest {
             return new Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
                     .code(200).message("OK").body(ResponseBody.create(page,
                             MediaType.get("text/html; charset=utf-8"))).build();
-        }).build());
+        }).build();
     }
 
     private final Sources offline = source(Collections.emptyMap());
+
+    @Test public void acceptsOnlyPlainHttpsSiteRoots() {
+        assertEquals("turok.tv", Sources.normalizeAddress("  HTTPS://WWW.TuRoK.TV:443/ "));
+        assertEquals("hd.turok.tv", Sources.normalizeAddress("hd.turok.tv"));
+        for (String bad : new String[]{null, "", "http://turok.tv", "file:///a.b", "https://", "//a.tv",
+                "https://a.tv/login", "a.tv/../", "a.tv/?a=b", "a.tv/#f", "a.tv:8080", "a.tv:443:443",
+                "user@a.tv", "https://@a.tv", "a.tv\\evil", "127.0.0.1", "[::1]", "10.0.0.2", "localhost",
+                "tv.local", "tv.internal", ".com", "-a.tv", "bad..com", "bad host.tv", "bad\nname.tv"})
+            assertNull(bad, Sources.normalizeAddress(bad));
+    }
+
+    @Test public void customAddressesAreAnIndependentSnapshotAndCannotClaimOtherProviders() {
+        Map<String, String> configured = new HashMap<>();
+        configured.put(TUR, "newhost.tv");
+        configured.put("made-up.tv", "newsource.tv");
+        configured.put("hd.turkserial.pro", "otherhost.tv");
+        Sources api = new Sources(client(Map.of(), new AtomicInteger()), configured);
+        configured.clear();
+        assertEquals("newhost.tv", api.address(TUR));
+        assertEquals(TUR, offline.address(TUR));
+        assertEquals("hd.turkserial.pro", api.address("hd.turkserial.pro"));
+        assertTrue(api.acceptsAddress(TUR, "www.newhost.tv"));
+        assertTrue(api.acceptsAddress(TUR, TUR));
+        assertFalse(api.acceptsAddress(TUR, "www.turoktv.com"));
+        assertFalse(api.acceptsAddress(TUR, "hd.turkserial.pro"));
+        assertFalse(api.acceptsAddress("turoktv.com", "newhost.tv"));
+        assertFalse(api.acceptsAddress("turoktv.com", TUR));
+        assertFalse(api.acceptsAddress("made-up.tv", "newsource.tv"));
+    }
+
+    @Test public void domainMovePreservesOldFavoritesAndRoutesEpisodesAndDynamicFrames() throws Exception {
+        String source = "turoktv.com";
+        String active = "https://turok.tv/";
+        String episode = active + "123-a-seria-2.html";
+        String catalog = "<article class='navodchik'><a href='/show/'>Show</a><img src='https://img.turok.tv/p.jpg'></article>";
+        String details = "<a href='" + episode + "'><article class='shttoppp'><div class='nmuuyyrt'>2 серия</div></article></a>";
+        Sources api = new Sources(client(Map.of(active, catalog, active + "show/", details,
+                episode, "<div class='playlists-ajax'></div>"), new AtomicInteger()), Map.of(source, "turok.tv"));
+        Show moved = api.catalog(source, 1).get(0);
+        Show old = new Show(source, "https://turoktv.com/show/", "Show", "https://img.turoktv.com/p.jpg", "", "", "");
+        assertEquals(old.id(), moved.id());
+        assertEquals(active + "show/", api.pageUrl(old));
+        assertEquals("https://img.turok.tv/p.jpg", api.posterUrl(old));
+        assertEquals(old.poster, moved.poster);
+        Details list = api.details(old);
+        assertEquals(old.id(), list.show.id());
+        assertEquals(episode, list.episodes.get(0).url);
+        Stream web = api.resolve(list.episodes.get(0)).get(0);
+        assertEquals(episode, web.url);
+        assertEquals(".playlists-ajax iframe[src]", api.embedSelector(web));
+        assertEquals("", offline.embedSelector(web));
+        assertEquals(episode, api.embedded(episode, "https://armdb.org/player/123").referer);
+        assertNull(api.embedded(episode, "https://unrelated.org/player/123"));
+        assertNull(api.embedded("https://turoktv.com/123-a-seria-2.html", "https://armdb.org/player/123"));
+    }
+
+    @Test public void movedSearchAndFirstPartyMediaUseTheNewOriginOnly() throws Exception {
+        String origin = "https://newserial.tv";
+        String search = origin + "/index.php?do=search&subaction=search&story=Show&from_page=2";
+        String show = origin + "/serials/4-example.html";
+        String video = origin + "/video/movie.mp4";
+        String body = "<div class='short-item'><a class='short-title' href='" + show + "'>Show</a></div>";
+        Sources api = new Sources(client(Map.of(search, body, show, "<video src='/video/movie.mp4'></video>"),
+                new AtomicInteger()), Map.of(TUR, "newserial.tv"));
+        Show result = api.search(TUR, "Show", 2).get(0);
+        assertEquals(PAGE, result.url);
+        assertEquals(TUR, result.source);
+        Stream stream = api.resolve(api.details(result).episodes.get(0)).get(0);
+        assertEquals(video, stream.url);
+        assertEquals(show, stream.referer);
+        assertThrows(IOException.class, () -> api.details(new Show(TUR, "https://third.tv/4.html", "", "", "", "", "")));
+        assertThrows(IOException.class, () -> api.parseCatalog(TUR, PAGE, body));
+    }
+
+    @Test public void redirectsCannotChangeTheSelectedOriginAndWwwKeepsSavedShowIdentity() throws Exception {
+        String id = "turoktv.com";
+        String origin = "https://newhost.tv";
+        String requested = origin + "/show/?q=a%2Fb";
+        String redirected = "https://www.newhost.tv/show/?q=a%2Fb";
+        String stock = "https://www.turoktv.com/show/?q=a%2Fb";
+        Show saved = new Show(id, stock, "Show", "", "", "", "");
+        OkHttpClient transport = new OkHttpClient.Builder().addInterceptor(chain -> {
+            String url = chain.request().url().toString();
+            Response.Builder response = new Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
+                    .body(ResponseBody.create("", MediaType.get("text/html")));
+            if (url.equals(redirected)) return response.code(200).message("OK").build();
+            if (url.equals(requested) || url.equals(origin + "/"))
+                return response.code(302).message("Moved")
+                        .header("Location", url.equals(requested) ? redirected : stock).build();
+            throw new AssertionError("Unexpected request " + url);
+        }).build();
+        Sources api = new Sources(transport, Map.of(id, "https://www.newhost.tv/"));
+        assertEquals(requested, api.pageUrl(saved));
+        assertEquals(saved.id(), api.details(saved).show.id());
+        assertThrows(IOException.class, () -> api.catalog(id, 1));
+    }
+
+    @Test public void separateSourcesChangeHostsIndependentlyAndResetWithoutRewritingSavedData() throws Exception {
+        String ru = "ruturkserial.net", tv = "turkishtv.cc";
+        Sources first = new Sources(client(Map.of(), new AtomicInteger()), Map.of(ru, "newru.tv", tv, "newtv.tv"));
+        assertEquals("https://newru.tv/", first.searchUrl(ru, "title", 1));
+        assertEquals("https://newtv.tv/page/2/", first.catalogUrl(tv, 2));
+        Show show = first.parseCatalog(ru, "https://www.newru.tv/",
+                "<article><h3><a href='/123-title.html'>Title [1 - 5 серия]</a></h3>"
+                        + "<img src='https://img.newru.tv/photo.jpg'></article>").get(0);
+        Sources second = new Sources(client(Map.of(), new AtomicInteger()), Map.of(ru, "second.tv"));
+        assertEquals("https://second.tv/123-title.html", second.pageUrl(show));
+        assertEquals("https://img.second.tv/photo.jpg", second.posterUrl(show));
+        assertEquals("https://ruturkserial.net/123-title.html", offline.pageUrl(show));
+        assertEquals("https://img.ruturkserial.net/photo.jpg", offline.posterUrl(show));
+        Show foreign = new Show(ru, "https://unrelated.tv/123-title.html", "T", "https://x.newru.tv/p.jpg", "", "", "");
+        assertEquals("", first.pageUrl(foreign));
+        assertEquals("", first.posterUrl(foreign));
+        assertFalse(first.acceptsAddress(ru, "www.www.turoktv.com"));
+    }
 
     @Test public void refreshedListsRequestCurrentHtmlEvenWithAPreviouslyCachedResponse() throws IOException {
         Pages pages = new Pages(new OkHttpClient.Builder().addInterceptor(chain -> {
@@ -222,7 +341,7 @@ public class SourcesTest {
     @Test public void vkFramesWorkInStaticAndDynamicLayouts() throws Exception {
         String vk = "https://vkvideo.ru/video_ext.php?oid=-123&id=543";
         String page = "https://turoktv.com/123-example-seria-75.html";
-        assertEquals(vk, Sources.embedded(page, vk).url);
+        assertEquals(vk, offline.embedded(page, vk).url);
         assertTrue(offline.parseStreams(EP, "<iframe data-src='" + vk + "'></iframe>").get(0).web);
         assertTrue(offline.parseStreams(EP, "<iframe src='https://vk.com/feed'></iframe>").isEmpty());
     }
@@ -232,11 +351,11 @@ public class SourcesTest {
     }
 
     @Test public void pageTwoUsesCatalogPathAndSiteSpecificSearchFields() throws Exception {
-        assertEquals("https://turserial.ru/tureckie-serialy-online/page/2/", Sources.catalogUrl(TUR, 2));
-        HttpUrl a = HttpUrl.get(Sources.searchUrl(TUR, "Море & я", 2));
+        assertEquals("https://turserial.ru/tureckie-serialy-online/page/2/", offline.catalogUrl(TUR, 2));
+        HttpUrl a = HttpUrl.get(offline.searchUrl(TUR, "Море & я", 2));
         assertEquals("Море & я", a.queryParameter("story"));
         assertEquals("2", a.queryParameter("from_page"));
-        HttpUrl b = HttpUrl.get(Sources.searchUrl("hd.turkserial.pro", "я", 2));
+        HttpUrl b = HttpUrl.get(offline.searchUrl("hd.turkserial.pro", "я", 2));
         assertEquals("2", b.queryParameter("search_start"));
         assertEquals("13", b.queryParameter("result_from"));
     }
@@ -271,7 +390,7 @@ public class SourcesTest {
                    <div class="has-overlay__meta">Драма</div>
                 </div>""";
         String domain = "turkishtv.cc";
-        Show result = source(Map.of(Sources.searchUrl(domain, "Море", 1), html))
+        Show result = source(Map.of(offline.searchUrl(domain, "Море", 1), html))
                 .search(domain, "Море", 1).get(0);
         assertEquals("Море", result.title);
         assertEquals("2024", result.year);
@@ -284,7 +403,7 @@ public class SourcesTest {
         String html = """
                 <div class="poster"><a class="poster__link" href="/serialy/1-show.html">Новости</a></div>
                 <div class="poster"><a class="poster__link" href="/serialy/2-show.html">Под землёй</a></div>""";
-        Sources api = source(Map.of(Sources.searchUrl(domain, "землей", 1), html));
+        Sources api = source(Map.of(offline.searchUrl(domain, "землей", 1), html));
         List<Show> matches = api.search(domain, "землей", 1);
         assertEquals(1, matches.size());
         assertEquals("Под землёй", matches.get(0).title);
@@ -487,14 +606,14 @@ public class SourcesTest {
         Stream player = api.resolve(details.episodes.get(0)).get(0);
         assertTrue(player.web);
         assertEquals(ep, player.url);
-        assertEquals(".playlists-ajax iframe[src]", Sources.embedSelector(player));
-        Stream embedded = Sources.embedded(ep, "https://armdb.org/player/100?site=demo");
+        assertEquals(".playlists-ajax iframe[src]", offline.embedSelector(player));
+        Stream embedded = offline.embedded(ep, "https://armdb.org/player/100?site=demo");
         assertNotNull(embedded);
         assertEquals(ep, embedded.referer);
-        assertEquals("", Sources.embedSelector(embedded));
-        assertNull(Sources.embedded(ep, "https://armdb.org.example.org/player/123"));
-        assertNull(Sources.embedded(ep, "https://armdb.org/ad.html"));
-        assertNull(Sources.embedded("https://other.org/page", "https://armdb.org/player/123"));
+        assertEquals("", offline.embedSelector(embedded));
+        assertNull(offline.embedded(ep, "https://armdb.org.example.org/player/123"));
+        assertNull(offline.embedded(ep, "https://armdb.org/ad.html"));
+        assertNull(offline.embedded("https://other.org/page", "https://armdb.org/player/123"));
     }
 
     @Test public void oldEpisodePageMustConfirmNumberInLabelAndLink() throws Exception {
@@ -516,7 +635,7 @@ public class SourcesTest {
         assertTrue(streams.get(0).web);
         assertEquals("https://armdb.org/player/52", streams.get(0).url);
         assertEquals(page, streams.get(0).referer);
-        assertEquals("", Sources.embedSelector(streams.get(0)));
+        assertEquals("", offline.embedSelector(streams.get(0)));
     }
 
     @Test public void lazyVideoAndSourceElementsRetainAllowedNativeAndWebOptions() throws Exception {
@@ -597,7 +716,7 @@ public class SourcesTest {
                     {"file":"https://hls.armdb.org/episode/720p.m3u8","label":"720p"}];
                 """ + ARM_SETUP + "</script>";
         AtomicInteger requests = new AtomicInteger();
-        List<Stream> streams = source(Map.of(frame, html), requests).resolveEmbed(Sources.embedded(page, frame));
+        List<Stream> streams = source(Map.of(frame, html), requests).resolveEmbed(offline.embedded(page, frame));
         assertEquals(1, requests.get());
         assertEquals(4, streams.size());
         assertEquals("https://hls.armdb.org/episode/p.m3u8", streams.get(0).url);
@@ -612,7 +731,7 @@ public class SourcesTest {
 
     @Test public void neverGuessAdaptivePlaybackFromUnrelatedOrIncompleteSetup() {
         String frame = "https://armdb.org/player/123";
-        Stream embed = Sources.embedded("https://turoktv.com/123-example-seria-75.html", frame);
+        Stream embed = offline.embedded("https://turoktv.com/123-example-seria-75.html", frame);
         String first = "{\"file\":\"https://hls.armdb.org/episode/480p.m3u8\"}";
         String second = "{\"file\":\"https://hls.armdb.org/episode/720p.m3u8\"}";
         String pair = first + "," + second;
@@ -647,7 +766,7 @@ public class SourcesTest {
             return new Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
                     .code(200).message("OK").body(ResponseBody.create(html, null)).build();
         }).build());
-        List<Stream> streams = api.resolveEmbed(Sources.embedded(page, frame));
+        List<Stream> streams = api.resolveEmbed(offline.embedded(page, frame));
         assertEquals(2, streams.size());
         assertEquals("https://hls.intrdb.com/path/episode.m3u8?quality=high", streams.get(0).url);
         assertEquals(frame, streams.get(1).url);
@@ -659,7 +778,7 @@ public class SourcesTest {
         for (String body : List.of("<script>const sources = [</script>",
                 "<script>const sources = getPlayerData();</script>", "<div id='cf-error-details'></div>")) {
             Sources api = source(Map.of(frame, body));
-            List<Stream> streams = api.resolveEmbed(Sources.embedded(page, frame));
+            List<Stream> streams = api.resolveEmbed(offline.embedded(page, frame));
             assertEquals(1, streams.size());
             assertTrue(streams.get(0).web);
             assertEquals(frame, streams.get(0).url);

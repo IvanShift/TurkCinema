@@ -106,6 +106,7 @@ final class PlayerPreferences {
         try {
             if (!installed(url).containsKey(choice)) return false;
             host.startActivity(video(url).setComponent(ComponentName.unflattenFromString(choice)));
+            ((CinemaApp) host.getApplication()).updateSchedule.expectExternalReturn();
             return true;
         } catch (RuntimeException unavailable) {
             // Installation, component or user profile may have changed since the preferences dialog.

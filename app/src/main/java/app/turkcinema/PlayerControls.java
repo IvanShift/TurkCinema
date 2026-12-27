@@ -1,32 +1,42 @@
 package app.turkcinema;
 
+import android.content.res.ColorStateList;
 import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
 import android.widget.LinearLayout;
+import android.widget.SeekBar;
 import android.widget.TextView;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
 import static app.turkcinema.TvUi.*;
 
-/** A single TV focus model shared by ExoPlayer and compatible HTML5 videos. */
+/** Shared playback controls for Media3 and compatible HTML5 videos. */
 final class PlayerControls extends LinearLayout {
     enum Action { QUALITY, SIZE, STREAM, NEXT, EXTERNAL }
 
     private static final Action[] ACTIONS = Action.values();
+    private final PlayerActivity host;
     private final TvUi ui;
     private final TextView title, subtitle, hint, elapsed, total, play;
-    private final LinearLayout timeline, options;
+    private final LinearLayout timeline, options, transport, bar;
+    private final TextView rewind, forward;
     private final View progress;
+    private final SeekBar slider;
+    private final PlayerScrub scrub = new PlayerScrub();
     private final Map<Action, TextView> buttons = new LinkedHashMap<>();
-    private final Runnable hide = () -> setVisibility(GONE);
-    private boolean menu, playing;
+    private final Runnable hide = this::dismiss;
+    private boolean menu, playing, touch;
+    private long duration;
     private int selection;
 
-    PlayerControls(TvActivity context) {
+    PlayerControls(PlayerActivity context) {
         super(context);
+        host = context;
         ui = context.ui;
         setOrientation(VERTICAL);
         setPadding(ui.dp(46), ui.dp(48), ui.dp(46), ui.dp(27));
@@ -41,7 +51,7 @@ final class PlayerControls extends LinearLayout {
         elapsed = ui.line("", 15, TEXT, false);
         total = ui.line("", 15, TEXT, false);
         timeline.addView(elapsed);
-        LinearLayout bar = new LinearLayout(context);
+        bar = new LinearLayout(context);
         bar.setBackgroundColor(0x62ffffff);
         LayoutParams barParams = new LayoutParams(0, ui.dp(4), 1);
         barParams.setMargins(ui.dp(14), 0, ui.dp(14), 0);
@@ -50,11 +60,21 @@ final class PlayerControls extends LinearLayout {
         progress.setBackgroundColor(MINT);
         bar.setWeightSum(1f);
         bar.addView(progress, new LayoutParams(0, FILL, 0));
+        slider = createSlider();
+        timeline.addView(slider, new LayoutParams(0, FILL, 1));
         timeline.addView(total);
         addView(timeline, new LayoutParams(FILL, ui.dp(42)));
 
+        transport = ui.row();
+        rewind = jumpButton(-1, R.string.touch_rewind);
+        forward = jumpButton(1, R.string.touch_forward);
         play = actionLabel();
-        addView(play, new LayoutParams(WRAP, ui.dp(36)));
+        play.setOnClickListener(ignored -> host.togglePlayback());
+        play.setFocusable(false);
+        transport.addView(rewind, WRAP, FILL);
+        transport.addView(play, WRAP, FILL);
+        transport.addView(forward, WRAP, FILL);
+        addView(transport, new LayoutParams(FILL, ui.dp(36)));
         options = ui.row();
         for (Action action : ACTIONS) {
             TextView button = actionLabel();
@@ -69,6 +89,87 @@ final class PlayerControls extends LinearLayout {
         hint.setPadding(0, ui.dp(10), 0, 0);
         addView(hint);
         setVisibility(GONE);
+        inputMode();
+    }
+
+    private TextView jumpButton(int direction, int label) {
+        TextView button = ui.button(getContext().getString(label), () -> host.jump(direction, 0));
+        button.setFocusable(false);
+        button.setMinWidth(ui.dp(88));
+        return button;
+    }
+
+    private SeekBar createSlider() {
+        SeekBar seek = new SeekBar(host);
+        seek.setFocusable(false);
+        seek.setMax(PlayerScrub.MAX);
+        seek.setThumbTintList(ColorStateList.valueOf(MINT));
+        seek.setProgressTintList(ColorStateList.valueOf(MINT));
+        seek.setProgressBackgroundTintList(ColorStateList.valueOf(0x80ffffff));
+        seek.setContentDescription(host.getString(R.string.touch_seek));
+        seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onStartTrackingTouch(SeekBar view) {
+                removeCallbacks(hide);
+                scrub.begin(duration);
+            }
+
+            @Override public void onProgressChanged(SeekBar view, int value, boolean fromUser) {
+                if (!fromUser || !touch || !isShown() || !view.isEnabled()) return;
+                if (scrub.active()) elapsed.setText(PlayerRules.time(scrub.preview(value)));
+                else {
+                    // Accessibility adjustments can arrive without a dragging gesture.
+                    scrub.begin(duration);
+                    host.seek(scrub.finish(value));
+                }
+            }
+
+            @Override public void onStopTrackingTouch(SeekBar view) {
+                if (scrub.active()) host.seek(scrub.finish(view.getProgress()));
+            }
+        });
+        return seek;
+    }
+
+    @Override public boolean dispatchTouchEvent(MotionEvent event) {
+        // AbsSeekBar also reports onStopTrackingTouch for ACTION_CANCEL.
+        if (event.getActionMasked() == MotionEvent.ACTION_CANCEL && scrub.active()) {
+            scrub.cancel();
+            if (isShown()) reveal();
+        }
+        return super.dispatchTouchEvent(event);
+    }
+
+    void inputMode() {
+        scrub.cancel();
+        touch = host.touchMode();
+        menu = false;
+        bar.setVisibility(touch ? GONE : VISIBLE);
+        slider.setVisibility(touch ? VISIBLE : GONE);
+        timeline.getLayoutParams().height = ui.dp(touch ? 52 : 42);
+        transport.getLayoutParams().height = ui.dp(touch ? 52 : 36);
+        transport.setGravity((touch ? Gravity.CENTER_HORIZONTAL : Gravity.START) | Gravity.CENTER_VERTICAL);
+        rewind.setVisibility(touch ? VISIBLE : GONE);
+        forward.setVisibility(touch ? VISIBLE : GONE);
+        LayoutParams params = (LayoutParams) play.getLayoutParams();
+        params.leftMargin = params.rightMargin = ui.dp(touch ? 14 : 0);
+        play.setGravity(touch ? Gravity.CENTER : Gravity.CENTER_VERTICAL);
+        play.setMinWidth(ui.dp(touch ? 124 : 0));
+        play.setClickable(touch);
+        // Consume taps in the control strip, including the spaces between buttons.
+        setClickable(touch);
+        render();
+    }
+
+    void chooseOption() {
+        ArrayList<Action> actions = new ArrayList<>();
+        ArrayList<String> labels = new ArrayList<>();
+        for (Action action : ACTIONS) {
+            TextView button = buttons.get(action);
+            if (button.getVisibility() != VISIBLE) continue;
+            actions.add(action);
+            labels.add(button.getText().toString());
+        }
+        if (!actions.isEmpty()) host.chooseOption(labels, actions);
     }
 
     private TextView actionLabel() {
@@ -79,6 +180,7 @@ final class PlayerControls extends LinearLayout {
     }
 
     void episode(String name, String detail) {
+        scrub.cancel();
         title.setText(name);
         subtitle(detail);
         selection = 0;
@@ -103,11 +205,24 @@ final class PlayerControls extends LinearLayout {
     }
 
     void update(long position, long duration, boolean isPlaying, boolean completed) {
+        this.duration = duration;
         playing = isPlaying;
         int label = completed ? R.string.player_replay : isPlaying ? R.string.player_pause : R.string.player_play;
-        play.setText(getContext().getString(R.string.player_play_action, getContext().getString(label)));
+        String text = getContext().getString(label);
+        play.setText(touch ? text : getContext().getString(R.string.player_play_action, text));
+        if (completed || duration <= 0) scrub.cancel();
+        if (touch) {
+            slider.setEnabled(duration > 0 && !completed);
+            rewind.setEnabled(!completed);
+            forward.setEnabled(!completed);
+            rewind.setAlpha(completed ? 0.45f : 1);
+            forward.setAlpha(completed ? 0.45f : 1);
+            if (scrub.active()) return;
+            slider.setProgress(PlayerScrub.tick(position, duration));
+        }
         elapsed.setText(PlayerRules.time(position));
         total.setText(duration > 0 ? PlayerRules.time(duration) : "–:–");
+        if (touch) return;
         LayoutParams p = (LayoutParams) progress.getLayoutParams();
         p.weight = duration > 0 ? Math.min(1f, (float) position / duration) : 0;
         progress.setLayoutParams(p);
@@ -137,8 +252,9 @@ final class PlayerControls extends LinearLayout {
 
     private void render() {
         boolean hasTimeline = timeline.getVisibility() == VISIBLE;
-        play.setVisibility(!menu && hasTimeline ? VISIBLE : GONE);
+        transport.setVisibility(!menu && hasTimeline ? VISIBLE : GONE);
         options.setVisibility(menu ? VISIBLE : GONE);
+        hint.setVisibility(touch && !menu ? GONE : VISIBLE);
         highlight(play, !menu);
         for (Map.Entry<Action, TextView> entry : buttons.entrySet()) {
             highlight(entry.getValue(), menu && entry.getKey() == selected());
@@ -157,7 +273,19 @@ final class PlayerControls extends LinearLayout {
 
     void reveal() {
         removeCallbacks(hide);
+        if (touch && !menu && timeline.getVisibility() == GONE) {
+            dismiss();
+            return;
+        }
         setVisibility(VISIBLE);
-        if (!menu && (playing || timeline.getVisibility() == GONE)) postDelayed(hide, 3800);
+        host.updateTouch();
+        if (!menu && !scrub.active() && (playing || timeline.getVisibility() == GONE)) postDelayed(hide, 3800);
+    }
+
+    void dismiss() {
+        removeCallbacks(hide);
+        scrub.cancel();
+        setVisibility(GONE);
+        host.updateTouch();
     }
 }

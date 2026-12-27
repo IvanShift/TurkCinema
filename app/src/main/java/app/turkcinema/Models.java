@@ -32,6 +32,8 @@ public final class Models {
 
         public String id() {
             String stable = url.split("[?#]", 2)[0];
+            String www = "https://www." + source + "/";
+            if (stable.startsWith(www)) stable = "https://" + source + "/" + stable.substring(www.length());
             Matcher article = ARTICLE.matcher(stable);
             return source + ":" + (article.find() ? article.group(1) : stable);
         }
@@ -65,12 +67,25 @@ public final class Models {
             return -1;
         }
 
+        /** Never turn a season boundary, duplicate or reversed playlist into a replay. */
+        int nextIndex(int current) {
+            if (current < 0 || current >= episodes.size()) return -1;
+            Episode playing = episodes.get(current);
+            int next = -1;
+            for (int i = 0; i < episodes.size(); i++) {
+                Episode candidate = episodes.get(i);
+                if (candidate.season != playing.season || candidate.number <= playing.number) continue;
+                if (next < 0 || candidate.number < episodes.get(next).number) next = i;
+            }
+            return next;
+        }
+
         public int resumeIndex(int season, int number, boolean completed) {
             for (int i = 0; i < episodes.size(); i++) {
                 Episode current = episodes.get(i);
                 if (current.season == season && current.number == number) {
                     if (!completed) return i;
-                    return i + 1 < episodes.size() ? i + 1 : -1;
+                    return nextIndex(i);
                 }
             }
             return -1;

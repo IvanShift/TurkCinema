@@ -2,15 +2,32 @@ package app.turkcinema.sources;
 
 import app.turkcinema.Models.Stream;
 import org.junit.Test;
+import java.util.Map;
+import okhttp3.OkHttpClient;
 import static org.junit.Assert.*;
 
 public class KodikEmbedTest {
     private static final String PAGE = "https://turkishtv.cc/serialy/27-example.html";
     private static final String FRAME = "https://kodikplayer.com/serial/10/abc/720p?season=2&episode=3";
     private static final String MEDIA = "https://cloud2.solodcdn.com/videos/episode/sample:part/360.mp4:hls:manifest.m3u8";
+    private final OkHttpClient client = new OkHttpClient();
+    private final Sources sources = new Sources(client);
 
     private KodikEmbed embed(String frame, String page) {
-        return KodikEmbed.forStream(new Stream(frame, page, true, "Kodik"));
+        return sources.kodikEmbed(new Stream(frame, page, true, "Kodik"));
+    }
+
+    @Test public void movedTurkishTvRequiresItsCurrentParentIncludingWww() {
+        Sources moved = new Sources(client, Map.of("turkishtv.cc", "newturkish.tv", "turserial.ru", "other.tv"));
+        for (String host : new String[]{"newturkish.tv", "www.newturkish.tv"}) {
+            String page = PAGE.replace("turkishtv.cc", host);
+            assertNull(embed(FRAME, page));
+            assertNotNull(moved.kodikEmbed(new Stream(FRAME, page, true, "Kodik")));
+            assertNull(moved.kodikEmbed(new Stream(FRAME, page.replace("/serialy/", "/other/"), true, "Kodik")));
+        }
+        for (String host : new String[]{"turkishtv.cc", "www.turkishtv.cc", "other.tv",
+                "turoktv.com", "cdn.newturkish.tv", "newturkish.tv.other.tv", "newturkish.tv:8443"})
+            assertNull(host, moved.kodikEmbed(new Stream(FRAME, PAGE.replace("turkishtv.cc", host), true, "Kodik")));
     }
 
     @Test public void onlyAnExactEpisodeOnTheOriginalSiteCanStartThePlayer() {

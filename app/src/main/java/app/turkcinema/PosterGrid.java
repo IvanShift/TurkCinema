@@ -27,7 +27,8 @@ final class PosterGrid extends GridView {
         this.host = host;
         this.ui = host.ui;
         this.highlight = highlight;
-        setNumColumns(6);
+        int width = host.getResources().getDisplayMetrics().widthPixels;
+        setNumColumns(host.touchMode() ? Math.max(5, Math.min(9, (width - ui.dp(60)) / ui.dp(165))) : 6);
         setHorizontalSpacing(ui.dp(9));
         setVerticalSpacing(ui.dp(10));
         setPadding(ui.dp(33), ui.dp(5), ui.dp(33), ui.dp(20));
@@ -47,7 +48,8 @@ final class PosterGrid extends GridView {
     }
 
     void update(List<Show> shows, boolean history, boolean reset) {
-        int pos = reset ? 0 : getSelectedItemPosition();
+        int pos = reset ? 0 : TvUi.cursor(this);
+        int offset = reset ? 0 : TvUi.offset(this);
         String keep = pos < 0 || pos >= entries.size() || reset ? "" : entries.get(pos).id();
         entries = shows;
         this.history = history;
@@ -55,7 +57,7 @@ final class PosterGrid extends GridView {
         if (shows.isEmpty()) return;
         for (int i = 0; i < shows.size(); i++) if (shows.get(i).id().equals(keep)) { pos = i; break; }
         pos = Math.max(0, Math.min(shows.size() - 1, pos));
-        setSelection(pos);
+        TvUi.restore(this, pos, offset);
         highlight.accept(shows.get(pos));
     }
 

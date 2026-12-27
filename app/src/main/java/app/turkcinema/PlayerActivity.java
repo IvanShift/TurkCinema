@@ -11,6 +11,7 @@ import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
 import android.widget.FrameLayout;
+import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -32,6 +33,7 @@ import static android.view.ViewGroup.LayoutParams.WRAP_CONTENT;
 
 public final class PlayerActivity extends TvActivity {
     private static final long NATIVE_TIMEOUT_MS = 30_000;
+    private static final long WEB_BAR_TIMEOUT_MS = 3_800;
     private static final int[] SIZES = {R.string.player_fit, R.string.player_zoom, R.string.player_stretch};
     private final Handler main = new Handler(Looper.getMainLooper());
     private Future<?> lookup;
@@ -39,7 +41,7 @@ public final class PlayerActivity extends TvActivity {
     private Details details;
     private PlayerPlan plan = new PlayerPlan(Collections.emptyList(), false);
     private PlayerPreferences preferences;
-    private int index, restoreVariant, size;
+    private int index, restoreVariant, size, failureMessage;
     private long position, duration, savedAt;
     private boolean started, timeline, completed, failed, playing, consumedOk;
     private PlayerNative nativeVideo;
@@ -48,6 +50,12 @@ public final class PlayerActivity extends TvActivity {
     private TextView status;
     private PlayerControls controls;
     private PlayerStartup startup;
+    private View videoTap;
+    private LinearLayout touchBar;
+    private TextView touchOptions, touchRetry;
+    private boolean webReady, adPlaying;
+    private final Runnable showWebBar = () -> touchBar.setVisibility(View.VISIBLE);
+    private final Runnable hideWebBar = () -> touchBar.setVisibility(View.GONE);
 
     public static void open(Activity host, Details details, int episodeIndex, long positionMs) {
         host.startActivity(new Intent(host, PlayerActivity.class)
@@ -71,6 +79,10 @@ public final class PlayerActivity extends TvActivity {
         root.setBackgroundColor(Color.BLACK);
         surface = new FrameLayout(this);
         root.addView(surface);
+        videoTap = new View(this);
+        videoTap.setOnClickListener(ignored -> tapVideo());
+        videoTap.setFocusable(false);
+        root.addView(videoTap);
         status = ui.text("", 20, TvUi.TEXT, false);
         status.setGravity(Gravity.CENTER);
         status.setText(R.string.player_loading);
@@ -82,6 +94,18 @@ public final class PlayerActivity extends TvActivity {
             if (plan.canOpenWeb() && plan.openWeb()) startVariant();
         });
         root.addView(startup);
+        touchBar = ui.row();
+        touchBar.setPadding(ui.dp(24), ui.dp(16), ui.dp(24), 0);
+        touchBar.addView(touchButton(R.string.touch_player_back, this::finish));
+        // A wrap-content spacer can consume the full height of the player.
+        touchBar.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
+        touchRetry = touchButton(R.string.retry, this::retry);
+        touchBar.addView(touchRetry);
+        ui.gap(touchBar, 12);
+        touchOptions = touchButton(R.string.touch_player_options, controls::chooseOption);
+        touchBar.addView(touchOptions);
+        root.addView(touchBar, new FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.TOP));
+        updateTouch();
         setContentView(root);
         PlayerSession.load(this, getIntent().getStringExtra("session"), result -> runOnUiThread(() -> {
             if (isDestroyed() || isFinishing()) return;
@@ -130,7 +154,7 @@ public final class PlayerActivity extends TvActivity {
         completed = failed = false;
         status.setVisibility(View.VISIBLE);
         status.setText(R.string.player_loading);
-        controls.setVisibility(View.GONE);
+        updateTouch();
         resolve(null, refresh);
     }
 
@@ -142,7 +166,7 @@ public final class PlayerActivity extends TvActivity {
                 List<Stream> result = frame == null ? app.sources.resolve(episode, refresh) : app.sources.resolveEmbed(frame);
                 runOnUiThread(() -> {
                     if (request != generation) return;
-                    if (frame == null && result.size() == 1 && !Sources.embedSelector(result.get(0)).isEmpty()) {
+                    if (frame == null && result.size() == 1 && !app.sources.embedSelector(result.get(0)).isEmpty()) {
                         // This page only locates an iframe. Never offer it as a playable variant.
                         startPlayer(result.get(0), true);
                         return;
@@ -192,7 +216,7 @@ public final class PlayerActivity extends TvActivity {
             return;
         }
         status.setVisibility(web ? View.VISIBLE : View.GONE);
-        boolean resolving = !Sources.embedSelector(stream).isEmpty();
+        boolean resolving = !app.sources.embedSelector(stream).isEmpty();
         String engine = getString(web ? R.string.pref_web : R.string.pref_media3);
         status.setText(resolving ? getString(R.string.player_loading) : getString(R.string.player_starting, engine));
         controls.episode(details.show.title, episodeSubtitle(engine));
@@ -207,6 +231,7 @@ public final class PlayerActivity extends TvActivity {
                         resolve(frame, false);
                     }
                     @Override public void loaded() {
+                        webReady = true;
                         status.setVisibility(View.GONE);
                         if (!timeline) {
                             if (promptForMedia3()) {
@@ -219,6 +244,8 @@ public final class PlayerActivity extends TvActivity {
                         }
                     }
                     @Override public void ad() {
+                        adPlaying = true;
+                        controls.dismiss();
                         if (!timeline) armTimeout(120_000);
                     }
                     @Override public void nested() { main.removeCallbacks(timeout); }
@@ -245,8 +272,10 @@ public final class PlayerActivity extends TvActivity {
             fallback();
             return;
         }
-        if (web) armTimeout(resolving ? 20_000 : 35_000);
-        else showStartup();
+        if (web) {
+            armTimeout(resolving ? 20_000 : 35_000);
+            updateTouch();
+        } else showStartup();
         main.post(tick);
     }
 
@@ -265,17 +294,19 @@ public final class PlayerActivity extends TvActivity {
     private void showStartup() {
         timeline = false;
         status.setVisibility(View.GONE);
-        controls.setVisibility(View.GONE);
+        controls.dismiss();
         if (!playing) {
             main.removeCallbacks(timeout);
             startup.hide();
-            status.setText(getString(R.string.player_play_action, getString(R.string.player_play)));
+            showPlayPrompt();
             status.setVisibility(View.VISIBLE);
+            updateTouch();
             return;
         }
         String episode = getString(R.string.player_season, episode().season, episode().number);
         startup.show(details.show.title + "  ·  " + episode, startingQuality(), lowerQuality(),
                 plan, NATIVE_TIMEOUT_MS);
+        updateTouch();
         armTimeout(NATIVE_TIMEOUT_MS);
     }
 
@@ -319,7 +350,8 @@ public final class PlayerActivity extends TvActivity {
         if (embed != null) embed.release();
         nativeVideo = null;
         embed = null;
-        timeline = false;
+        timeline = webReady = adPlaying = false;
+        controls.dismiss();
     }
 
     private void fallback() {
@@ -345,19 +377,29 @@ public final class PlayerActivity extends TvActivity {
     private void error(int message) {
         release();
         failed = true;
-        controls.setVisibility(View.GONE);
+        failureMessage = message;
+        refreshOptions();
+        showFailure();
+    }
+
+    private void showFailure() {
         status.setVisibility(View.VISIBLE);
+        if (touchMode()) {
+            status.setText(failureMessage);
+            return;
+        }
         List<String> hints = new ArrayList<>();
         hints.add(getString(R.string.player_retry));
         if (plan.playerCount() > 1) hints.add(getString(R.string.player_retry_stream));
         if (hasNext()) hints.add(getString(R.string.player_retry_next));
         if (externalUrl() != null) hints.add(getString(R.string.player_external_hint));
-        status.setText(getString(R.string.player_error, getString(message), String.join("\n", hints)));
+        status.setText(getString(R.string.player_error, getString(failureMessage), String.join("\n", hints)));
     }
 
     private void sample(long time, long length, boolean active, boolean ended) {
         if (completed) return;
-        boolean reveal = !timeline || playing != active || ended;
+        boolean reveal = !timeline || playing != active || ended || adPlaying;
+        adPlaying = false;
         if (!timeline) {
             timeline = true;
             startup.hide();
@@ -386,8 +428,16 @@ public final class PlayerActivity extends TvActivity {
     }
 
     private boolean advance(boolean enabled) {
-        int next = PlayerRules.nextEpisode(index, details.episodes.size(), enabled);
-        if (next < 0) return false;
+        if (isFinishing()) return true;
+        int next = details.nextIndex(index);
+        if (next < 0) {
+            // A manual press must keep the current time, not mark the episode complete.
+            if (!completed) save();
+            Toast.makeText(this, R.string.last_available, Toast.LENGTH_LONG).show();
+            finish();
+            return true;
+        }
+        if (!PlayerRules.advance(enabled, next)) return false;
         if (!completed) save();
         index = next;
         position = library.position(details.show, episode());
@@ -398,7 +448,7 @@ public final class PlayerActivity extends TvActivity {
     }
 
     private String externalUrl() { return plan.externalUrl(); }
-    private boolean hasNext() { return index + 1 < details.episodes.size(); }
+    private boolean hasNext() { return details.nextIndex(index) >= 0; }
 
     private String currentQuality() {
         if (nativeVideo == null || !timeline) return null;
@@ -444,9 +494,10 @@ public final class PlayerActivity extends TvActivity {
         controls.option(Action.SIZE, timeline ? getString(SIZES[size]) : null);
         controls.option(Action.STREAM, plan.playerCount() > 1
                 ? getString(R.string.player_stream, plan.playerNumber(), plan.playerCount()) : null);
-        controls.option(Action.NEXT, hasNext() ? getString(R.string.player_next) : null);
+        controls.option(Action.NEXT, getString(R.string.player_next));
         controls.option(Action.EXTERNAL, externalUrl() == null ? null : getString(R.string.player_external));
         controls.ready(timeline);
+        updateTouch();
     }
 
     private void activate(Action action) {
@@ -500,12 +551,128 @@ public final class PlayerActivity extends TvActivity {
         if (!play) save();
     }
 
-    @Override public boolean dispatchKeyEvent(KeyEvent event) {
+    private TextView touchButton(int label, Runnable action) {
+        TextView button = ui.button(getString(label), action);
+        button.setMinHeight(ui.dp(48));
+        button.setFocusable(false);
+        return button;
+    }
+
+    private void showPlayPrompt() {
+        status.setText(touchMode() ? getString(R.string.touch_play_prompt)
+                : getString(R.string.player_play_action, getString(R.string.player_play)));
+    }
+
+    @Override protected void onInputModeChanged() {
+        if (controls == null) return;
+        controls.inputMode();
+        startup.inputMode();
+        if (failed) showFailure();
+        if (nativeVideo != null && !playing && !timeline) showPlayPrompt();
+        if (timeline) controls.update(position, duration, playing, completed);
+        if (controls.getVisibility() == View.VISIBLE) controls.reveal();
+        else updateTouch();
+    }
+
+    private boolean webPoster() {
+        return webReady && embed != null && embed.needsPlayButton() && !embed.nestedControls();
+    }
+
+    static boolean webGestures(boolean webReady, boolean timeline, boolean poster, boolean adPlaying) {
+        // The app handles the first poster tap. Cross-origin players own the gestures that follow.
+        return webReady && (adPlaying || !timeline && !poster);
+    }
+
+    private boolean webGestures() {
+        return webGestures(webReady, timeline, webPoster(), adPlaying);
+    }
+
+    @Override protected void onPointerDown() {
+        if (touchMode() && webGestures()) updateTouch();
+    }
+
+    void updateTouch() {
+        boolean touch = touchMode();
+        boolean web = webGestures();
+        // Updating the UI on release, errors and mode switches invalidates both pending callbacks.
+        main.removeCallbacks(showWebBar);
+        main.removeCallbacks(hideWebBar);
+        if (touch && web) {
+            // Let WebView receive this down event before revealing buttons underneath the finger.
+            if (touchBar.getVisibility() != View.VISIBLE) main.post(showWebBar);
+            main.postDelayed(hideWebBar, WEB_BAR_TIMEOUT_MS);
+        } else {
+            boolean show = touch && (!timeline || controls.getVisibility() == View.VISIBLE);
+            touchBar.setVisibility(show ? View.VISIBLE : View.GONE);
+        }
+        touchRetry.setVisibility(failed ? View.VISIBLE : View.GONE);
+        boolean hasOptions = (timeline || webReady || failed) && controls.selected() != null;
+        touchOptions.setVisibility(hasOptions ? View.VISIBLE : View.GONE);
+        // Keep the tap surface measured. Auto can switch modes during the first down event.
+        videoTap.setVisibility(touch && !web ? View.VISIBLE : View.INVISIBLE);
+        videoTap.setContentDescription(getString(timeline ? R.string.controls : R.string.touch_play_prompt));
+    }
+
+    private void tapVideo() {
+        if (!touchMode() || adPlaying) return;
+        if (timeline) {
+            if (controls.getVisibility() == View.VISIBLE) controls.dismiss();
+            else {
+                controls.update(position, duration, playing, completed);
+                controls.reveal();
+            }
+        } else if (webPoster()) {
+            embed.requestPlay();
+            updateTouch();
+        } else if (!playing && nativeVideo != null) setPlaying(true);
+    }
+
+    void chooseOption(List<String> labels, List<Action> actions) {
+        int request = generation;
+        int variant = plan.index();
+        ui.choose(getString(R.string.touch_player_options), labels, -1, selected -> {
+            if (request != generation || variant != plan.index()) return;
+            activate(actions.get(selected));
+        });
+    }
+
+    private void retry() {
+        if (!failed) return;
+        restoreVariant = 0;
+        playing = true;
+        openEpisode();
+    }
+
+    void togglePlayback() {
+        if (timeline) {
+            setPlaying(!playing);
+            showControls();
+        }
+    }
+
+    void seek(long target) {
+        if (!timeline || completed || target < 0) return;
+        position = target;
+        if (nativeVideo != null) nativeVideo.seek(position);
+        if (embed != null) embed.seek(position);
+        showControls();
+    }
+
+    void jump(int direction, int repeat) {
+        seek(PlayerRules.seek(position, duration, direction, repeat));
+    }
+
+    private void showControls() {
+        if (timeline) controls.update(position, duration, playing, completed);
+        controls.reveal();
+    }
+
+    @Override protected boolean handleKeyEvent(KeyEvent event) {
         if (startup != null && startup.handle(event)) return true;
         boolean raw = embed != null && !embed.resolving() && !timeline;
         PlayerRemote key = PlayerRemote.resolve(event.getKeyCode(), controls.inMenu(), raw,
                 !failed && controls.selected() != null);
-        if (key == PlayerRemote.SYSTEM) return super.dispatchKeyEvent(event);
+        if (key == PlayerRemote.SYSTEM) return super.handleKeyEvent(event);
         // Repeated OK before the timeline exists means "start", never "toggle" or "reload".
         boolean ok = PlayerRemote.resolve(event.getKeyCode(), false, false, false) == PlayerRemote.TOGGLE_PLAY;
         if (ok && event.getAction() == KeyEvent.ACTION_UP && consumedOk) {
@@ -527,6 +694,7 @@ public final class PlayerActivity extends TvActivity {
             if (!playing && nativeVideo != null) setPlaying(true);
             else playing = true;
             consumedOk = !raw || embed.requestPlay();
+            updateTouch();
             if (consumedOk) {
                 if (status.getVisibility() == View.VISIBLE) status.setText(R.string.player_requested);
                 return true;
@@ -544,11 +712,7 @@ public final class PlayerActivity extends TvActivity {
             if (key == PlayerRemote.MENU) openExternal();
             if (key == PlayerRemote.REWIND && plan.playerCount() > 1) activate(Action.STREAM);
             if (key == PlayerRemote.FORWARD || key == PlayerRemote.NEXT_EPISODE) advance(true);
-            if (key == PlayerRemote.TOGGLE_PLAY || key == PlayerRemote.PLAY) {
-                restoreVariant = 0;
-                playing = true;
-                openEpisode();
-            }
+            if (key == PlayerRemote.TOGGLE_PLAY || key == PlayerRemote.PLAY) retry();
             return true;
         }
         if (!timeline && !raw) return true;
@@ -561,14 +725,11 @@ public final class PlayerActivity extends TvActivity {
             case TOGGLE_PLAY, PLAY, PAUSE -> setPlaying(key == PlayerRemote.PLAY
                     || key == PlayerRemote.TOGGLE_PLAY && !playing);
             case REWIND, FORWARD -> {
-                if (!timeline || completed) return true;
-                position = PlayerRules.seek(position, duration, key == PlayerRemote.REWIND ? -1 : 1, repeat);
-                if (nativeVideo != null) nativeVideo.seek(position);
-                if (embed != null) embed.seek(position);
+                jump(key == PlayerRemote.REWIND ? -1 : 1, repeat);
+                return true;
             }
         }
-        if (timeline) controls.update(position, duration, playing, completed);
-        controls.reveal();
+        showControls();
         return true;
     }
 

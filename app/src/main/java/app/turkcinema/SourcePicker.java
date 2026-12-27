@@ -74,7 +74,8 @@ final class SourcePicker {
             all.setChecked(!draft.isEmpty() && draft.size() == rows.size());
             count.setText(host.getString(R.string.source_picker_count, draft.size(), rows.size()));
             boolean valid = !draft.isEmpty();
-            hint.setText(valid ? R.string.source_picker_hint : R.string.source_picker_required);
+            hint.setText(!valid ? R.string.source_picker_required :
+                    host.touchMode() ? R.string.touch_source_hint : R.string.source_picker_hint);
             hint.setTextColor(valid ? MUTED : MINT);
             confirm.setEnabled(valid);
             confirm.setSelected(valid);

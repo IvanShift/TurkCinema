@@ -15,14 +15,16 @@ final class UpdateController {
     private static final String PERMISSION_PENDING = "updatePermissionPending";
     private final MainActivity host;
     private final Library library;
+    private final UpdateSchedule schedule;
     private ReleaseClient request;
     private AlertDialog dialog;
     private Release pendingOffer, awaitingPermission;
-    private boolean resumed, recheckPermission;
+    private boolean resumed, recheckPermission, automaticCheck;
 
     UpdateController(MainActivity host, Bundle state) {
         this.host = host;
         library = host.library;
+        schedule = host.app.updateSchedule;
         recheckPermission = state != null && state.getBoolean(PERMISSION_PENDING);
     }
 
@@ -32,6 +34,7 @@ final class UpdateController {
 
     void resume() {
         resumed = true;
+        boolean opening = schedule.takeOpening(!BuildConfig.DEBUG && library.automaticChecks());
         if (recheckPermission || awaitingPermission != null) {
             Release release = awaitingPermission;
             awaitingPermission = null;
@@ -40,6 +43,9 @@ final class UpdateController {
             // If Android reclaimed the activity in Settings, fetch fresh metadata and ask again.
             else if (release == null) checkNow();
             else download(release);
+        } else if (opening && request == null) {
+            pendingOffer = null;
+            check(false);
         } else if (host.hasWindowFocus()) {
             homeFocused();
         }
@@ -47,9 +53,19 @@ final class UpdateController {
 
     void pause() {
         resumed = false;
+        // A cached show can open before the launch check completes. Keep only
+        // this silent request alive and defer any offer until Home is visible.
+        if (!checkingSilently()) cancel();
+        dismiss();
+    }
+
+    void destroy() {
+        if (checkingSilently() || pendingOffer != null) schedule.retryInterrupted();
         cancel();
         dismiss();
     }
+
+    private boolean checkingSilently() { return request != null && automaticCheck; }
 
     void onPreferenceChanged() {
         pendingOffer = null;
@@ -62,8 +78,6 @@ final class UpdateController {
             Release next = pendingOffer;
             pendingOffer = null;
             offer(next);
-        } else if (!BuildConfig.DEBUG && library.checkDue()) {
-            check(false);
         }
     }
 
@@ -73,29 +87,31 @@ final class UpdateController {
 
     void checkNow() {
         pendingOffer = null;
-        cancel();
+        // A quick press after startup can join the existing metadata request.
+        if (request != null) {
+            if (checkingSilently()) {
+                automaticCheck = false;
+                showProgress(host.getString(R.string.update_checking));
+            }
+            return;
+        }
         check(true);
     }
 
     private void check(boolean manual) {
-        library.recordCheck(false);
         ReleaseClient client = begin(manual ? host.getString(R.string.update_checking) : null);
         host.app.io.execute(() -> {
             try {
                 Release release = client.latest(BuildConfig.VERSION_NAME);
                 finish(client, () -> {
-                    library.recordCheck(true);
-                    if (release == null) {
-                        if (manual) message(R.string.update_current);
-                    } else if (manual || (host.hasWindowFocus() && host.onHomeScreen())) {
-                        offer(release);
-                    } else {
-                        // Never put a prompt on top of the keyboard or another dialog.
+                    if (automaticCheck) {
                         pendingOffer = release;
-                    }
+                        if (host.hasWindowFocus()) homeFocused();
+                    } else if (release == null) message(R.string.update_current);
+                    else offer(release);
                 });
             } catch (IOException | RuntimeException error) {
-                finish(client, () -> { if (manual) message(R.string.update_check_failed); });
+                finish(client, () -> { if (!automaticCheck) message(R.string.update_check_failed); });
             }
         });
     }
@@ -105,7 +121,7 @@ final class UpdateController {
     }
 
     void showInstalledNotes() {
-        cancel();
+        if (!checkingSilently()) cancel();
         dialog = ReleaseDialog.installed(host);
     }
 
@@ -121,6 +137,7 @@ final class UpdateController {
                     awaitingPermission = release;
                     try {
                         ApkInstaller.requestPermission(host);
+                        schedule.expectExternalReturn();
                     } catch (RuntimeException unsupported) {
                         awaitingPermission = null;
                         message(R.string.update_unsupported);
@@ -156,6 +173,7 @@ final class UpdateController {
             case VERIFIED -> {
                 try {
                     ApkInstaller.install(host, file);
+                    schedule.expectExternalReturn();
                 } catch (RuntimeException unavailable) {
                     message(R.string.update_unsupported);
                 }
@@ -165,12 +183,15 @@ final class UpdateController {
 
     private ReleaseClient begin(String progress) {
         request = host.app.newReleaseClient();
-        if (progress != null) {
-            dialog = new AlertDialog.Builder(host).setTitle(R.string.update_title).setMessage(progress)
-                    .setNegativeButton(android.R.string.cancel, (d, which) -> cancel())
-                    .setOnCancelListener(d -> cancel()).show();
-        }
+        automaticCheck = progress == null;
+        if (progress != null) showProgress(progress);
         return request;
+    }
+
+    private void showProgress(String progress) {
+        dialog = new AlertDialog.Builder(host).setTitle(R.string.update_title).setMessage(progress)
+                .setNegativeButton(android.R.string.cancel, (d, which) -> cancel())
+                .setOnCancelListener(d -> cancel()).show();
     }
 
     // Ignore callbacks from a cancelled request even if the user has already started a new one.
@@ -178,7 +199,7 @@ final class UpdateController {
         host.runOnUiThread(() -> {
             if (request != client || host.isFinishing() || host.isDestroyed()) return;
             request = null;
-            dismiss();
+            if (!automaticCheck) dismiss();
             result.run();
         });
     }

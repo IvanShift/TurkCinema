@@ -20,8 +20,8 @@ final class PlayerRules {
         return fallback;
     }
 
-    static int nextEpisode(int current, int count, boolean autoplay) {
-        return autoplay && current >= 0 && current < count - 1 ? current + 1 : -1;
+    static boolean advance(boolean enabled, int next) {
+        return enabled && next >= 0;
     }
 
     static long resume(long position, long duration) {

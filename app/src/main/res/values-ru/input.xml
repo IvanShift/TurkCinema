@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="site_addresses">Адреса сайтов</string>
+    <string name="last_available">Это последняя доступная серия сезона.</string>
+    <string name="site_explain">Текущий адрес\nhttps://%1$s\n\nИсходный адрес\nhttps://%2$s\n\nУкажите проверенный HTTPS-домен того же сайта. Избранное и история сохранятся на устройстве.</string>
+    <string name="site_invalid">Введите домен, например turoktv.com, или его HTTPS-адрес без пути, логина и параметров. У каждого источника должен быть свой домен.</string>
+    <string name="site_hint">Домен сайта</string>
+    <string name="site_save">Сохранить</string>
+    <string name="site_default">Сбросить</string>
+    <string name="site_change">Изменить</string>
+    <string name="input_auto">Авто</string>
+    <string name="input_cancel">Отмена</string>
+    <string name="touch_source_hint">Отметьте сайты и нажмите «Применить»</string>
+    <string name="touch_details_hint">Коснитесь постера, чтобы увидеть серии</string>
+    <string name="touch_help">Коснитесь постера, чтобы открыть сериал. Листайте список пальцем и нажмите на серию для запуска.\n\nКоснитесь видео, чтобы показать или скрыть кнопки плеера. Внизу можно поставить серию на паузу, перемотать на 10 секунд или перетащить ползунок. Вверху находятся настройки и кнопка «Назад».\n\nВстроенные веб-плееры и внешние приложения могут иметь своё управление.</string>
+    <string name="input_remote">Пульт</string>
+    <string name="input_touch">Сенсорный экран</string>
+    <string name="control_help">Как управлять приложением</string>
+</resources>

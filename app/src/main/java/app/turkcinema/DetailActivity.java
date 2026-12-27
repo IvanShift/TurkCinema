@@ -32,6 +32,8 @@ public final class DetailActivity extends TvActivity {
     private final RefreshClock clock = new RefreshClock(this, this::refreshWhenDue);
     private TextView title, meta, plot, play, star, season, synopsis, message, elsewhere;
     private GridView grid;
+    private TextView back;
+    private Episode touched;
     private final Episodes episodes = new Episodes();
 
     static Intent intent(Context host, Show item) {
@@ -81,7 +83,12 @@ public final class DetailActivity extends TvActivity {
         plot.setLineSpacing(0,1.14f);
         plot.setMaxLines(5);
         plot.setEllipsize(TextUtils.TruncateAt.END);
-        copy.addView(meta);
+        LinearLayout caption = ui.row();
+        caption.addView(meta, ui.weight());
+        back = ui.button(getString(R.string.touch_player_back), this::finish);
+        back.setVisibility(touchMode() ? View.VISIBLE : View.GONE);
+        caption.addView(back);
+        copy.addView(caption);
         ui.gap(copy,5);
         copy.addView(title);
         ui.gap(copy,10);
@@ -173,6 +180,7 @@ public final class DetailActivity extends TvActivity {
             return;
         }
         Episode latest = getIntent().getExtras().getBoolean("latest", false) ? library.newEpisode(item) : null;
+        touched = latest;
         showSeason(result, 0, latest);
         if (moveFocus) {
             if (selection.targetFound) grid.requestFocus();
@@ -198,19 +206,23 @@ public final class DetailActivity extends TvActivity {
 
     private void restoreSelection(Details result) {
         // Read the cursor on delivery: the viewer can navigate during a refresh.
-        showSeason(result, selection.season, selection.episodeAt(grid.getSelectedItemPosition()));
+        showSeason(result, selection.season, selection.episodeAt(TvUi.cursor(grid)));
     }
 
     private void showSeason(Details details, int selected, Episode focus) {
+        int offset = selected != 0 && focus != null ? TvUi.offset(grid) : 0;
         Library.Record record = library.last(item);
         int next = record == null ? -1 : details.resumeIndex(record.season,record.number,record.completed);
-        selection = new DetailSelection(details, next, selected, focus);
+        int replay = next < 0 && record != null && record.completed
+                ? details.resumeIndex(record.season, record.number, false) : -1;
+        selection = new DetailSelection(details, next >= 0 ? next : replay, selected, focus);
         season.setVisibility(View.VISIBLE);
         String name = getString(R.string.season, selection.season);
         season.setText(selection.seasons.size() > 1 ? getString(R.string.dropdown, name) : name);
-        Episode episode = details.episodes.get(selection.primary);
-        boolean resume = next == selection.primary || library.position(item,episode) > 0;
-        String action = getString(resume ? R.string.resume : R.string.player_play);
+        int start = primaryIndex();
+        Episode episode = details.episodes.get(start);
+        boolean resume = next == start || library.position(item,episode) > 0;
+        String action = getString(replay == start ? R.string.player_replay : resume ? R.string.resume : R.string.player_play);
         play.setText(getString(R.string.play_label, action, episode.number));
         String info = record == null ? getString(R.string.episode_count, details.episodes.size())
                 : ShowText.progress(this,record);
@@ -219,7 +231,7 @@ public final class DetailActivity extends TvActivity {
         }
         message.setText(info);
         episodes.notifyDataSetChanged();
-        grid.setSelection(selection.position);
+        TvUi.restore(grid, selection.position, offset);
     }
 
     private void chooseSeason() {
@@ -236,20 +248,36 @@ public final class DetailActivity extends TvActivity {
         });
     }
 
+    private int primaryIndex() {
+        if (touchMode() && touched != null && selection.season == touched.season) {
+            int match = selection.details.resumeIndex(touched.season, touched.number, false);
+            if (match >= 0 && selection.details.episodes.get(match).confirmed()) return match;
+        }
+        return selection.primary;
+    }
+
     private void primaryAction() {
         if (selection == null) refreshWhenDue();
-        else watch(selection.primary);
+        else watch(primaryIndex());
     }
 
     private void watch(int index) {
         refreshOnResume = true;
         Details details = selection.details;
+        touched = details.episodes.get(index);
         PlayerActivity.open(this, details, index, library.position(item, details.episodes.get(index)));
     }
 
-    @Override public boolean dispatchKeyEvent(KeyEvent event) {
+    @Override protected void onPointerDown() { initialFocus = false; }
+
+    @Override protected void onInputModeChanged() {
+        if (back != null) back.setVisibility(touchMode() ? View.VISIBLE : View.GONE);
+        if (selection != null) restoreSelection(selection.details);
+    }
+
+    @Override protected boolean handleKeyEvent(KeyEvent event) {
         if (event.getAction() == KeyEvent.ACTION_DOWN) initialFocus = false;
-        return super.dispatchKeyEvent(event);
+        return super.handleKeyEvent(event);
     }
 
     @Override protected void onResume() {
@@ -283,10 +311,12 @@ public final class DetailActivity extends TvActivity {
             if (label == null) {
                 label = ui.line("",15,TEXT,true);
                 label.setGravity(Gravity.CENTER);
-                label.setBackground(ui.box(PANEL,10,0));
-                label.setLayoutParams(new AbsListView.LayoutParams(FILL,ui.dp(43)));
+                label.setLayoutParams(new AbsListView.LayoutParams(FILL, ui.dp(touchMode() ? 49 : 43)));
             }
             Episode episode = getItem(position);
+            boolean marked = touchMode() && touched != null && touched.season == episode.season
+                    && touched.number == episode.number;
+            label.setBackground(ui.box(marked ? 0xFF213B39 : PANEL, 10, marked ? MINT : 0));
             long resume = library.position(item,episode);
             label.setTextColor(resume > 0 ? MINT : TEXT);
             String name = getString(R.string.episode,episode.number);

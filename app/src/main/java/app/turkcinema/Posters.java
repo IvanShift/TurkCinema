@@ -7,6 +7,7 @@ import android.os.Looper;
 import android.util.LruCache;
 import android.widget.ImageView;
 import app.turkcinema.Models.Show;
+import app.turkcinema.sources.Sources;
 
 import java.io.IOException;
 import java.lang.ref.WeakReference;
@@ -25,17 +26,22 @@ final class Posters {
     private final ExecutorService io = Executors.newFixedThreadPool(4);
     private final Handler main = new Handler(Looper.getMainLooper());
     private final OkHttpClient client;
+    private final CinemaApp app;
     private final Map<String,List<WeakReference<ImageView>>> loading = new HashMap<>();
     private final LruCache<String, Bitmap> images = new LruCache<String, Bitmap>(
             (int)Math.min(Runtime.getRuntime().maxMemory()/8, 32L << 20)) {
         @Override protected int sizeOf(String key, Bitmap value) { return value.getByteCount(); }
     };
 
-    Posters(OkHttpClient client) { this.client = client; }
+    Posters(OkHttpClient client, CinemaApp app) {
+        this.client = client.newBuilder().followRedirects(false).build();
+        this.app = app;
+    }
     void trim() { images.evictAll(); }
 
     void bind(ImageView view, Show show) {
-        String key = show == null ? "" : show.poster;
+        Sources sources = app.sources;
+        String key = show == null ? "" : sources.posterUrl(show);
         if (key.equals(view.getTag()) && view.getDrawable() != null) return;
         view.setTag(key);
         Bitmap cached = images.get(key);
@@ -45,7 +51,7 @@ final class Posters {
         targets.add(new WeakReference<>(view));
         if (targets.size() > 1) return;
         io.execute(() -> {
-            Bitmap bitmap = download(key, show.source);
+            Bitmap bitmap = download(key, sources.address(show.source));
             main.post(() -> {
                 loading.remove(key);
                 if (bitmap == null) return;

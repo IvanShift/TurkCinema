@@ -119,10 +119,18 @@ final class PlayerStartup extends FrameLayout {
         gap.setVisibility(canLower && canWeb ? VISIBLE : GONE);
         web.setVisibility(canWeb ? VISIBLE : GONE);
         actions.setVisibility(canLower || canWeb ? VISIBLE : GONE);
-        hint.setVisibility(actions.getVisibility());
+        inputMode();
         String target = canLower ? lowerLabel : plan.webNext() ? getContext().getString(R.string.pref_web) : null;
         if (target == null) next.setText(R.string.startup_wait);
         else next.setText(getContext().getString(R.string.startup_next, target));
+    }
+
+    void inputMode() {
+        boolean touch = ((PlayerActivity) getContext()).touchMode();
+        hint.setVisibility(touch ? GONE : actions.getVisibility());
+        // Activate on the first tap without making the user tap again to confirm.
+        lower.setFocusableInTouchMode(!touch);
+        web.setFocusableInTouchMode(!touch);
     }
 
     private void updateClock() {
