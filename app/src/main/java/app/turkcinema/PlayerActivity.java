@@ -32,7 +32,6 @@ import static android.view.ViewGroup.LayoutParams.MATCH_PARENT;
 import static android.view.ViewGroup.LayoutParams.WRAP_CONTENT;
 
 public final class PlayerActivity extends TvActivity {
-    private static final long NATIVE_TIMEOUT_MS = 30_000;
     private static final long WEB_BAR_TIMEOUT_MS = 3_800;
     private static final int[] SIZES = {R.string.player_fit, R.string.player_zoom, R.string.player_stretch};
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -41,6 +40,8 @@ public final class PlayerActivity extends TvActivity {
     private Details details;
     private PlayerPlan plan = new PlayerPlan(Collections.emptyList(), false);
     private PlayerPreferences preferences;
+    private PlayerAlternatives alternatives;
+    private PlayerPlan originalWeb;
     private int index, restoreVariant, size, failureMessage;
     private long position, duration, savedAt;
     private boolean started, timeline, completed, failed, playing, consumedOk;
@@ -58,7 +59,7 @@ public final class PlayerActivity extends TvActivity {
     private final Runnable hideWebBar = () -> touchBar.setVisibility(View.GONE);
 
     public static void open(Activity host, Details details, int episodeIndex, long positionMs) {
-        host.startActivity(new Intent(host, PlayerActivity.class)
+        host.startActivity(ShowVariants.forward(host.getIntent(), new Intent(host, PlayerActivity.class))
                 .putExtra("session", PlayerSession.save(host, details))
                 .putExtra("episode", episodeIndex)
                 .putExtra("position", positionMs)
@@ -90,9 +91,10 @@ public final class PlayerActivity extends TvActivity {
         root.addView(status, new FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER));
         controls = new PlayerControls(this);
         root.addView(controls, new FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM));
-        startup = new PlayerStartup(this, this::fallback, () -> {
-            if (plan.canOpenWeb() && plan.advanceTo(true)) startVariant();
-        });
+        startup = new PlayerStartup(this, () -> {
+            alternatives.manualLower();
+            fallback();
+        }, this::manualWeb);
         root.addView(startup);
         touchBar = ui.row();
         touchBar.setPadding(ui.dp(24), ui.dp(16), ui.dp(24), 0);
@@ -132,14 +134,15 @@ public final class PlayerActivity extends TvActivity {
         out.putLong("position", completed ? 0 : position);
         out.putBoolean("play", playing);
         out.putInt("size", size);
-        out.putInt("variant", plan.size() == 0 ? restoreVariant : plan.index());
+        out.putInt("variant", alternate() ? 0 : plan.size() == 0 ? restoreVariant : plan.index());
     }
 
     @Override protected void onStop() {
         started = false;
         generation++;
         if (lookup != null) lookup.cancel(true);
-        if (plan.size() > 0) restoreVariant = plan.index();
+        if (plan.size() > 0) restoreVariant = alternate() ? 0 : plan.index();
+        if (alternatives != null) alternatives.cancel();
         save();
         release();
         super.onStop();
@@ -149,6 +152,10 @@ public final class PlayerActivity extends TvActivity {
 
     private void openEpisode() {
         boolean refresh = failed;
+        if (alternatives != null) alternatives.cancel();
+        alternatives = new PlayerAlternatives(this, details, episode(),
+                PlayerPreferences.MEDIA3.equals(preferences.preferred()) && restoreVariant == 0);
+        originalWeb = null;
         release();
         plan = new PlayerPlan(Collections.emptyList(), false);
         completed = failed = false;
@@ -172,9 +179,9 @@ public final class PlayerActivity extends TvActivity {
                         return;
                     }
                     String choice = preferences.preferred();
-                    plan = new PlayerPlan(result, PlayerPreferences.WEB.equals(choice));
+                    plan = new PlayerPlan(result, PlayerPreferences.WEB.equals(choice), preferences.quality());
                     if (plan.size() == 0) {
-                        error(R.string.player_not_found);
+                        tryAlternative(R.string.player_not_found);
                         return;
                     }
                     plan.select(restoreVariant);
@@ -183,7 +190,7 @@ public final class PlayerActivity extends TvActivity {
                 });
             } catch (IOException | RuntimeException failure) {
                 runOnUiThread(() -> {
-                    if (request == generation) error(Sources.accessDenied(failure)
+                    if (request == generation) tryAlternative(Sources.accessDenied(failure)
                             ? R.string.player_access_denied : R.string.player_failed);
                 });
             }
@@ -197,10 +204,48 @@ public final class PlayerActivity extends TvActivity {
     }
 
     private void startVariant() {
+        if (plan.web() && (alternate() || alternatives.available())) {
+            tryAlternative(R.string.player_failed);
+            return;
+        }
         startPlayer(plan.stream(), plan.web());
     }
 
+    private boolean alternate() { return alternatives != null && alternatives.active(); }
+
+    private void manualWeb() {
+        alternatives.manualWeb();
+        if (alternate() && originalWeb != null) {
+            plan = originalWeb;
+            originalWeb = null;
+            alternatives.cancel();
+            startPlayer(plan.stream(), true);
+        } else if (plan.canOpenWeb() && plan.advanceTo(true)) startPlayer(plan.stream(), true);
+    }
+
+    private void tryAlternative(int reason) {
+        if (!alternate() && plan.size() > 0 && plan.web()) originalWeb = plan;
+        release();
+        alternatives.next(name -> {
+            status.setVisibility(View.VISIBLE);
+            status.setText(getString(R.string.route_loading, name));
+            updateTouch();
+        }, streams -> {
+            plan = new PlayerPlan(streams, false, preferences.quality());
+            startPlayer(plan.stream(), false);
+        }, () -> {
+            if (originalWeb == null) {
+                error(reason);
+                return;
+            }
+            plan = originalWeb;
+            originalWeb = null;
+            startPlayer(plan.stream(), true);
+        });
+    }
+
     private String episodeSubtitle(String engine) {
+        if (alternate()) engine = alternatives.name() + "  ·  " + engine;
         return getString(R.string.pref_value, getString(R.string.player_season, episode().season, episode().number), engine);
     }
 
@@ -275,7 +320,8 @@ public final class PlayerActivity extends TvActivity {
                 });
                 if (promptForMedia3()) status.setText(R.string.player_loading);
             } else {
-                nativeVideo = new PlayerNative(this, surface, stream, position, playing, this::tracksChanged);
+                alternatives.attempt(stream);
+                nativeVideo = new PlayerNative(this, surface, stream, position, playing, preferences.quality(), this::tracksChanged);
                 nativeVideo.resize(size);
             }
         } catch (RuntimeException unavailable) {
@@ -320,10 +366,13 @@ public final class PlayerActivity extends TvActivity {
             return;
         }
         String episode = getString(R.string.player_season, episode().season, episode().number);
+        if (alternate()) episode += "  ·  " + alternatives.name();
+        startup.otherSource(alternatives.available());
+        long timeoutMs = preferences.timeout() * 1000L;
         startup.show(details.show.title + "  ·  " + episode, startingQuality(), lowerQuality(),
-                plan, NATIVE_TIMEOUT_MS);
+                plan, timeoutMs);
         updateTouch();
-        armTimeout(NATIVE_TIMEOUT_MS);
+        armTimeout(timeoutMs);
     }
 
     private void tracksChanged() {
@@ -386,7 +435,9 @@ public final class PlayerActivity extends TvActivity {
                 // A failed decoder may require a fresh player for the next URL.
             }
         }
+        alternatives.result(false, 0);
         if (plan.advance()) startVariant();
+        else if (alternate() || alternatives.available()) tryAlternative(failureMessage);
         else error(failureMessage);
     }
 
@@ -418,6 +469,7 @@ public final class PlayerActivity extends TvActivity {
         adPlaying = false;
         if (!timeline) {
             timeline = true;
+            if (nativeVideo != null) alternatives.result(true, nativeVideo.renderedHeight());
             startup.hide();
             main.removeCallbacks(timeout);
             status.setVisibility(View.GONE);
@@ -500,7 +552,11 @@ public final class PlayerActivity extends TvActivity {
         }
         failed = false;
         plan.select(chosen);
-        startVariant();
+        if (plan.web()) {
+            alternatives.manualWeb();
+            if (alternate() && originalWeb != null) manualWeb();
+            else startPlayer(plan.stream(), true);
+        } else startVariant();
     }
 
     private void refreshOptions() {

@@ -19,6 +19,7 @@ final class PlayerStartup extends FrameLayout {
     private final View progress, gap;
     private final Runnable tick = this::updateClock;
     private long duration, deadline, seconds;
+    private boolean otherSource;
     private int heldKey = KEYCODE_UNKNOWN;
 
     PlayerStartup(PlayerActivity host, Runnable lowerAction, Runnable webAction) {
@@ -105,6 +106,8 @@ final class PlayerStartup extends FrameLayout {
         updateClock();
     }
 
+    void otherSource(boolean available) { otherSource = available; }
+
     void choices(String quality, String lowerLabel, PlayerPlan plan) {
         boolean canLower = !TextUtils.isEmpty(lowerLabel);
         boolean canWeb = plan.canOpenWeb();
@@ -120,7 +123,8 @@ final class PlayerStartup extends FrameLayout {
         web.setVisibility(canWeb ? VISIBLE : GONE);
         actions.setVisibility(canLower || canWeb ? VISIBLE : GONE);
         inputMode();
-        String target = canLower ? lowerLabel : plan.webNext() ? getContext().getString(R.string.pref_web) : null;
+        String target = canLower ? lowerLabel : plan.webNext()
+                ? getContext().getString(otherSource ? R.string.route_other : R.string.pref_web) : null;
         if (target == null) next.setText(R.string.startup_wait);
         else next.setText(getContext().getString(R.string.startup_next, target));
     }

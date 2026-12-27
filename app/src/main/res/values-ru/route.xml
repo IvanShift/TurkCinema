@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="route_check">Попробовать %1$s?</string>
+    <string name="route_loading">Ищем эту серию на %1$s…</string>
+    <string name="route_other">Другой источник</string>
+    <string name="route_confirm">На этом сайте есть сезон %1$d, серия %2$d. Разбивка серий, нумерация или озвучка могут отличаться. Включить эту версию?</string>
+    <string name="route_skip">Пропустить</string>
+</resources>

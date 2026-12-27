@@ -111,6 +111,8 @@ Media3 is the default for all four sources. When both resolutions are available,
 
 Some sites need WebView to locate the video. On TurkishTV, the app opens Kodik inside the original show page. Wait for the play button and press **OK**. With the default settings, a compatible stream then opens in Media3. Episodes available only in a web player stay in WebView.
 
+**Settings → Playback settings** changes the per-attempt timeout to 5, 10, 15, 30 or 60 seconds. Choose the standard order, Auto, highest available, a preferred ceiling or data saver. If every stream exceeds the chosen ceiling, the player can use the lowest available one. When the default player is Media3, grouped shows can try a direct stream from another enabled source before WebView. This requires a confirmed episode match. A different edition or numbering requires confirmation. Local aggregate startup results help rank fallback sites.
+
 Use **Settings → Default player** to prefer WebView or a compatible installed video app. External players receive only a direct HTTPS media URL. If the chosen app is missing or cannot open that type of link, Turk Cinema tries its built-in players. After a successful handoff, the other app controls video playback, seeking and quality. Turk Cinema cannot reliably track progress, detect a failure or advance to the next episode in another app.
 
 **Quality** lists the available resolutions. Adaptive playlists also offer **Auto**. The provider's quality label can differ from the actual video frame size. Switching between playlists keeps the playback position. The quality option stays hidden when only one resolution is available.

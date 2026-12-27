@@ -22,6 +22,7 @@ import java.util.Set;
 final class PlayerPreferences {
     static final String MEDIA3 = "media3", WEB = "web";
     private static final String PLAYER = "defaultPlayer", SKIP_ADS = "skipAds";
+    private static final String QUALITY = "startQuality", TIMEOUT = "startTimeout";
     private final SharedPreferences prefs;
     private final Context context;
     private final PackageManager packages;
@@ -36,6 +37,11 @@ final class PlayerPreferences {
     void select(String id) { prefs.edit().putString(PLAYER, id).apply(); }
     boolean skipAds() { return prefs.getBoolean(SKIP_ADS, true); }
     void toggleSkipAds() { prefs.edit().putBoolean(SKIP_ADS, !skipAds()).apply(); }
+
+    PlaybackPolicy quality() { return PlaybackPolicy.read(prefs.getAll().get(QUALITY)); }
+    void quality(PlaybackPolicy policy) { prefs.edit().putString(QUALITY, policy.name()).apply(); }
+    int timeout() { return PlaybackPolicy.seconds(prefs.getAll().get(TIMEOUT)); }
+    void timeout(int seconds) { prefs.edit().putInt(TIMEOUT, PlaybackPolicy.seconds(seconds)).apply(); }
 
     Map<String, String> options() {
         Map<String, String> choices = new LinkedHashMap<>();

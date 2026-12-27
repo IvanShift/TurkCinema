@@ -38,7 +38,7 @@ final class PlayerNative {
     private boolean firstFrame;
 
     PlayerNative(Context context, ViewGroup container, Stream stream,
-                 long position, boolean play, Runnable onTracks) {
+                 long position, boolean play, PlaybackPolicy policy, Runnable onTracks) {
         CinemaApp app = (CinemaApp) context.getApplicationContext();
         String agent = "TurkCinema/1 (Android TV)";
         HttpDataSource.Factory http = app.mediaProxy == null
@@ -53,11 +53,15 @@ final class PlayerNative {
                 .setHandleAudioBecomingNoisy(true)
                 .build();
         // A labelled fallback playlist can itself be adaptive. Keep the requested rendition.
-        quality = new PlayerQuality(stream.label);
+        quality = new PlayerQuality(stream.label, policy);
         automatic = exo.getTrackSelectionParameters();
-        exo.setTrackSelectionParameters(automatic.buildUpon()
-                .setMinVideoSize(0, quality.preferred())
-                .setMaxVideoSize(Integer.MAX_VALUE, quality.preferred()).build());
+        var initial = automatic.buildUpon();
+        if (PlayerQuality.fixed(stream.label) || policy == PlaybackPolicy.STANDARD) {
+            initial.setMinVideoSize(0, quality.preferred()).setMaxVideoSize(Integer.MAX_VALUE, quality.preferred());
+        } else if (policy.limit > 0) initial.setMaxVideoSize(Integer.MAX_VALUE, policy.limit);
+        else if (policy == PlaybackPolicy.SAVER) initial.setForceLowestBitrate(true);
+        else if (policy == PlaybackPolicy.MAXIMUM) initial.setForceHighestSupportedBitrate(true);
+        exo.setTrackSelectionParameters(initial.build());
         view = new PlayerView(context);
         view.setUseController(false);
         view.setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING);
@@ -86,7 +90,7 @@ final class PlayerNative {
                     }
                 }
                 quality.tracks(heights.navigableKeySet());
-                applyQuality();
+                if (heights.size() > 1) applyQuality();
                 onTracks.run();
             }
         });

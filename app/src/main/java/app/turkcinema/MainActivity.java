@@ -436,6 +436,7 @@ public final class MainActivity extends TvActivity {
                         recreate();
                     }
                 }));
+        menu.add(getString(R.string.playback_defaults), index -> new PlaybackMenu(this, preferences).show(0));
         menu.add(getString(R.string.control_help), index -> new AlertDialog.Builder(this)
                 .setTitle(R.string.control_help).setMessage(touchMode() ? R.string.touch_help : R.string.help_text)
                 .setPositiveButton(android.R.string.ok, null).show());

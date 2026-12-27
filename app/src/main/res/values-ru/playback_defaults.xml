@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playback_defaults">Параметры воспроизведения</string>
+    <string name="playback_quality">Предпочтительное качество</string>
+    <string name="playback_timeout">Ожидание запуска Media3</string>
+    <string name="playback_standard">Стандартное · 720p → 480p</string>
+    <string name="playback_maximum">Максимальное доступное</string>
+    <string name="playback_saver">Экономия трафика</string>
+    <string name="playback_cap">До %1$dp</string>
+</resources>

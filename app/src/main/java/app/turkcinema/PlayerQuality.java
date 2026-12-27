@@ -5,10 +5,17 @@ import java.util.NavigableSet;
 final class PlayerQuality {
     static final int START_HEIGHT = 720;
     private final int preferred;
+    private final PlaybackPolicy policy;
     private int height;
     private boolean initial = true, retried;
 
-    PlayerQuality(String label) { preferred = preferredHeight(label); }
+    PlayerQuality(String label) { this(label, PlaybackPolicy.STANDARD); }
+
+    PlayerQuality(String label, PlaybackPolicy policy) {
+        // An explicit fallback or manual rendition overrides the global start preference.
+        this.policy = fixed(label) ? PlaybackPolicy.STANDARD : policy;
+        preferred = this.policy == PlaybackPolicy.STANDARD ? preferredHeight(label) : this.policy.limit;
+    }
 
     static int preferredHeight(String label) {
         return fixed(label) ? Integer.parseInt(label.substring(0, label.length() - 1)) : START_HEIGHT;
@@ -23,7 +30,7 @@ final class PlayerQuality {
 
     void tracks(NavigableSet<Integer> available) {
         if (available.size() < 2) return;
-        if (initial && available.contains(preferred)) height = preferred;
+        if (initial) height = policy.choose(available, preferred);
         else if (!available.contains(height)) height = 0;
         initial = false;
     }

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playback_defaults">Playback settings</string>
+    <string name="playback_quality">Preferred quality</string>
+    <string name="playback_timeout">Media3 start timeout</string>
+    <string name="playback_standard">Standard · 720p → 480p</string>
+    <string name="playback_maximum">Highest available</string>
+    <string name="playback_saver">Data saver</string>
+    <string name="playback_cap">Up to %1$dp</string>
+</resources>

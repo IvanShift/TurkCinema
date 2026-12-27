@@ -14,6 +14,12 @@ final class ShowVariants {
 
     private ShowVariants() {}
 
+    static Intent forward(Intent origin, Intent player) {
+        String json = origin.getStringExtra(EXTRA);
+        if (json != null && json.length() <= MAX_CHARS) player.putExtra(EXTRA, json);
+        return player;
+    }
+
     static Intent put(Intent intent, Show selected, ShowGroups groups) {
         List<Show> variants = groups.variants(selected);
         if (variants.size() > 1) intent.putExtra(EXTRA, encode(variants));

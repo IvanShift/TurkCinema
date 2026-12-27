@@ -18,11 +18,17 @@ final class PlayerPlan {
     private final List<Integer> groups = new ArrayList<>();
     private final List<Map<String, Integer>> qualities = new ArrayList<>();
     private final boolean webFirst;
+    private final PlaybackPolicy policy;
     private final int firstGroupSize;
     private final ArrayDeque<Integer> pending = new ArrayDeque<>();
     private int current;
 
     PlayerPlan(List<Stream> streams, boolean webFirst) {
+        this(streams, webFirst, PlaybackPolicy.STANDARD);
+    }
+
+    PlayerPlan(List<Stream> streams, boolean webFirst, PlaybackPolicy policy) {
+        this.policy = policy;
         this.webFirst = webFirst;
         Set<String> seen = new HashSet<>();
         List<Stream> direct = new ArrayList<>(), frames = new ArrayList<>();
@@ -30,8 +36,7 @@ final class PlayerPlan {
             if (!PlayerRules.https(stream.url) || !seen.add(stream.url)) continue;
             (stream.web ? frames : direct).add(stream);
         }
-        // A master may be listed before its fixed renditions. Prefer a known 720p link.
-        direct.sort(java.util.Comparator.comparingInt(PlayerPlan::priority));
+        direct.sort(java.util.Comparator.comparingInt(item -> policy.priority(item.label)));
         // Only use an isolated HTML video element if the source supplied no actual player.
         if (frames.isEmpty() && !direct.isEmpty()) frames.add(direct.get(0));
         options.addAll(webFirst ? frames : direct);
@@ -55,12 +60,6 @@ final class PlayerPlan {
         select(0);
     }
 
-    private static int priority(Stream stream) {
-        if (stream.label.equals(PlayerQuality.START_HEIGHT + "p")) return 0;
-        if (stream.label.equals("480p")) return 1;
-        return 2;
-    }
-
     int size() { return options.size(); }
     int index() { return current; }
     Stream stream() { return options.get(current); }
@@ -72,7 +71,7 @@ final class PlayerPlan {
     PlayerPlan withDirect(Stream stream) {
         List<Stream> expanded = new ArrayList<>(options);
         expanded.add(0, stream);
-        return new PlayerPlan(expanded, false);
+        return new PlayerPlan(expanded, false, policy);
     }
     int playerCount() { return players.size(); }
     int playerNumber() { return groups.get(current) + 1; }
