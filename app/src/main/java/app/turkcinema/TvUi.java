@@ -30,13 +30,17 @@ final class TvUi {
     private static final int[] NORMAL = {};
     private final Activity host;
     private final float density;
+    final boolean simple;
 
     TvUi(Activity host) {
         this.host = host;
+        simple = host instanceof TvActivity && ((TvActivity) host).library.simpleMode();
         density = host.getResources().getDisplayMetrics().density;
     }
 
     int dp(float value) { return Math.round(value * density); }
+    float font(float sp) { return simple ? SimpleMode.font(sp) : sp; }
+    int contrast(int color) { return simple && (color == MUTED || color == TEXT) ? 0xFFFFFFFF : color; }
 
     /** Poster titles can touch any edge. Reserve cropping for the decorative backdrop. */
     ImageView poster(int background, int radius, View placeholder) {
@@ -75,8 +79,8 @@ final class TvUi {
     TextView text(String label, float sp, int color, boolean bold) {
         TextView view = new TextView(host);
         view.setText(label);
-        view.setTextColor(color);
-        view.setTextSize(sp);
+        view.setTextColor(contrast(color));
+        view.setTextSize(font(sp));
         view.setIncludeFontPadding(false);
         view.setTypeface(Typeface.create(bold ? "sans-serif-medium" : "sans-serif", Typeface.NORMAL));
         return view;
@@ -93,7 +97,7 @@ final class TvUi {
         GradientDrawable drawable = new GradientDrawable();
         drawable.setCornerRadius(dp(radius));
         drawable.setColor(fill);
-        if (stroke != 0) drawable.setStroke(dp(2.5f), stroke);
+        if (stroke != 0) drawable.setStroke(dp(simple ? 4 : 2.5f), stroke);
         return drawable;
     }
 
@@ -123,7 +127,8 @@ final class TvUi {
         draw.addState(SELECTED, box(0xFF213B39, 10, 0));
         draw.addState(NORMAL, box(fill, 10, 0));
         v.setBackground(draw);
-        v.setTextColor(new ColorStateList(new int[][]{PRESSED,FOCUSED,SELECTED,NORMAL}, new int[]{BG,BG,MINT,TEXT}));
+        v.setTextColor(new ColorStateList(new int[][]{PRESSED,FOCUSED,SELECTED,NORMAL},
+                new int[]{BG,BG,MINT,contrast(TEXT)}));
     }
 
     LinearLayout.LayoutParams weight() { return new LinearLayout.LayoutParams(0, WRAP, 1f); }

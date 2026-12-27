@@ -160,11 +160,12 @@ final class PosterGrid extends GridView {
             LinearLayout line = recycled == null ? ui.row() : (LinearLayout) recycled;
             Row row = getItem(position);
             // Keep a full focused card on screen even when new episodes take up a toolbar row.
-            int available = getHeight() - getPaddingTop() - getPaddingBottom() - ui.dp(54);
+            int caption = ui.dp(ui.simple ? 80 : 54);
+            int available = getHeight() - getPaddingTop() - getPaddingBottom() - caption;
             int art = Math.min(row.artHeight, available > 0 ? available : row.artHeight);
             // GridView marks the first measured row for attachment in its layout params.
             // Replacing them on reuse leaves that row drawn but detached on Android 9.
-            int height = art + ui.dp(54);
+            int height = art + caption;
             if (recycled == null) line.setLayoutParams(new AbsListView.LayoutParams(FILL, height));
             else line.getLayoutParams().height = height;
             Cell focus = hasFocus() ? plan.at(getSelectedItemPosition(), anchor) : null;

@@ -26,6 +26,7 @@ public final class MainActivity extends TvActivity {
     private PosterGrid grid;
     private HomeShelves shelves;
     private HomeSettings home;
+    private HomeLayout displayedHome;
     private HomeLayout.Start opening = HomeLayout.Start.FIRST;
     private FavoriteChecks checks;
     private FavoriteMenu favorites;
@@ -52,10 +53,10 @@ public final class MainActivity extends TvActivity {
         screen.addView(spotlight, FILL, ui.dp(142));
         shelves = new HomeShelves(this, this::openShelf, show -> spotlight.show(show, ""));
         home = new HomeSettings(this, () -> {
-            shelves.configure(home.layout);
+            configureShelves();
             render();
         });
-        shelves.configure(home.layout);
+        configureShelves();
         screen.addView(shelves.view, FILL, WRAP);
         screen.addView(toolbar(), FILL, ui.dp(56));
         grid = new PosterGrid(this, item -> {
@@ -63,7 +64,7 @@ public final class MainActivity extends TvActivity {
         }, this::openGroup, this::removeFromGroup);
         screen.addView(grid, new LinearLayout.LayoutParams(FILL,0,1));
         setContentView(screen);
-        opening = home.layout.start;
+        opening = displayedHome.start;
         Tab start = startTab();
         tabs.get(start).requestFocus();
         activate(start, "");
@@ -74,6 +75,11 @@ public final class MainActivity extends TvActivity {
         if (interval > 0) EpisodeCheckJob.schedule(this, interval);
     }
 
+    private void configureShelves() {
+        displayedHome = SimpleMode.layout(ui.simple, home.layout);
+        shelves.configure(displayedHome);
+    }
+
     private Tab startTab() {
         if (opening == HomeLayout.Start.FAVORITES) return Tab.FAVORITES;
         if (opening == HomeLayout.Start.HISTORY) return Tab.HISTORY;
@@ -81,7 +87,7 @@ public final class MainActivity extends TvActivity {
             List<Show> history = library.history();
             if (!history.isEmpty()) {
                 List<Show> watching = library.continuing();
-                if (!home.layout.visible().contains(HomeLayout.Row.CONTINUE) || watching.isEmpty()
+                if (!displayedHome.visible().contains(HomeLayout.Row.CONTINUE) || watching.isEmpty()
                         || !history.get(0).id().equals(watching.get(0).id())) return Tab.HISTORY;
             }
         }
@@ -110,9 +116,22 @@ public final class MainActivity extends TvActivity {
     }
 
     private void tab(LinearLayout nav, Tab section, int label, Runnable action) {
-        TextView link = ui.button(getString(label), action);
+        if (ui.simple && section == Tab.HISTORY) {
+            // History is nested under My shows and shares its navigation focus.
+            tabs.put(Tab.HISTORY, tabs.get(Tab.FAVORITES));
+            return;
+        }
+        boolean myShows = ui.simple && section == Tab.FAVORITES;
+        TextView link = ui.button(getString(myShows ? R.string.my_series : label), action);
         ui.buttonColors(link, 0);
         if (section != null) tabs.put(section, link);
+        // Keep Search after My shows in both the visual and D-pad order.
+        if (ui.simple && section == Tab.SEARCH) return;
+        addLink(nav, link);
+        if (myShows) addLink(nav, tabs.get(Tab.SEARCH));
+    }
+
+    private void addLink(LinearLayout nav, TextView link) {
         ui.gap(nav, 4);
         nav.addView(link);
     }
@@ -126,7 +145,8 @@ public final class MainActivity extends TvActivity {
                 chooseHistory(R.string.resume, library.continuing(), this::open));
         bar.addView(resume);
         libraryAction = ui.button("", () -> {
-            if (tab == Tab.HISTORY) chooseHistory(R.string.history_remove, library.history(), this::confirmRemoval);
+            if (ui.simple) activate(tab == Tab.HISTORY ? Tab.FAVORITES : Tab.HISTORY, "");
+            else if (tab == Tab.HISTORY) chooseHistory(R.string.history_remove, library.history(), this::confirmRemoval);
             else favorites.open(() -> {
                 reset = true;
                 render();
@@ -142,6 +162,11 @@ public final class MainActivity extends TvActivity {
         year = control(() -> chooseFacet(R.string.year, R.string.all_years,
                 Catalog.years(raw), date, value -> date = value));
         status = control(this::sourceStatus);
+        if (ui.simple) {
+            genre.setVisibility(View.GONE);
+            year.setVisibility(View.GONE);
+            status.setVisibility(View.GONE);
+        }
         load = control(() -> {
             if (feed.busy()) return;
             if (!feed.canLoad() || feed.retryRefresh()) refreshCatalog();
@@ -153,8 +178,8 @@ public final class MainActivity extends TvActivity {
     private TextView control(Runnable action) {
         ui.gap(filters, 7);
         TextView button = ui.button("", action);
-        button.setTextSize(14);
-        button.setMaxWidth(ui.dp(146));
+        button.setTextSize(ui.font(14));
+        button.setMaxWidth(ui.dp(ui.simple ? 204 : 146));
         filters.addView(button);
         return button;
     }
@@ -169,7 +194,7 @@ public final class MainActivity extends TvActivity {
 
     private void activate(Tab next, String query) {
         tab = next;
-        for (Tab key : tabs.keySet()) tabs.get(key).setSelected(key == tab);
+        for (TextView link : tabs.values()) link.setSelected(link == tabs.get(tab));
         site = category = date = "";
         interacted = false;
         firstResults = reset = true;
@@ -179,7 +204,7 @@ public final class MainActivity extends TvActivity {
             if (onHomeScreen() && hasWindowFocus()) updates.homeFocused();
         } else {
             feed.cancel();
-            heading.setText(tabs.get(tab).getText());
+            heading.setText(tab == Tab.HISTORY ? getString(R.string.history) : tabs.get(tab).getText());
             render();
         }
     }
@@ -194,7 +219,7 @@ public final class MainActivity extends TvActivity {
         boolean hadFocus = shelves.view.hasFocus();
         spotlight.shelves(shelves.update(onHomeScreen()));
         if (hadFocus && !shelves.view.hasFocus()) tabs.get(tab).requestFocus();
-        if (firstResults && !interacted && onHomeScreen() && !home.layout.classic
+        if (firstResults && !interacted && onHomeScreen() && !displayedHome.classic
                 && opening != HomeLayout.Start.LATEST) {
             boolean focused = opening == HomeLayout.Start.LAST ? shelves.focusContinue() : shelves.move(1);
             if (focused) firstResults = false;
@@ -215,12 +240,13 @@ public final class MainActivity extends TvActivity {
             if (tab == Tab.HOME) heading.setText(cached && !feed.busy() ? R.string.cached : R.string.show_latest);
         } else if (tab == Tab.HISTORY) raw = library.history();
         else {
-            raw = FavoriteLists.visible(library);
-            heading.setText(favorites.current());
+            raw = ui.simple ? library.favorites() : FavoriteLists.visible(library);
+            heading.setText(ui.simple ? getString(R.string.favorites) : favorites.current());
         }
-        libraryAction.setVisibility(tab == Tab.FAVORITES || tab == Tab.HISTORY && !raw.isEmpty()
+        libraryAction.setVisibility(tab == Tab.FAVORITES || tab == Tab.HISTORY && (ui.simple || !raw.isEmpty())
                 ? View.VISIBLE : View.GONE);
-        libraryAction.setText(tab == Tab.HISTORY ? R.string.history_remove
+        if (ui.simple) libraryAction.setText(tab == Tab.HISTORY ? R.string.favorites : R.string.history);
+        else libraryAction.setText(tab == Tab.HISTORY ? R.string.history_remove
                 : checks.busy() ? R.string.checking_favorites : R.string.favorite_actions);
 
         List<Show> filtered = Catalog.filter(raw, site, category, date);
@@ -240,7 +266,7 @@ public final class MainActivity extends TvActivity {
     }
 
     private int emptyMessage() {
-        if (tab == Tab.FAVORITES) return library.favoriteFilter() == FavoriteLists.Group.ALL
+        if (tab == Tab.FAVORITES) return ui.simple || library.favoriteFilter() == FavoriteLists.Group.ALL
                 ? R.string.no_favorites : R.string.favorite_empty;
         if (tab == Tab.HISTORY) return R.string.no_history;
         if (feed.busy()) return R.string.loading;
@@ -342,7 +368,22 @@ public final class MainActivity extends TvActivity {
     }
 
     private void settings() {
-        settings(-1);
+        if (!ui.simple) {
+            settings(-1);
+            return;
+        }
+        TvUi.Menu menu = ui.new Menu();
+        addSimpleMode(menu);
+        menu.add(getString(R.string.update_check), ignored -> updates.checkNow());
+        menu.add(getString(R.string.all_settings), ignored -> settings(-1));
+        menu.show(getString(R.string.settings_version, BuildConfig.VERSION_NAME), -1);
+    }
+
+    private void addSimpleMode(TvUi.Menu menu) {
+        menu.add(toggleLabel(R.string.simple_mode, ui.simple), ignored -> {
+            library.simpleMode(!ui.simple);
+            recreate();
+        });
     }
 
     private String intervalLabel(int minutes) {
@@ -387,6 +428,7 @@ public final class MainActivity extends TvActivity {
         Map<String,String> players = preferences.options();
         String current = preferences.preferred();
         TvUi.Menu menu = ui.new Menu();
+        addSimpleMode(menu);
         menu.add(settingLabel(R.string.language, language), index ->
                 ui.choose(getString(R.string.language), Arrays.asList("Русский","English"),
                         "ru".equals(library.language()) ? 0 : 1, selected -> {
@@ -535,12 +577,20 @@ public final class MainActivity extends TvActivity {
         else if (tab != Tab.HOME) {
             tabs.get(Tab.HOME).requestFocus();
             activate(Tab.HOME, "");
+        } else if (ui.simple) {
+            AlertDialog dialog = new AlertDialog.Builder(this)
+                    .setTitle(R.string.exit_question)
+                    .setNegativeButton(R.string.input_cancel, null)
+                    .setPositiveButton(R.string.exit_app, (d, which) -> finish()).show();
+            dialog.getButton(AlertDialog.BUTTON_NEGATIVE).requestFocus();
         } else super.onBackPressed();
     }
 
     private void openGroup(Show show) {
         ShowGroups snapshot = groups;
-        GroupChooser.choose(this, show, snapshot, selected -> launchDetails(null, selected, snapshot));
+        Show preferred = ui.simple ? SimpleMode.source(snapshot, show, library.enabledSources().keySet()) : null;
+        if (preferred != null) launchDetails(null, preferred, snapshot);
+        else GroupChooser.choose(this, show, snapshot, selected -> launchDetails(null, selected, snapshot));
     }
 
     private void removeFromGroup(Show show) {

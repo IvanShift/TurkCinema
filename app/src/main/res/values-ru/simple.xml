@@ -1,0 +1,8 @@
+<resources>
+    <string name="poster_episode">С%1$d · Э%2$d</string>
+    <string name="simple_mode">Упрощённый режим</string>
+    <string name="my_series">Мои сериалы</string>
+    <string name="all_settings">Все настройки</string>
+    <string name="exit_question">Выйти из Turk Cinema?</string>
+    <string name="exit_app">Выйти</string>
+</resources>

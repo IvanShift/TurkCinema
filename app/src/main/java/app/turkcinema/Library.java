@@ -47,6 +47,8 @@ final class Library {
 
     String language() { return prefs.getString(LANGUAGE, "ru"); }
     void language(String locale) { prefs.edit().putString(LANGUAGE, locale).apply(); }
+    boolean simpleMode() { return prefs.getBoolean("simpleMode", false); }
+    void simpleMode(boolean enabled) { prefs.edit().putBoolean("simpleMode", enabled).apply(); }
     InputMode inputMode() { return InputMode.read(prefs.getString(INPUT, "")); }
     void inputMode(InputMode mode) { prefs.edit().putString(INPUT, mode.name()).apply(); }
 

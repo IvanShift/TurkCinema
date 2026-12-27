@@ -29,8 +29,16 @@ final class ShowText {
         return record.position > 0 ? text + "   ·   " + PlayerRules.time(record.position) : text;
     }
 
+    static String cardProgress(Context context, Library.Record record) {
+        return episodeLabel(context, record, R.string.poster_episode);
+    }
+
     static String shortProgress(Context context, Library.Record record) {
-        String episode = context.getString(R.string.short_episode, record.season, record.number);
+        return episodeLabel(context, record, R.string.short_episode);
+    }
+
+    private static String episodeLabel(Context context, Library.Record record, int format) {
+        String episode = context.getString(format, record.season, record.number);
         return record.completed ? episode + "  ✓" : episode;
     }
 }

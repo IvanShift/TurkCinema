@@ -77,24 +77,26 @@ final class PosterCard extends LinearLayout {
         caption.setLayoutParams(wideInfo ? new LayoutParams(FILL, 0, 1f) : new LayoutParams(FILL, WRAP));
         fallback.setText(item.title);
         host.app.posters.bind(image, item);
-        title.setTextSize(wideInfo ? 17 : 14);
-        title.setMaxLines(wideInfo ? 2 : 1);
+        title.setTextSize(host.ui.font(wideInfo ? 17 : 14));
+        // Reserve the same two lines across the row so short titles keep matching artwork heights.
+        title.setMaxLines(wideInfo || host.ui.simple ? 2 : 1);
+        title.setMinLines(host.ui.simple ? 2 : 1);
         title.setText(item.title);
         boolean showYear = wideInfo && !TextUtils.isEmpty(item.year);
         year.setText(showYear ? item.year : "");
         year.setVisibility(showYear ? VISIBLE : GONE);
         java.util.List<Show> variants = groups == null ? java.util.Collections.singletonList(item) : groups.variants(item);
         boolean marked = variants.stream().anyMatch(host.library::favorite);
-        star.setVisibility(marked ? VISIBLE : INVISIBLE);
+        star.setVisibility(marked ? VISIBLE : GONE);
         boolean pending = variants.stream().anyMatch(show -> host.library.newEpisode(show) != null);
         fresh.setVisibility(pending ? VISIBLE : GONE);
 
         Show latest = groups == null ? null : groups.latest(item);
         Library.Record last = host.library.last(latest == null ? item : latest);
-        subtitle.setTextColor(wideInfo ? MINT : MUTED);
+        subtitle.setTextColor(wideInfo ? MINT : host.ui.contrast(MUTED));
         String source = variants.size() > 1 ? host.getString(R.string.variant_count, variants.size())
                 : ShowText.source(item);
-        subtitle.setText(history && last != null ? ShowText.shortProgress(host, last) : source);
+        subtitle.setText(history && last != null ? ShowText.cardProgress(host, last) : source);
         if (last != null && last.duration > 0) {
             progress.setProgress(last.completed ? 1000 : (int) (1000d * last.position / last.duration));
             progress.setVisibility(VISIBLE);

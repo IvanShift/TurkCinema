@@ -83,6 +83,12 @@ Home and show descriptions can be displayed from a saved copy for up to a week. 
 
 The catalogue total includes the shared HTTP cache, which may contain older artwork after upgrading from 0.9. Clear both caches to remove both stores. Items already displayed may stay on screen. New requests can refill the caches. Clearing caches preserves favorites, history, playback positions and settings.
 
+## Make the interface easier to read
+
+Turn on **Simple mode** at the top of Settings. It enlarges smaller text, raises contrast, strengthens the focus outline and reduces the top menu to Home, My shows, Search and Settings. Switch between favorites and history in **My shows**. Continue and new episodes take priority on Home. A clear match with a known year can open the previously watched or favorited site automatically. Ambiguous matches still ask.
+
+Press Back to return to navigation. A second Back on Home asks before exiting. Use **All settings** for the full set of options. Turning Simple mode off restores the regular layout and filters.
+
 ## Personalize Home and Favorites
 
 Under **Settings → Home screen**, choose a startup section, rearrange the Continue, New episodes and Favorites rows or hide individual rows. Empty rows disappear. Classic mode preserves your choices. Use Up and Down to move between rows, and Left and Right to browse a row. Continue opens a known episode after a fresh check. When the match is uncertain, choose the episode on the show page.
