@@ -15,11 +15,13 @@ final class SiteAddress {
     private static final Pattern PRIVATE = Pattern.compile(
             ".*\\.(?:localhost|local|localdomain|internal|lan|home|corp|onion|arpa|invalid|test|example)");
 
+    final SourceRegistry.Site site;
     final String source;
     final String host;
 
-    SiteAddress(String source, String host) {
-        this.source = source;
+    SiteAddress(SourceRegistry.Site site, String host) {
+        this.site = site;
+        this.source = site.key;
         this.host = host;
     }
 

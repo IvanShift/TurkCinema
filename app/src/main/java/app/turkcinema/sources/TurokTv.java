@@ -1,7 +1,6 @@
 package app.turkcinema.sources;
 
 import app.turkcinema.Models.Episode;
-import app.turkcinema.Models.Show;
 import app.turkcinema.Models.Stream;
 
 import org.jsoup.nodes.Document;
@@ -19,10 +18,11 @@ import okhttp3.HttpUrl;
 
 final class TurokTv extends DleSite {
     private static final String SELECTOR = ".playlists-ajax iframe[src]";
+    private static final Pattern DIRECTORY = Pattern.compile("/[^/]+/");
     private static final Pattern NUMBER = Pattern.compile("(?iu)\\b(\\d{1,5})\\s+сер");
     private static final Pattern LINK = Pattern.compile("-(?:seri[ay]+-(\\d+)|(\\d+)-seri[ay]+)\\.html$");
 
-    TurokTv(SiteAddress address) { super(address, "TurokTV"); }
+    TurokTv(SiteAddress address) { super(address); }
 
     @Override String links(Document doc) {
         String cards = "article.navodchik > a[href], .carousel_mainnews .carousel_news a.thumbnail[href]";
@@ -30,17 +30,8 @@ final class TurokTv extends DleSite {
     }
 
     @Override boolean accepts(Element link, String path) {
-        return path.matches("/[^/]+/") || (super.accepts(link, path) && numberInUrl(link.absUrl("href")) == 0);
+        return DIRECTORY.matcher(path).matches() || (super.accepts(link, path) && numberInUrl(link.absUrl("href")) == 0);
     }
-
-    // All posters are on the front page. The site's search engine returns individual episodes.
-    @Override public boolean paged() { return false; }
-
-    @Override public List<Show> loadCatalog(Pages pages, int page) throws IOException {
-        return page == 1 ? super.loadCatalog(pages, page) : Collections.emptyList();
-    }
-
-    @Override boolean localSearch() { return true; }
 
     @Override List<Episode> episodes(Document doc, Pages pages) {
         TreeMap<Integer, Episode> entries = new TreeMap<>();

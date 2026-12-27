@@ -11,7 +11,6 @@ import app.turkcinema.Models.Show;
 import app.turkcinema.sources.Sources;
 import java.util.*;
 import java.util.function.Consumer;
-import java.util.function.IntConsumer;
 import static app.turkcinema.TvUi.*;
 
 /** Coordinates library navigation. Source URLs and parsing belong to the sources package. */
@@ -122,7 +121,8 @@ public final class MainActivity extends TvActivity {
         tab(nav, Tab.SEARCH, R.string.search, () -> searchAssist.open());
         tab(nav, Tab.FAVORITES, R.string.favorites, () -> activate(Tab.FAVORITES, ""));
         tab(nav, Tab.HISTORY, R.string.history, () -> activate(Tab.HISTORY, ""));
-        tab(nav, null, R.string.settings, this::settings);
+        tab(nav, null, R.string.settings, () ->
+                new SettingsMenu(this, updates, sourceChecks, home, grid::schedulePrefetch).show());
         return nav;
     }
 
@@ -226,7 +226,7 @@ public final class MainActivity extends TvActivity {
         checks.refresh();
     }
 
-    private void render() {
+    void render() {
         if (isFinishing() || isDestroyed()) return;
         boolean hadFocus = shelves.view.hasFocus();
         spotlight.shelves(shelves.update(onHomeScreen()));
@@ -286,13 +286,13 @@ public final class MainActivity extends TvActivity {
         return raw.isEmpty() ? R.string.empty : R.string.no_filtered;
     }
 
-    private String sourceLabel(Map<String, String> selected) {
+    String sourceLabel(Map<String, String> selected) {
         if (selected.size() == Sources.sites().size()) return getString(R.string.all_sources);
         if (selected.size() == 1) return selected.values().iterator().next();
         return getString(R.string.selected_sites, selected.size(), Sources.sites().size());
     }
 
-    private void chooseSource() {
+    void chooseSource() {
         Set<String> current = library.enabledSources().keySet();
         SourcePicker.open(this, Sources.sites(), current, selected -> {
             boolean changed = !selected.equals(current);
@@ -301,7 +301,7 @@ public final class MainActivity extends TvActivity {
         });
     }
 
-    private void reloadSources(boolean changed) {
+    void reloadSources(boolean changed) {
         site = "";
         reset = true;
         if (changed) {
@@ -358,147 +358,12 @@ public final class MainActivity extends TvActivity {
         ui.choose(getString(title), titles, 0, index -> action.accept(items.get(index)));
     }
 
-    private String settingLabel(int label, String value) {
-        return getString(R.string.pref_value, getString(label), value);
-    }
-
-    private String toggleLabel(int label, boolean enabled) {
-        return settingLabel(label, getString(enabled ? R.string.on_label : R.string.off_label));
-    }
-
-    private void settings() {
-        if (!ui.simple) {
-            settings(-1);
-            return;
+    void refreshIntervalChanged(int minutes) {
+        if (minutes == 0) {
+            checks.clear();
+            render();
         }
-        simpleSettings(-1);
-    }
-
-    private void simpleSettings(int focused) {
-        TvUi.Menu menu = ui.new Menu();
-        addSimpleMode(menu);
-        addUpdateSettings(menu, this::simpleSettings);
-        menu.add(getString(R.string.all_settings), ignored -> settings(-1));
-        menu.show(getString(R.string.settings_version, BuildConfig.VERSION_NAME), focused);
-    }
-
-    private void addUpdateSettings(TvUi.Menu menu, IntConsumer reopen) {
-        menu.add(getString(R.string.update_check), ignored -> updates.checkNow());
-        menu.add(toggleLabel(R.string.update_automatic, library.automaticChecks()), index -> {
-            updates.toggleAutomaticChecks();
-            reopen.accept(index);
-        });
-    }
-
-    private void addSimpleMode(TvUi.Menu menu) {
-        menu.add(toggleLabel(R.string.simple_mode, ui.simple), ignored -> {
-            library.simpleMode(!ui.simple);
-            recreate();
-        });
-    }
-
-    private String intervalLabel(int minutes) {
-        if (minutes == 0) return getString(R.string.refresh_manual);
-        return minutes < 60 ? getString(R.string.refresh_minutes, minutes)
-                : getString(R.string.refresh_hours, minutes / 60);
-    }
-
-    private void chooseInterval(int index) {
-        List<String> labels = new ArrayList<>();
-        for (int minutes : RefreshSchedule.OPTIONS) labels.add(intervalLabel(minutes));
-        ui.choose(getString(R.string.refresh_catalogue), labels,
-                RefreshSchedule.OPTIONS.indexOf(library.refreshMinutes()), selected -> {
-                    int minutes = RefreshSchedule.OPTIONS.get(selected);
-                    library.refreshMinutes(minutes);
-                    if (minutes == 0) {
-                        checks.clear();
-                        render();
-                    }
-                    clock.resume();
-                    settings(index);
-                });
-    }
-
-    private void addPosterSetting(TvUi.Menu menu) {
-        PosterStyle[] styles = PosterStyle.values();
-        int current = library.posterStyle().ordinal();
-        List<String> labels = new ArrayList<>();
-        for (PosterStyle style : styles) labels.add(getString(style.label));
-        menu.add(settingLabel(R.string.poster_layout, labels.get(current)), index ->
-                ui.choose(getString(R.string.poster_layout), labels, current, selected -> {
-                    if (selected != current) {
-                        library.posterStyle(styles[selected]);
-                        render();
-                    }
-                    settings(index);
-                }));
-    }
-
-    private void settings(int focused) {
-        String language = "ru".equals(library.language()) ? "Русский" : "English";
-        PlayerPreferences preferences = new PlayerPreferences(this);
-        Map<String,String> players = preferences.options();
-        String current = preferences.preferred();
-        TvUi.Menu menu = ui.new Menu();
-        addSimpleMode(menu);
-        menu.add(settingLabel(R.string.language, language), index ->
-                ui.choose(getString(R.string.language), Arrays.asList("Русский","English"),
-                        "ru".equals(library.language()) ? 0 : 1, selected -> {
-                    library.language(selected == 0 ? "ru" : "en");
-                    recreate();
-                }));
-        menu.add(toggleLabel(R.string.autoplay, library.autoplay()), index -> {
-            library.toggleAutoplay();
-            settings(index);
-        });
-        String player = players.getOrDefault(current, getString(R.string.unavailable));
-        menu.add(settingLabel(R.string.pref_player, player), index -> {
-            List<String> ids = new ArrayList<>(players.keySet());
-            ui.choose(getString(R.string.pref_player), new ArrayList<>(players.values()),
-                    ids.indexOf(current), selected -> {
-                preferences.select(ids.get(selected));
-                settings(index);
-            });
-        });
-        menu.add(toggleLabel(R.string.pref_skip_ads, preferences.skipAds()), index -> {
-            preferences.toggleSkipAds();
-            settings(index);
-        });
-        menu.add(settingLabel(R.string.refresh_catalogue, intervalLabel(library.refreshMinutes())), this::chooseInterval);
-        EpisodeAlertMenu.add(this, menu, this::intervalLabel);
-        addUpdateSettings(menu, this::settings);
-        menu.add(getString(R.string.change_log), index -> updates.showInstalledNotes());
-        menu.add(settingLabel(R.string.select_sources, sourceLabel(library.enabledSources())), index -> chooseSource());
-        menu.add(getString(R.string.site_addresses), index ->
-                SourceAddresses.open(this, () -> reloadSources(true)));
-        ProxySettings proxy = library.proxy();
-        menu.add(settingLabel(R.string.proxy_title, proxy.enabled() ? proxy.protocol() : getString(R.string.proxy_off)),
-                index -> ProxyMenu.open(this, () -> {
-                    updates.onRouteChanged();
-                    reloadSources(true);
-                }));
-        addPosterSetting(menu);
-        menu.add(getString(R.string.storage_title), index ->
-                new CacheMenu(this, grid::schedulePrefetch).open(() -> settings(index)));
-        menu.add(getString(R.string.backup_title), index -> new BackupMenu(this).show());
-        menu.add(getString(R.string.home_settings), index -> home.show(0));
-        List<String> modes = Arrays.asList(getString(R.string.input_auto), getString(R.string.input_remote),
-                getString(R.string.input_touch));
-        int mode = library.inputMode().ordinal();
-        menu.add(settingLabel(R.string.control_mode, modes.get(mode)), index ->
-                ui.choose(getString(R.string.control_mode), modes, mode, selected -> {
-                    if (selected == mode) settings(index);
-                    else {
-                        library.inputMode(InputMode.values()[selected]);
-                        recreate();
-                    }
-                }));
-        menu.add(getString(R.string.playback_defaults), index -> new PlaybackMenu(this, preferences).show(0));
-        menu.add(getString(R.string.diag_title), index -> new DiagnosticsDialog(this, sourceChecks).show());
-        menu.add(getString(R.string.control_help), index -> new AlertDialog.Builder(this)
-                .setTitle(R.string.control_help).setMessage(touchMode() ? R.string.touch_help : R.string.help_text)
-                .setPositiveButton(android.R.string.ok, null).show());
-        menu.show(getString(R.string.settings_version, BuildConfig.VERSION_NAME), focused);
+        clock.resume();
     }
 
     @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
@@ -547,7 +412,7 @@ public final class MainActivity extends TvActivity {
 
     @Override protected boolean handleKeyEvent(KeyEvent e) {
         int code = e.getKeyCode();
-        if (CardPress.accepts(code)) {
+        if (RemoteKeys.isConfirm(code)) {
             boolean poster = grid.hasFocus();
             Show item = poster ? grid.selectedShow() : shelves.focusedContinuation();
             if (item != null) {

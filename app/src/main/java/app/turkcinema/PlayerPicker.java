@@ -97,7 +97,7 @@ final class PlayerPicker {
         if (!down) return Command.IGNORE;
         if (key == KEYCODE_DPAD_DOWN) return Command.DOWN;
         if (key == KEYCODE_DPAD_UP) return Command.UP;
-        if (!repeat && CardPress.accepts(key)) return Command.CHOOSE;
+        if (!repeat && RemoteKeys.isConfirm(key)) return Command.CHOOSE;
         return key == KEYCODE_BACK || key == KEYCODE_ESCAPE ? Command.CANCEL : Command.IGNORE;
     }
 

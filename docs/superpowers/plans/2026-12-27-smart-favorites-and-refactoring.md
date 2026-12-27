@@ -11,10 +11,10 @@ Approved milestones. Keep API 28, both input modes, Russian and English UI, stab
 
 ## 1.6 Architecture and guides
 
-- [ ] Review all application packages for duplicate code, mixed responsibilities and unnecessary repeated work. Record scoped decisions and limitations.
-- [ ] Split player orchestration, settings, show actions and storage responsibilities into focused components. Keep one policy for matching and per-site selection. Centralize common constants and provider registration.
-- [ ] Expand regression tests and compare representative frame times and process memory on the same Android TV 9 profile, without claiming physical-device performance.
-- [ ] Provide Russian and English GitHub entry points, full operating guides, troubleshooting, architecture, building, testing, publishing and adding a provider. Validate relative links.
-- [ ] Repeat Android 9 TV and tablet checks, both Gradle test suites, lint and web fixtures. Publish v1.6. Check both GitHub workflows, release notes, APK signatures, hashes and in-app upgrade.
+- [x] Review all application packages for duplicate code, mixed responsibilities and unnecessary repeated work. Record scoped decisions and limitations.
+- [x] Split player orchestration, settings, show actions and storage responsibilities into focused components. Keep one policy for matching and per-site selection. Centralize common constants and provider registration.
+- [x] Expand regression tests and compare representative frame times and process memory on the same Android TV 9 profile, without claiming physical-device performance.
+- [x] Provide Russian and English GitHub entry points, full operating guides, troubleshooting, architecture, building, testing, publishing and adding a provider. Validate relative links.
+- [x] Repeat Android 9 TV and tablet checks, both Gradle test suites, lint and web fixtures. Publish v1.6. Check both GitHub workflows, release notes, APK signatures, hashes and in-app upgrade.
 
 Local QA artifacts and private investigation notes stay outside version control.

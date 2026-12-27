@@ -31,6 +31,52 @@ public class SearchIndexTest {
             assertTrue(q, Catalog.match(all, q).isEmpty());
     }
 
+    @Test public void fuzzyMatchesRespectTheBoundariesOfAnInteriorWordOrPhrase() {
+        Show row = card("test", 1, "Пролог дальний город эпилог");
+        SearchIndex search = new SearchIndex(List.of(row));
+        for (String query : List.of("гроод", "огород", "городо", "грод", "дальнйи город"))
+            assertEquals(query, List.of(row), search.matches(query));
+        assertTrue(search.matches("грооод").isEmpty());
+        String longWord = "a".repeat(80);
+        SearchIndex longIndex = new SearchIndex(List.of(card("test", 2, longWord)));
+        assertTrue(longIndex.matches(longWord + "b").isEmpty());
+        assertEquals(1, longIndex.matches("a".repeat(79) + "b").size());
+    }
+
+    @Test public void boundedComparisonMatchesAnIndependentEditOracle() {
+        Random random = new Random(1601);
+        for (int i = 0; i < 3000; i++) {
+            String word = letters(random);
+            String query = letters(random);
+            String text = "before " + word + " after";
+            assertEquals(word + " / " + query, neighboring(word, query),
+                    SearchIndex.oneEdit(text, 7, 7 + word.length(), query));
+        }
+    }
+
+    private static String letters(Random random) {
+        String alphabet = "абв";
+        StringBuilder word = new StringBuilder();
+        for (int length = random.nextInt(9); length > 0; length--)
+            word.append(alphabet.charAt(random.nextInt(alphabet.length())));
+        return word.toString();
+    }
+
+    // Slow exhaustive comparison for the short randomized words above.
+    private static boolean neighboring(String a, String b) {
+        if (a.equals(b)) return true;
+        if (a.length() < b.length()) return neighboring(b, a);
+        for (int i = 0; i < a.length(); i++) {
+            String prefix = a.substring(0, i);
+            String suffix = a.substring(i + 1);
+            if ((prefix + suffix).equals(b)) return true;
+            if (i < b.length() && (prefix + b.charAt(i) + suffix).equals(b)) return true;
+            if (i + 1 < a.length()
+                    && (prefix + a.charAt(i + 1) + a.charAt(i) + a.substring(i + 2)).equals(b)) return true;
+        }
+        return false;
+    }
+
     @Test public void deduplicatesSuggestionsButPreservesDifferentSourceCardsAndOrder() {
         Show second = card("two", 1, "Далекий город");
         Show exact = card("one", 2, "Город");

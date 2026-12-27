@@ -8,7 +8,6 @@ import app.turkcinema.Models.Stream;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
 
-import java.io.IOException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -20,20 +19,18 @@ import okhttp3.HttpUrl;
 
 /** Shared DataLife Engine navigation, markup conventions and player handling. */
 class DleSite implements SourceAdapter {
+    private static final Pattern ARTICLE = Pattern.compile(".*/\\d+-.+\\.html");
     private static final Pattern YEAR = Pattern.compile("\\b(?:19|20)\\d\\d\\b");
     private static final Pattern SUFFIX = Pattern.compile(
             "(?iu)\\s*(?:\\[\\d+\\s*[-–—]\\s*\\d+\\s*сер[^]]*]|\\d+ сезон \\d+ серия(?: на русском)?)\\s*$");
 
     private final SiteAddress address;
-    private final String name;
 
-    DleSite(SiteAddress address, String name) {
+    DleSite(SiteAddress address) {
         this.address = address;
-        this.name = name;
     }
 
     @Override public SiteAddress address() { return address; }
-    @Override public String name() { return name; }
 
     @Override public String catalogUrl(int page) {
         return "https://" + domain() + "/" + (page == 1 ? "" : paginationRoot() + "page/" + page + "/");
@@ -50,12 +47,6 @@ class DleSite implements SourceAdapter {
         return url.build().toString();
     }
 
-    boolean localSearch() { return false; }
-
-    @Override public List<Show> search(Pages pages, String query, int page) throws IOException {
-        return localSearch() ? loadCatalog(pages, page) : SourceAdapter.super.search(pages, query, page);
-    }
-
     void searchPage(HttpUrl.Builder url, int page) {
         url.addQueryParameter("search_start", Integer.toString(page));
     }
@@ -65,7 +56,7 @@ class DleSite implements SourceAdapter {
     }
 
     boolean accepts(Element link, String path) {
-        return path.matches(".*/\\d+-.+\\.html") && !path.endsWith("-episode.html");
+        return ARTICLE.matcher(path).matches() && !path.endsWith("-episode.html");
     }
 
     @Override public List<Show> catalog(Document doc) {

@@ -11,11 +11,6 @@ final class CardPress {
     private String target;
     private boolean held;
 
-    static boolean accepts(int key) {
-        return key == KeyEvent.KEYCODE_DPAD_CENTER || key == KeyEvent.KEYCODE_BUTTON_A
-                || key == KeyEvent.KEYCODE_ENTER || key == KeyEvent.KEYCODE_NUMPAD_ENTER;
-    }
-
     Action handle(KeyEvent event, String item) {
         if (event.getAction() == KeyEvent.ACTION_DOWN) {
             down(event.getDownTime(), item, event.isLongPress());

@@ -12,7 +12,7 @@ import android.widget.TextView;
 import static android.view.KeyEvent.*;
 import static app.turkcinema.TvUi.*;
 
-/** Displays one Media3 attempt. PlayerActivity owns the timeout and all transitions. */
+/** Displays one Media3 attempt. PlayerOutput owns the attempt timeout. */
 final class PlayerStartup extends FrameLayout {
     private final TextView episode, quality, next, clock, lower, web, hint;
     private final LinearLayout actions;
@@ -94,7 +94,7 @@ final class PlayerStartup extends FrameLayout {
         return button;
     }
 
-    void show(String episode, String quality, String lowerLabel, PlayerPlan plan, long timeoutMs) {
+    void show(String episode, PlayerNative media, PlayerPlan plan, long timeoutMs) {
         removeCallbacks(tick);
         duration = Math.max(1, timeoutMs);
         deadline = SystemClock.uptimeMillis() + duration;
@@ -102,13 +102,17 @@ final class PlayerStartup extends FrameLayout {
         this.episode.setText(episode);
         setVisibility(VISIBLE);
         resetFocus();
-        choices(quality, lowerLabel, plan);
+        choices(media, plan);
         updateClock();
     }
 
     void otherSource(boolean available) { otherSource = available; }
 
-    void choices(String quality, String lowerLabel, PlayerPlan plan) {
+    void choices(PlayerNative media, PlayerPlan plan) {
+        String quality = media.qualityLabel();
+        if (quality == null && PlayerQuality.fixed(plan.stream().label)) quality = plan.stream().label;
+        String lowerLabel = media.lowerLabel();
+        if (lowerLabel == null) lowerLabel = plan.lowerLabel();
         boolean canLower = !TextUtils.isEmpty(lowerLabel);
         boolean canWeb = plan.canOpenWeb();
         this.quality.setVisibility(TextUtils.isEmpty(quality) ? GONE : VISIBLE);

@@ -33,7 +33,9 @@ final class SearchIndex {
         }
 
         int rank(String query) {
-            int best = Math.min(score(title, query), score(original, query));
+            int best = score(title, query);
+            if (best == 0) return 0;
+            if (!original.isEmpty()) best = Math.min(best, score(original, query));
             return query.length() >= 3 && cast.contains(query) ? Math.min(best, 2) : best;
         }
     }
@@ -84,27 +86,35 @@ final class SearchIndex {
         if (title.startsWith(query)) return 1;
         if (title.contains(query)) return 2;
         // At most one edit in a complete word or phrase. Avoid fuzzy two-letter TV input.
-        if (query.length() < 4 || query.length() > 80 || title.length() < query.length() - 1) return MISS;
-        for (int start = 0; start <= title.length() - query.length() + 1; start++) {
+        int length = query.length();
+        if (length < 4 || length > 80 || title.length() < length - 1) return MISS;
+        for (int start = 0; start <= title.length() - length + 1; start++) {
             if (start > 0 && title.charAt(start - 1) != ' ') continue;
-            int last = Math.min(title.length(), start + query.length() + 1);
-            for (int end = start + query.length() - 1; end <= last; end++) {
+            int last = Math.min(title.length(), start + length + 1);
+            for (int end = start + length - 1; end <= last; end++) {
                 if (end < title.length() && title.charAt(end) != ' ') continue;
-                if (oneEdit(title.substring(start, end), query)) return 3;
+                if (oneEdit(title, start, end, query)) return 3;
             }
         }
         return MISS;
     }
 
-    /** Linear comparison for insertion, deletion, replacement and adjacent transposition. */
-    private static boolean oneEdit(String a, String b) {
-        if (a.length() < b.length()) return oneEdit(b, a);
+    /** Compare a complete word or phrase in place. Typing should not allocate candidate substrings. */
+    static boolean oneEdit(String title, int start, int end, String query) {
+        int length = end - start;
+        if (Math.abs(length - query.length()) > 1) return false;
+        int common = Math.min(length, query.length());
         int i = 0;
-        while (i < b.length() && a.charAt(i) == b.charAt(i)) i++;
-        if (i == b.length()) return true;
-        if (a.length() > b.length()) return a.regionMatches(i + 1, b, i, b.length() - i);
-        if (a.regionMatches(i + 1, b, i + 1, b.length() - i - 1)) return true;
-        return i + 1 < b.length() && a.charAt(i) == b.charAt(i + 1) && a.charAt(i + 1) == b.charAt(i)
-                && a.regionMatches(i + 2, b, i + 2, b.length() - i - 2);
+        while (i < common && title.charAt(start + i) == query.charAt(i)) i++;
+        if (i == common) return true;
+        int pos = start + i;
+        // Skip the extra character in the longer string, or a single substitution in both.
+        if (length > query.length()) return title.regionMatches(pos + 1, query, i, common - i);
+        if (length < query.length()) return title.regionMatches(pos, query, i + 1, common - i);
+        if (title.regionMatches(pos + 1, query, i + 1, common - i - 1)) return true;
+        // An adjacent transposition must stay inside this candidate's bounds.
+        return i + 1 < common && title.charAt(pos) == query.charAt(i + 1)
+                && title.charAt(pos + 1) == query.charAt(i)
+                && title.regionMatches(pos + 2, query, i + 2, common - i - 2);
     }
 }

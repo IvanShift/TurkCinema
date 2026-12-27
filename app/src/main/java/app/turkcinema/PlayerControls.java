@@ -216,10 +216,13 @@ final class PlayerControls extends LinearLayout {
         render();
     }
 
-    void update(long position, long duration, boolean isPlaying, boolean completed) {
-        this.duration = duration;
-        playing = isPlaying;
-        int label = completed ? R.string.player_replay : isPlaying ? R.string.player_pause : R.string.player_play;
+    void update(PlayerTimeline state) {
+        if (!state.confirmed()) return;
+        long position = state.position();
+        duration = state.duration();
+        playing = state.playing();
+        boolean completed = state.completed();
+        int label = completed ? R.string.player_replay : playing ? R.string.player_pause : R.string.player_play;
         String text = getContext().getString(label);
         play.setText(touch ? text : getContext().getString(R.string.player_play_action, text));
         if (completed || duration <= 0) scrub.cancel();
@@ -302,7 +305,7 @@ final class PlayerControls extends LinearLayout {
         }
         setVisibility(VISIBLE);
         host.updateTouch();
-        if (!menu && !scrub.active() && (playing || timeline.getVisibility() == GONE)) postDelayed(hide, 3800);
+        if (!menu && !scrub.active() && (playing || timeline.getVisibility() == GONE)) postDelayed(hide, PlayerScreen.BAR_TIMEOUT_MS);
     }
 
     void dismiss() {

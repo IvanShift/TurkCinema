@@ -86,23 +86,23 @@ final class BackupData {
                 positions.put(id, values);
                 row.put("season", record.season).put("number", record.number).put("position", record.position)
                         .put("duration", Math.max(0, record.duration)).put("completed", record.completed)
-                        .put("hasNext", record.hasNext).put("positions", values).put("played", data.get("played:" + id));
+                        .put("hasNext", record.hasNext).put("positions", values).put("played", data.get(Library.PLAYED + id));
                 if (record.hidden) row.put("hidden", true);
                 if (record.nextEpisode > 0) row.put("nextEpisode", record.nextEpisode);
             } else {
                 JSONObject stored = new JSONObject(text);
                 row.put(Library.EXCLUDED, stored.optJSONArray(Library.EXCLUDED));
                 row.put("category", stored.optString("category", "DEFAULT"))
-                        .put("baseline", data.get("baseline:" + id)).put("latest", data.get("latest:" + id));
+                        .put("baseline", data.get(Library.BASELINE + id)).put("latest", data.get(Library.LATEST + id));
             }
             rows.put(row);
         }
         int count = 0;
         for (String key : data.keySet()) {
-            if (!progress || !key.startsWith("pos:")) continue;
+            if (!progress || !key.startsWith(Library.POSITION)) continue;
             int end = key.lastIndexOf(':', key.lastIndexOf(':') - 1);
-            if (end <= 4) continue;
-            JSONObject values = positions.get(key.substring(4, end));
+            if (end <= Library.POSITION.length()) continue;
+            JSONObject values = positions.get(key.substring(Library.POSITION.length(), end));
             if (values != null) {
                 require(++count <= MAX_POSITIONS);
                 values.put(key.substring(end + 1), data.get(key));
@@ -225,7 +225,7 @@ final class BackupData {
             String site = string(title, "source", 253);
             if (title.has("originalTitle")) string(title, "originalTitle", 512);
             require(title.length() == (title.has("originalTitle") ? 6 : 5));
-            require(Sources.sites().containsKey(site) || "hd.turkserial.pro".equals(site));
+            require(Sources.known(site));
             require(allowed(string(title, "url", 2048), site, false));
             String poster = string(title, "poster", 2048);
             require(poster.isEmpty() || allowed(poster, site, true));
@@ -263,7 +263,7 @@ final class BackupData {
                 for (Iterator<String> it = saved.keys(); it.hasNext();) {
                     String key = it.next();
                     require(++positions <= MAX_POSITIONS && key.matches("[1-9][0-9]{0,3}:([1-9][0-9]{0,5}|1000000)"));
-                    group.put("pos:" + id + ":" + key, number(saved, key, -1, MAX_DURATION));
+                    group.put(Library.POSITION + id + ":" + key, number(saved, key, -1, MAX_DURATION));
                 }
                 row.remove("positions");
             } else {
@@ -272,7 +272,7 @@ final class BackupData {
                     Set<String> unique = new HashSet<>();
                     for (int n = 0; n < skip.length(); n++) {
                         String source = (String) skip.get(n);
-                        require(!site.equals(source) && Sources.sites().containsKey(source) && unique.add(source));
+                        require(!site.equals(source) && Sources.known(source) && unique.add(source));
                     }
                 }
                 require(row.length() == (row.has(Library.EXCLUDED) ? 4 : 3)

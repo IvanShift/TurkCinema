@@ -1,11 +1,15 @@
 package app.turkcinema.sources;
 
+import app.turkcinema.Models.Stream;
+
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
 import org.jsoup.select.Elements;
 
 final class TurkishTv extends DleSite {
-    TurkishTv(SiteAddress address) { super(address, "TurkishTV"); }
+    TurkishTv(SiteAddress address) { super(address); }
+
+    @Override public KodikEmbed kodikEmbed(Stream stream) { return KodikEmbed.forStream(stream, domain()); }
 
     @Override String links(Document doc) { return ".poster a.poster__link[href]"; }
     @Override boolean accepts(Element link, String path) {

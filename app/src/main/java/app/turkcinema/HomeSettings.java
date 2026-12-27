@@ -19,7 +19,7 @@ final class HomeSettings {
     HomeSettings(TvActivity host, Runnable changed) {
         this.host = host;
         this.changed = changed;
-        prefs = host.getSharedPreferences("settings", Context.MODE_PRIVATE);
+        prefs = host.getSharedPreferences(Library.SETTINGS, Context.MODE_PRIVATE);
         Object stored = prefs.getAll().get(KEY);
         layout = HomeLayout.read(stored instanceof String ? (String) stored : "");
     }

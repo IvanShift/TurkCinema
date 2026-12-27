@@ -6,36 +6,32 @@ import android.content.res.Configuration;
 import app.turkcinema.Models.Details;
 import app.turkcinema.Models.Episode;
 import app.turkcinema.Models.Show;
-import app.turkcinema.sources.Sources;
-import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.util.*;
 
 /** Device-local library. The last episode pointer and its position are updated atomically. */
-final class Library {
-    private final SharedPreferences prefs, progress, stars;
-    private static final String LANGUAGE = "language";
-    private static final String INPUT = "inputMode", ADDRESS = "address:";
-    private static final String POSTER_MODE = "posterMode";
-    private static final String CHECK_UPDATES = "checkUpdates";
-    private static final String FILTER = "favoriteFilter", SORT = "favoriteSort";
+final class Library extends LibrarySettings {
+    static final String SETTINGS = "settings", WATCH = "watch", FAVORITES = "favorites";
+    static final String EXCLUDED = "excludedSources";
+    static final String BASELINE = "baseline:", LATEST = "latest:";
+    static final String PLAYED = "played:", POSITION = "pos:";
     private static final long WATCHED = -1L;
-    private static final String PROXY = "proxy";
-    private static final String SOURCES = "enabledSources";
-    private static final String BASELINE = "baseline:", LATEST = "latest:", PLAYED = "played:";
+
+    private final SharedPreferences progress;
+    private final FavoriteStore stars;
 
     Library(Context context) {
-        this(context.getSharedPreferences("settings", Context.MODE_PRIVATE),
-                context.getSharedPreferences("watch", Context.MODE_PRIVATE),
-                context.getSharedPreferences("favorites", Context.MODE_PRIVATE));
+        this(context.getSharedPreferences(SETTINGS, Context.MODE_PRIVATE),
+                context.getSharedPreferences(WATCH, Context.MODE_PRIVATE),
+                context.getSharedPreferences(FAVORITES, Context.MODE_PRIVATE));
     }
 
     Library(SharedPreferences prefs, SharedPreferences progress, SharedPreferences stars) {
-        this.prefs = prefs;
+        super(prefs);
         this.progress = progress;
-        this.stars = stars;
+        this.stars = new FavoriteStore(stars);
     }
 
     static Context localized(Context base) {
@@ -47,78 +43,9 @@ final class Library {
         return base.createConfigurationContext(config);
     }
 
-    String language() { return prefs.getString(LANGUAGE, "ru"); }
-    void language(String locale) { prefs.edit().putString(LANGUAGE, locale).apply(); }
-    boolean simpleMode() { return prefs.getBoolean("simpleMode", false); }
-    void simpleMode(boolean enabled) { prefs.edit().putBoolean("simpleMode", enabled).apply(); }
-    boolean automaticChecks() { return prefs.getBoolean(CHECK_UPDATES, true); }
-    void toggleChecks() { prefs.edit().putBoolean(CHECK_UPDATES, !automaticChecks()).apply(); }
-    InputMode inputMode() { return InputMode.read(prefs.getString(INPUT, "")); }
-    void inputMode(InputMode mode) { prefs.edit().putString(INPUT, mode.name()).apply(); }
-
-    private <T extends Enum<T>> T enumPreference(String key, T fallback) {
-        try {
-            return Enum.valueOf(fallback.getDeclaringClass(), prefs.getString(key, fallback.name()));
-        } catch (IllegalArgumentException | ClassCastException invalid) {
-            return fallback;
-        }
-    }
-
-    PosterStyle posterStyle() {
-        return enumPreference(POSTER_MODE, PosterStyle.MIXED);
-    }
-
-    void posterStyle(PosterStyle style) {
-        prefs.edit().putString(POSTER_MODE, style.name()).apply();
-    }
-
-    ProxySettings proxy() {
-        ProxySettings saved = ProxySettings.parse(prefs.getString(PROXY, null));
-        return saved == null ? ProxySettings.disabled() : saved;
-    }
-
-    void proxy(ProxySettings settings) {
-        if (settings.enabled()) prefs.edit().putString(PROXY, settings.url()).apply();
-        else prefs.edit().remove(PROXY).apply();
-    }
-
-    Map<String, String> addresses() {
-        Map<String, String> result = new LinkedHashMap<>();
-        for (String source : Sources.sites().keySet()) {
-            String host = prefs.getString(ADDRESS + source, null);
-            if (host != null) result.put(source, host);
-        }
-        return result;
-    }
-
-    /** Only store explicit overrides. The built-in address follows future releases. */
-    void sourceAddress(String source, String host) {
-        String key = ADDRESS + source;
-        if (source.equals(host)) prefs.edit().remove(key).apply();
-        else prefs.edit().putString(key, host).apply();
-    }
-
-    boolean autoplay() { return prefs.getBoolean("autoplay", true); }
-    void toggleAutoplay() { prefs.edit().putBoolean("autoplay", !autoplay()).apply(); }
-
-    Map<String, String> enabledSources() {
-        return Sources.selected(prefs.getStringSet(SOURCES, Collections.emptySet()));
-    }
-
-    void selectSources(Set<String> domains) {
-        // "All" follows future registry additions without a preference migration.
-        if (domains.containsAll(Sources.sites().keySet())) prefs.edit().remove(SOURCES).apply();
-        else prefs.edit().putStringSet(SOURCES, new HashSet<>(domains)).apply();
-    }
-
-    int refreshMinutes() {
-        return RefreshSchedule.minutes(prefs.getInt("refreshMinutes", RefreshSchedule.DEFAULT_MINUTES));
-    }
-    void refreshMinutes(int value) { prefs.edit().putInt("refreshMinutes", RefreshSchedule.minutes(value)).apply(); }
-
     // Pre-0.7 path-based records can use the www spelling. Keep the original
     // record and its related keys together without rewriting saved episodes.
-    private static String key(SharedPreferences store, Show show) {
+    static String key(SharedPreferences store, Show show) {
         String id = show.id();
         String prefix = show.source + ":https://";
         if (!id.startsWith(prefix) || store.contains(id)) return id;
@@ -126,7 +53,7 @@ final class Library {
         return store.contains(legacy) ? legacy : id;
     }
 
-    boolean favorite(Show show) { return stars.contains(key(stars, show)); }
+    boolean favorite(Show show) { return stars.contains(show); }
 
     void followSources(List<Show> variants) {
         Set<String> selected = new HashSet<>();
@@ -134,52 +61,9 @@ final class Library {
         selectFavorites(variants, selected);
     }
 
-    static final String EXCLUDED = "excludedSources";
+    Set<String> exclusions(List<Show> variants) { return stars.exclusions(variants); }
 
-    /** A site choice belongs to this show, independent of the site's current page URL. */
-    Set<String> exclusions(List<Show> variants) {
-        Set<String> excluded = new TreeSet<>();
-        for (Show item : variants) {
-            if (!favorite(item)) continue;
-            try {
-                JSONObject row = new JSONObject(stars.getString(key(stars, item), "{}"));
-                JSONArray sites = row.optJSONArray(EXCLUDED);
-                if (sites != null) for (int i = 0; i < sites.length(); i++) excluded.add(sites.getString(i));
-            } catch (JSONException ignored) { /* A legacy row has no stored exclusions. */ }
-        }
-        for (Show item : variants) if (favorite(item)) excluded.remove(item.source);
-        return excluded;
-    }
-
-    /** Change one group atomically. Preserve the category and episode baseline of existing stars. */
-    void selectFavorites(List<Show> variants, Set<String> selected) {
-        Set<String> excluded = exclusions(variants);
-        for (Show item : variants) {
-            if (selected.contains(item.source)) excluded.remove(item.source);
-            else excluded.add(item.source);
-        }
-        Set<FavoriteLists.Group> groups = EnumSet.noneOf(FavoriteLists.Group.class);
-        for (Show item : variants) if (favorite(item)) groups.add(category(item));
-        FavoriteLists.Group inherited = groups.size() == 1 ? groups.iterator().next() : FavoriteLists.Group.DEFAULT;
-        SharedPreferences.Editor edit = stars.edit();
-        for (Show item : variants) {
-            String id = key(stars, item);
-            boolean add = selected.contains(item.source);
-            if (!add) edit.remove(id).remove(BASELINE + id).remove(LATEST + id);
-            else {
-                try {
-                    String existing = stars.getString(id, null);
-                    JSONObject row = existing == null ? entry(item).put("category", inherited.name())
-                            : new JSONObject(existing);
-                    if (excluded.isEmpty()) row.remove(EXCLUDED);
-                    else row.put(EXCLUDED, new JSONArray(excluded));
-                    String updated = row.toString();
-                    if (!updated.equals(existing)) edit.putString(id, updated);
-                } catch (JSONException ignored) { /* Preserve unreadable local records. */ }
-            }
-        }
-        edit.apply();
-    }
+    void selectFavorites(List<Show> variants, Set<String> selected) { stars.select(variants, selected); }
 
     /** Caller verifies the show group and asks before using a different site's timeline. */
     int transferIndex(Details target, Record saved) {
@@ -191,33 +75,9 @@ final class Library {
         return watched(target.show, episode) || position(target.show, episode) > 0 ? -1 : match;
     }
 
-    FavoriteLists.Group favoriteFilter() {
-        return enumPreference(FILTER, FavoriteLists.Group.ALL);
-    }
+    FavoriteLists.Group category(Show show) { return stars.category(show); }
 
-    void filterFavorites(FavoriteLists.Group group) { prefs.edit().putString(FILTER, group.name()).apply(); }
-
-    FavoriteLists.Sort favoriteOrder() { return enumPreference(SORT, FavoriteLists.Sort.ADDED); }
-
-    void orderFavorites(FavoriteLists.Sort sort) { prefs.edit().putString(SORT, sort.name()).apply(); }
-
-    FavoriteLists.Group category(Show show) {
-        try {
-            JSONObject record = new JSONObject(stars.getString(key(stars, show), "{}"));
-            FavoriteLists.Group group = FavoriteLists.Group.valueOf(record.optString("category", "DEFAULT"));
-            if (group != FavoriteLists.Group.ALL) return group;
-        } catch (JSONException | IllegalArgumentException ignored) { /* Older or unknown category. */ }
-        return FavoriteLists.Group.DEFAULT;
-    }
-
-    void classify(Show show, FavoriteLists.Group group) {
-        if (!favorite(show) || group == FavoriteLists.Group.ALL) return;
-        String id = key(stars, show);
-        try {
-            JSONObject record = new JSONObject(stars.getString(id, "{}"));
-            stars.edit().putString(id, record.put("category", group.name()).toString()).apply();
-        } catch (JSONException ignored) { /* Keep the original record if unreadable. */ }
-    }
+    void classify(Show show, FavoriteLists.Group group) { stars.classify(show, group); }
 
     void toggle(Show show) {
         selectFavorites(Collections.singletonList(show), favorite(show)
@@ -232,27 +92,12 @@ final class Library {
     /** Called on the UI thread. Only a change visible on the poster needs a redraw. */
     boolean observe(Details details) {
         if (details == null) return false;
-        String id = key(stars, details.show);
-        if (!stars.contains(id)) return false;
-        long highest = 0;
-        for (Episode episode : details.episodes) {
-            if (episode.confirmed()) highest = Math.max(highest, order(episode.season, episode.number));
-        }
-        if (highest == 0) return false;
-        long baseline = stars.getLong(BASELINE + id, 0);
         String history = key(progress, details.show);
-        if (baseline == 0) {
-            stars.edit().putLong(BASELINE + id, Math.max(highest, played(history))).apply();
-            return false;
-        }
-        if (highest <= baseline || highest <= stars.getLong(LATEST + id, 0)
-                || highest <= progress.getLong(PLAYED + history, 0)) return false;
-        stars.edit().putLong(LATEST + id, highest).apply();
-        return true;
+        return stars.observe(details, progress.getLong(PLAYED + history, 0), () -> played(history));
     }
 
     Episode newEpisode(Show show) {
-        long latest = stars.getLong(LATEST + key(stars, show), 0);
+        long latest = stars.latest(show);
         if (latest == 0 || latest <= progress.getLong(PLAYED + key(progress, show), 0)) return null;
         return new Episode((int) (latest >>> 32), (int) latest, "", "", Collections.emptyList());
     }
@@ -270,13 +115,13 @@ final class Library {
         return order(previous.season, previous.number);
     }
 
-    private static JSONObject entry(Show show) {
+    static JSONObject entry(Show show) {
         try {
             return new JSONObject().put("show", show.toJson()).put("time", System.currentTimeMillis());
         } catch (JSONException e) { throw new IllegalStateException(e); }
     }
 
-    private static String positionPrefix(String id) { return "pos:" + id + ":"; }
+    private static String positionPrefix(String id) { return POSITION + id + ":"; }
 
     private static String episodeKey(String id, Episode episode) {
         return positionPrefix(id) + episode.season + ":" + episode.number;
@@ -286,15 +131,7 @@ final class Library {
     void removeHistory(Show show) {
         String id = key(progress, show);
         if (!progress.contains(id)) return;
-        String star = key(stars, show);
-        long baseline = stars.getLong(BASELINE + star, 0);
-        long seen = played(id);
-        // Keep acknowledged releases from reappearing as new when watch data is erased.
-        if (baseline > 0 && seen > baseline) {
-            SharedPreferences.Editor alerts = stars.edit().putLong(BASELINE + star, seen);
-            if (stars.getLong(LATEST + star, 0) <= seen) alerts.remove(LATEST + star);
-            alerts.apply();
-        }
+        stars.acknowledge(show, played(id));
         SharedPreferences.Editor edit = progress.edit().remove(id).remove(PLAYED + id);
         String prefix = positionPrefix(id);
         for (String name : progress.getAll().keySet()) {
@@ -416,9 +253,9 @@ final class Library {
 
     List<Show> history() { return ordered(progress, false); }
     List<Show> continuing() { return ordered(progress, true); }
-    List<Show> favorites() { return ordered(stars, false); }
+    List<Show> favorites() { return stars.list(); }
 
-    private static List<Show> ordered(SharedPreferences store, boolean unfinishedOnly) {
+    static List<Show> ordered(SharedPreferences store, boolean unfinishedOnly) {
         List<Record> records = new ArrayList<>();
         for (Object raw : store.getAll().values()) {
             if (!(raw instanceof String)) continue;

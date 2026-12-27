@@ -32,9 +32,9 @@ final class BackupMenu {
 
     BackupMenu(TvActivity host) {
         this.host = host;
-        prefs = host.getSharedPreferences("settings", Context.MODE_PRIVATE);
-        stars = host.getSharedPreferences("favorites", Context.MODE_PRIVATE);
-        history = host.getSharedPreferences("watch", Context.MODE_PRIVATE);
+        prefs = host.getSharedPreferences(Library.SETTINGS, Context.MODE_PRIVATE);
+        stars = host.getSharedPreferences(Library.FAVORITES, Context.MODE_PRIVATE);
+        history = host.getSharedPreferences(Library.WATCH, Context.MODE_PRIVATE);
     }
 
     void show() {

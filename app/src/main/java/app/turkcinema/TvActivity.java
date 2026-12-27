@@ -66,8 +66,7 @@ abstract class TvActivity extends Activity {
 
     @Override public final boolean dispatchKeyEvent(KeyEvent event) {
         int code = event.getKeyCode();
-        if (event.getAction() == KeyEvent.ACTION_DOWN && ((code >= KeyEvent.KEYCODE_DPAD_UP
-                && code <= KeyEvent.KEYCODE_DPAD_CENTER) || code == KeyEvent.KEYCODE_ENTER)) {
+        if (event.getAction() == KeyEvent.ACTION_DOWN && RemoteKeys.isNavigation(code)) {
             usePointer(false);
         }
         return handleKeyEvent(event);

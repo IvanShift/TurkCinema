@@ -14,43 +14,13 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.Function;
 
 import okhttp3.OkHttpClient;
 
 /** Blocking entry points. The parse* variants accept already-rendered HTML and perform no I/O. */
 public final class Sources {
-    private static final String TURKISH_TV = "turkishtv.cc";
-    private static final Map<String, SourceAdapter> DEFAULTS;
-    private static final Map<String, Function<SiteAddress, SourceAdapter>> FACTORIES;
-    private static final Map<String, String> SITES;
-
-    static {
-        Registry registry = new Registry();
-        registry.register("turoktv.com", TurokTv::new, true);
-        registry.register("ruturkserial.net", RuTurkSerial::new, true);
-        registry.register("turserial.ru", TurSerial::new, true);
-        registry.register(TURKISH_TV, TurkishTv::new, true);
-        registry.register("hd.turkserial.pro", HdTurkSerial::new, false); // Keep old saved links usable.
-        DEFAULTS = Collections.unmodifiableMap(registry.defaults);
-        FACTORIES = Collections.unmodifiableMap(registry.factories);
-        SITES = Collections.unmodifiableMap(registry.sites);
-    }
-
-    private static final class Registry {
-        final Map<String, SourceAdapter> defaults = new LinkedHashMap<>();
-        final Map<String, Function<SiteAddress, SourceAdapter>> factories = new LinkedHashMap<>();
-        final Map<String, String> sites = new LinkedHashMap<>();
-
-        void register(String source, Function<SiteAddress, SourceAdapter> factory, boolean active) {
-            SourceAdapter site = factory.apply(new SiteAddress(source, source));
-            if (defaults.put(source, site) != null) throw new IllegalStateException(source);
-            if (active) {
-                factories.put(source, factory);
-                sites.put(source, site.name());
-            }
-        }
-    }
+    private static final SourceRegistry REGISTRY = SourceRegistry.BUILT_IN;
+    private static final Map<String, String> SITES = REGISTRY.active;
 
     private SourceAdapter adapter(String source) throws IOException {
         SourceAdapter site = adapters.get(source);
@@ -64,6 +34,16 @@ public final class Sources {
         throw new IOException("Outside source");
     }
 
+    /** An optional embedded player must belong to the current host of a registered site. */
+    private SourceAdapter embedOwner(String url) {
+        if (url == null || url.isEmpty()) return null;
+        try {
+            return owner(url);
+        } catch (IOException unsupported) {
+            return null;
+        }
+    }
+
     private final Pages pages;
     private final Map<String, SourceAdapter> adapters;
 
@@ -73,28 +53,13 @@ public final class Sources {
 
     public Sources(OkHttpClient http, Map<String, String> overrides) {
         pages = new Pages(http);
-        Map<String, SourceAdapter> configured = new LinkedHashMap<>(DEFAULTS);
-        for (String source : SITES.keySet()) {
-            String host = normalizeAddress(overrides.get(source));
-            if (host != null && !source.equals(host) && available(configured, source, host))
-                configured.put(source, FACTORIES.get(source).apply(new SiteAddress(source, host)));
-        }
-        adapters = Collections.unmodifiableMap(configured);
+        adapters = REGISTRY.bind(overrides);
     }
 
     public static String normalizeAddress(String input) { return SiteAddress.normalize(input); }
 
-    /** A host has a single parser even if another provider is disabled or moved. */
     public boolean acceptsAddress(String source, String input) {
-        String host = normalizeAddress(input);
-        return host != null && SITES.containsKey(source) && available(adapters, source, host);
-    }
-
-    private static boolean available(Map<String, SourceAdapter> configured, String source, String host) {
-        if (DEFAULTS.containsKey(host)) return host.equals(source);
-        for (SourceAdapter site : configured.values())
-            if (!source.equals(site.address().source) && host.equals(site.domain())) return false;
-        return true;
+        return REGISTRY.acceptsAddress(adapters, source, input);
     }
 
     public String address(String source) {
@@ -133,40 +98,37 @@ public final class Sources {
         return result.isEmpty() ? SITES : Collections.unmodifiableMap(result);
     }
 
+    /** Stable keys include retired sources. A configured mirror is never a storage key. */
+    public static boolean known(String source) { return REGISTRY.original(source) != null; }
+
     /** Library entries can outlive a source's availability in the catalog. */
     public static String name(String source) {
-        SourceAdapter site = DEFAULTS.get(source);
+        SourceAdapter site = REGISTRY.original(source);
         return site == null ? source : site.name();
     }
 
     public static boolean paged(String source) {
-        return SITES.containsKey(source) && DEFAULTS.get(source).paged();
+        return SITES.containsKey(source) && REGISTRY.original(source).paged();
     }
 
     public static boolean categoryYear(String source) {
-        SourceAdapter adapter = DEFAULTS.get(source);
+        SourceAdapter adapter = REGISTRY.original(source);
         return adapter != null && adapter.categoryYear();
     }
 
     public KodikEmbed kodikEmbed(Stream stream) {
-        return KodikEmbed.forStream(stream, address(TURKISH_TV));
+        SourceAdapter site = stream.web ? embedOwner(stream.referer) : null;
+        return site == null ? null : site.kodikEmbed(stream);
     }
 
     public String embedSelector(Stream stream) {
-        if (!stream.web) return "";
-        try {
-            return owner(stream.url).embedSelector(stream);
-        } catch (IOException unsupported) {
-            return "";
-        }
+        SourceAdapter site = stream.web ? embedOwner(stream.url) : null;
+        return site == null ? "" : site.embedSelector(stream);
     }
 
     public Stream embedded(String pageUrl, String frameUrl) {
-        try {
-            return owner(pageUrl).embedded(pageUrl, frameUrl);
-        } catch (IOException unsupported) {
-            return null;
-        }
+        SourceAdapter site = embedOwner(pageUrl);
+        return site == null ? null : site.embedded(pageUrl, frameUrl);
     }
 
     /** Validate an ordinary video.currentSrc from an approved player without making any requests. */

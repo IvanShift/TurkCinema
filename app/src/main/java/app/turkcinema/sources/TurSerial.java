@@ -6,7 +6,7 @@ import org.jsoup.nodes.Element;
 import okhttp3.HttpUrl;
 
 final class TurSerial extends DleSite {
-    TurSerial(SiteAddress address) { super(address, "TurSerial"); }
+    TurSerial(SiteAddress address) { super(address); }
 
     @Override String paginationRoot() { return "tureckie-serialy-online/"; }
     @Override String links(Document doc) { return ".short-item a.short-title[href]"; }

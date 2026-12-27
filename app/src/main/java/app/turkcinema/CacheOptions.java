@@ -21,7 +21,7 @@ final class CacheOptions {
     }
 
     private static SharedPreferences settings(Context context) {
-        return context.getSharedPreferences("settings", Context.MODE_PRIVATE);
+        return context.getSharedPreferences(Library.SETTINGS, Context.MODE_PRIVATE);
     }
 
     static CacheOptions read(Context context) { return from(settings(context).getAll()); }

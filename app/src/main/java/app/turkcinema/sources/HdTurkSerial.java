@@ -5,7 +5,7 @@ import org.jsoup.nodes.Document;
 import okhttp3.HttpUrl;
 
 final class HdTurkSerial extends DleSite {
-    HdTurkSerial(SiteAddress address) { super(address, "HD TurkSerial"); }
+    HdTurkSerial(SiteAddress address) { super(address); }
 
     @Override String links(Document doc) { return "a.th-in[href]"; }
 

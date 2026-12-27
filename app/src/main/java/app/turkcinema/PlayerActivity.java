@@ -2,24 +2,16 @@ package app.turkcinema;
 
 import android.app.Activity;
 import android.content.Intent;
-import android.graphics.Color;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
-import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
-import android.widget.FrameLayout;
-import android.widget.LinearLayout;
-import android.widget.TextView;
 import android.widget.Toast;
 
-import java.io.IOException;
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.concurrent.Future;
 
 import app.turkcinema.Models.Details;
 import app.turkcinema.Models.Episode;
@@ -27,14 +19,13 @@ import app.turkcinema.Models.Stream;
 import app.turkcinema.PlayerControls.Action;
 import app.turkcinema.sources.Sources;
 
-import static android.view.ViewGroup.LayoutParams.MATCH_PARENT;
-import static android.view.ViewGroup.LayoutParams.WRAP_CONTENT;
-
+/** Coordinates the episode lifecycle, stream choices and view callbacks on the main thread. */
 public final class PlayerActivity extends TvActivity {
-    private static final long WEB_BAR_TIMEOUT_MS = 3_800;
     private final Handler main = new Handler(Looper.getMainLooper());
-    private Future<?> lookup;
-    private int generation;
+    private final PlayerInput input = new PlayerInput();
+    private final PlayerTimeline progress = new PlayerTimeline();
+    private PlayerLookup lookup;
+    private PlayerScreen screen;
     private Details details;
     private PlayerPlan plan = new PlayerPlan(Collections.emptyList(), false);
     private PlayerPreferences preferences;
@@ -43,17 +34,8 @@ public final class PlayerActivity extends TvActivity {
     private PlayerRecovery recovery = new PlayerRecovery();
     private PlayerPlan originalWeb;
     private int index, restoreVariant, size, failureMessage;
-    private long position, duration, savedAt;
-    private boolean started, timeline, completed, failed, playing, consumedOk;
-    private PlayerNative nativeVideo;
-    private PlayerWeb embed;
-    private FrameLayout surface;
-    private TextView status;
-    private PlayerControls controls;
-    private PlayerOptions options;
-    private PlayerIntro intro;
-    private PlayerStartup startup;
-    private PlayerUpNext upNext;
+    private boolean started, failed;
+    private PlayerOutput output;
     private final PlaybackTiming sleep = new PlaybackTiming();
     private int step, cancelledFor = -1;
     private final Runnable sleepNow = () -> {
@@ -62,12 +44,6 @@ public final class PlayerActivity extends TvActivity {
             finish();
         }
     };
-    private View videoTap;
-    private LinearLayout touchBar;
-    private TextView touchOptions, touchRetry;
-    private boolean webReady, adPlaying;
-    private final Runnable showWebBar = () -> touchBar.setVisibility(View.VISIBLE);
-    private final Runnable hideWebBar = () -> touchBar.setVisibility(View.GONE);
 
     public static void open(Activity host, Details details, int episodeIndex, long positionMs) {
         host.startActivity(ShowVariants.forward(host.getIntent(), new Intent(host, PlayerActivity.class))
@@ -86,54 +62,15 @@ public final class PlayerActivity extends TvActivity {
         step = preferences.step();
         sleep.deadline = initial.getLong("sleep");
         cancelledFor = initial.getInt("cancelledFor", -1);
-        position = PlayerRules.resume(initial.getLong("position"), 0);
-        playing = initial.getBoolean("play", true);
+        progress.open(initial.getLong("position"), initial.getBoolean("play", true));
         size = initial.getInt("size");
         restoreVariant = initial.getInt("variant");
 
-        FrameLayout root = new FrameLayout(this);
-        root.setBackgroundColor(Color.BLACK);
-        surface = new FrameLayout(this);
-        root.addView(surface);
-        videoTap = new View(this);
-        videoTap.setOnClickListener(ignored -> tapVideo());
-        videoTap.setFocusable(false);
-        root.addView(videoTap);
-        status = ui.text("", 20, TvUi.TEXT, false);
-        status.setGravity(Gravity.CENTER);
-        status.setText(R.string.player_loading);
-        status.setMaxWidth((int) (getResources().getDisplayMetrics().widthPixels * 0.8));
-        root.addView(status, new FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER));
-        controls = new PlayerControls(this);
-        options = new PlayerOptions(this, controls, preferences, sleep, this::refreshOptions);
-        intro = new PlayerIntro(this, options, this::refreshOptions);
-        root.addView(controls, new FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM));
-        startup = new PlayerStartup(this, () -> {
-            intro.dismiss();
-            alternatives.manualLower();
-            fallback();
-        }, this::manualWeb);
-        root.addView(startup);
-        touchBar = ui.row();
-        touchBar.setPadding(ui.dp(24), ui.dp(16), ui.dp(24), 0);
-        touchBar.addView(touchButton(R.string.touch_player_back, this::finish));
-        // A wrap-content spacer can consume the full height of the player.
-        touchBar.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
-        touchRetry = touchButton(R.string.retry, this::retry);
-        touchBar.addView(touchRetry);
-        ui.gap(touchBar, 12);
-        touchOptions = touchButton(R.string.touch_player_options, controls::chooseOption);
-        touchBar.addView(touchOptions);
-        upNext = new PlayerUpNext(this, () -> advance(true), () -> {
-            cancelledFor = index;
-            upNext.show(0);
-        });
-        root.addView(upNext.panel);
-        root.addView(intro.prompt.panel);
-        root.addView(touchBar, new FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.TOP));
-        root.addView(options.picker.layer);
+        lookup = new PlayerLookup(app.io, main::post, this::canDeliver);
+        screen = new PlayerScreen(this, main, preferences, sleep);
+        output = new PlayerOutput(this, screen, progress, preferences, main);
         updateTouch();
-        setContentView(root);
+        setContentView(screen.root);
         PlayerSession.load(this, getIntent().getStringExtra("session"), result -> runOnUiThread(() -> {
             if (isDestroyed() || isFinishing()) return;
             if (result == null || index < 0 || index >= result.episodes.size()) {
@@ -142,7 +79,7 @@ public final class PlayerActivity extends TvActivity {
                 return;
             }
             details = result;
-            intro.enter(details.show, episode(), state == null && position == 0);
+            screen.intro.enter(details.show, episode(), state == null && progress.position() == 0);
             if (started && !isFinishing()) openEpisode();
         }));
     }
@@ -150,7 +87,7 @@ public final class PlayerActivity extends TvActivity {
     @Override protected void onStart() {
         super.onStart();
         started = true;
-        if (completed || sleep.expired(SystemClock.elapsedRealtime(), false)) finish();
+        if (progress.completed() || sleep.expired(SystemClock.elapsedRealtime(), false)) finish();
         else {
             connection.start();
             armSleep();
@@ -158,13 +95,15 @@ public final class PlayerActivity extends TvActivity {
         }
     }
 
+    boolean canDeliver() { return started && !isFinishing() && !isDestroyed(); }
+
     @Override protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
         out.putInt("episode", index);
         out.putLong("sleep", sleep.deadline);
         out.putInt("cancelledFor", cancelledFor);
-        out.putLong("position", completed ? 0 : position);
-        out.putBoolean("play", playing);
+        out.putLong("position", progress.completed() ? 0 : progress.position());
+        out.putBoolean("play", progress.playing());
         out.putInt("size", size);
         out.putInt("variant", alternate() ? 0 : plan.size() == 0 ? restoreVariant : plan.index());
     }
@@ -172,9 +111,9 @@ public final class PlayerActivity extends TvActivity {
     @Override protected void onStop() {
         started = false;
         connection.stop();
-        intro.dismiss();
+        screen.intro.dismiss();
         main.removeCallbacks(sleepNow);
-        cancelLookup();
+        lookup.cancel();
         if (plan.size() > 0) restoreVariant = alternate() ? 0 : plan.index();
         if (alternatives != null) alternatives.cancel();
         save();
@@ -183,12 +122,6 @@ public final class PlayerActivity extends TvActivity {
     }
 
     private Episode episode() { return details.episodes.get(index); }
-
-    private void cancelLookup() {
-        generation++;
-        if (lookup != null) lookup.cancel(true);
-        lookup = null;
-    }
 
     private void openEpisode() {
         boolean refresh = failed || recovery.waiting();
@@ -199,9 +132,9 @@ public final class PlayerActivity extends TvActivity {
         originalWeb = null;
         release();
         plan = new PlayerPlan(Collections.emptyList(), false);
-        completed = failed = false;
-        status.setVisibility(View.VISIBLE);
-        status.setText(R.string.player_loading);
+        failed = false;
+        screen.status.setVisibility(View.VISIBLE);
+        screen.status.setText(R.string.player_loading);
         updateTouch();
         if (!waitForNetwork(false)) resolve(null, refresh);
     }
@@ -209,38 +142,32 @@ public final class PlayerActivity extends TvActivity {
     private void resolve(Stream frame, boolean refresh) {
         Episode episode = alternatives.selectedEpisode();
         Models.Show show = alternatives.selectedShow();
-        int request = ++generation;
-        lookup = app.io.submit(() -> {
-            try {
-                List<Stream> result = frame != null ? app.sources.resolveEmbed(frame)
-                        : refresh ? PlayerRecovery.refresh(app.sources, show, episode) : app.sources.resolve(episode);
-                runOnUiThread(() -> {
-                    if (request != generation) return;
-                    if (!alternate() && frame == null && result.size() == 1
-                            && !app.sources.embedSelector(result.get(0)).isEmpty()) {
-                        // This page only locates an iframe. Never offer it as a playable variant.
-                        startPlayer(result.get(0), true);
-                        return;
-                    }
-                    String choice = preferences.preferred();
-                    PlayerPlan previous = plan;
-                    plan = new PlayerPlan(result, PlayerPreferences.WEB.equals(choice), preferences.quality());
-                    if (plan.size() == 0) {
-                        tryAlternative(R.string.player_not_found);
-                        return;
-                    }
-                    if (refresh && previous.size() > 0) plan.restore(previous);
-                    else plan.select(restoreVariant);
-                    restoreVariant = 0;
-                    startPreferred();
-                });
-            } catch (IOException | RuntimeException failure) {
-                runOnUiThread(() -> {
-                    if (request != generation || waitForNetwork(PlayerRecovery.transportFailure(failure))) return;
-                    tryAlternative(Sources.accessDenied(failure) ? R.string.player_access_denied : R.string.player_failed);
-                });
-            }
+        Sources sources = app.sources;
+        lookup.submit(() -> {
+            if (frame != null) return sources.resolveEmbed(frame);
+            return refresh ? PlayerRecovery.refresh(sources, show, episode) : sources.resolve(episode);
+        }, streams -> resolved(streams, frame == null, refresh), failure -> {
+            if (waitForNetwork(PlayerRecovery.transportFailure(failure))) return;
+            tryAlternative(Sources.accessDenied(failure) ? R.string.player_access_denied : R.string.player_failed);
         });
+    }
+
+    private void resolved(List<Stream> streams, boolean initial, boolean refresh) {
+        if (!alternate() && initial && streams.size() == 1 && !app.sources.embedSelector(streams.get(0)).isEmpty()) {
+            // This page only locates an iframe. Never offer it as a playable variant.
+            startPlayer(streams.get(0), true);
+            return;
+        }
+        PlayerPlan previous = plan;
+        plan = new PlayerPlan(streams, PlayerPreferences.WEB.equals(preferences.preferred()), preferences.quality());
+        if (plan.size() == 0) {
+            tryAlternative(R.string.player_not_found);
+            return;
+        }
+        if (refresh && previous.size() > 0) plan.restore(previous);
+        else plan.select(restoreVariant);
+        restoreVariant = 0;
+        startPreferred();
     }
 
     private void startPreferred() {
@@ -259,8 +186,14 @@ public final class PlayerActivity extends TvActivity {
 
     private boolean alternate() { return alternatives != null && alternatives.active(); }
 
-    private void manualWeb() {
-        intro.dismiss();
+    void manualLower() {
+        screen.intro.dismiss();
+        alternatives.manualLower();
+        fallback();
+    }
+
+    void manualWeb() {
+        screen.intro.dismiss();
         alternatives.manualWeb();
         if (alternate() && originalWeb != null) {
             plan = originalWeb;
@@ -275,8 +208,8 @@ public final class PlayerActivity extends TvActivity {
         if (!alternate() && plan.size() > 0 && plan.web()) originalWeb = plan;
         release();
         alternatives.next(name -> {
-            status.setVisibility(View.VISIBLE);
-            status.setText(getString(R.string.route_loading, name));
+            screen.status.setVisibility(View.VISIBLE);
+            screen.status.setText(getString(R.string.route_loading, name));
             updateTouch();
         }, streams -> {
             plan = new PlayerPlan(streams, false, preferences.quality());
@@ -298,7 +231,7 @@ public final class PlayerActivity extends TvActivity {
     }
 
     private boolean promptForMedia3() {
-        return embed != null && embed.needsPlayButton() && plan.acceptsDiscovery()
+        return output.needsPlayButton() && plan.acceptsDiscovery()
                 && PlayerPreferences.MEDIA3.equals(preferences.preferred());
     }
 
@@ -310,188 +243,112 @@ public final class PlayerActivity extends TvActivity {
         }
         // Wait for WebKit before creating the WebView, including hidden discovery pages.
         if (web && !app.webProxy.ready()) {
-            int request = generation;
+            int request = lookup.generation();
             if (!app.webProxy.whenReady(ok -> {
-                if (request != generation || !started || isFinishing() || isDestroyed()) return;
+                if (request != lookup.generation() || !canDeliver()) return;
                 if (ok && app.webProxy.ready()) startPlayer(stream, true);
                 else webUnavailable();
             })) webUnavailable();
             return;
         }
-        status.setVisibility(web ? View.VISIBLE : View.GONE);
+        screen.status.setVisibility(web ? View.VISIBLE : View.GONE);
         boolean resolving = !app.sources.embedSelector(stream).isEmpty();
         String engine = getString(web ? R.string.pref_web : R.string.pref_media3);
-        status.setText(resolving ? getString(R.string.player_loading) : getString(R.string.player_starting, engine));
-        controls.episode(details.show.title, episodeSubtitle(engine));
+        screen.status.setText(resolving ? getString(R.string.player_loading) : getString(R.string.player_starting, engine));
+        screen.controls.episode(details.show.title, episodeSubtitle(engine));
         refreshOptions();
-        surface.setKeepScreenOn(playing);
         try {
-            if (web) {
-                embed = new PlayerWeb(this, surface, stream, position, playing, preferences.skipAds(), new PlayerWeb.Listener() {
-                    @Override public void found(Stream frame) {
-                        release();
-                        status.setText(R.string.player_resolving);
-                        resolve(frame, false);
-                    }
-                    @Override public void loaded() {
-                        webReady = true;
-                        status.setVisibility(View.GONE);
-                        if (!timeline) {
-                            if (promptForMedia3()) {
-                                controls.subtitle(episodeSubtitle(getString(R.string.startup_discovery)));
-                            }
-                            // Some ad pods span two spots before the first episode frame.
-                            armTimeout(90_000);
-                            refreshOptions();
-                            controls.reveal();
-                        }
-                    }
-                    @Override public void ad() {
-                        adPlaying = true;
-                        options.close();
-                        intro.dismiss();
-                        upNext.show(0);
-                        controls.dismiss();
-                        if (!timeline) armTimeout(120_000);
-                    }
-                    @Override public void nested() { main.removeCallbacks(timeout); }
-                    @Override public boolean direct(Stream media) {
-                        if (timeline || !plan.acceptsDiscovery()) return false;
-                        release();
-                        plan = plan.withDirect(media);
-                        startPreferred();
-                        return true;
-                    }
-                    @Override public void failed(boolean denied) {
-                        fallback(denied ? R.string.player_access_denied : R.string.player_failed);
-                    }
-                    @Override public void video(long t, long d, boolean active, boolean ended) {
-                        sample(t, d, active, ended);
-                    }
-                });
-                if (promptForMedia3()) status.setText(R.string.player_loading);
-            } else {
-                alternatives.attempt(stream);
-                nativeVideo = new PlayerNative(this, surface, stream, position, playing, preferences, this::tracksChanged);
-                nativeVideo.speed(options.speed());
-                nativeVideo.resize(size);
-            }
+            if (!web) alternatives.attempt(stream);
+            output.open(stream, web, size);
         } catch (RuntimeException unavailable) {
             fallback();
             return;
         }
         if (web) {
-            armTimeout(resolving ? 20_000 : 35_000);
+            if (promptForMedia3()) screen.status.setText(R.string.player_loading);
             updateTouch();
         } else showStartup();
-        main.post(tick);
+    }
+
+    void resolveFrame(Stream frame) {
+        release();
+        screen.status.setText(R.string.player_resolving);
+        resolve(frame, false);
+    }
+
+    boolean useDirect(Stream media) {
+        if (progress.confirmed() || !plan.acceptsDiscovery()) return false;
+        release();
+        plan = plan.withDirect(media);
+        startPreferred();
+        return true;
+    }
+
+    void webLoaded() {
+        if (promptForMedia3()) screen.controls.subtitle(episodeSubtitle(getString(R.string.startup_discovery)));
+        refreshOptions();
+        screen.controls.reveal();
+    }
+
+    void nativeFailure(boolean transport, boolean stale) {
+        if (waitForNetwork(transport)) return;
+        if ((stale || transport && progress.confirmed()) && recovery.renew()) refreshEpisode();
+        else fallback();
     }
 
     private void webUnavailable() {
         recover(R.string.proxy_web_unavailable, true);
     }
 
-    private String startingQuality() {
-        String track = nativeVideo.qualityLabel();
-        if (track != null) return track;
-        String label = plan.stream().label;
-        return PlayerQuality.fixed(label) ? label : null;
-    }
-
-    private String lowerQuality() {
-        String track = nativeVideo.lowerLabel();
-        return track != null ? track : plan.lowerLabel();
-    }
-
     private void showStartup() {
-        timeline = false;
-        status.setVisibility(View.GONE);
-        controls.dismiss();
-        if (!playing) {
-            main.removeCallbacks(timeout);
-            startup.hide();
-            showPlayPrompt();
-            status.setVisibility(View.VISIBLE);
+        progress.unbind();
+        screen.status.setVisibility(View.GONE);
+        screen.controls.dismiss();
+        if (!progress.playing()) {
+            output.clearTimeout();
+            screen.startup.hide();
+            screen.showPlayPrompt();
+            screen.status.setVisibility(View.VISIBLE);
             updateTouch();
             return;
         }
         String episode = getString(R.string.player_season, episode().season, episode().number);
         if (alternate()) episode += "  ·  " + alternatives.name();
-        startup.otherSource(alternatives.available());
+        screen.startup.otherSource(alternatives.available());
         long timeoutMs = preferences.timeout() * 1000L;
-        startup.show(details.show.title + "  ·  " + episode, startingQuality(), lowerQuality(),
-                plan, timeoutMs);
+        screen.startup.show(details.show.title + "  ·  " + episode, output.media(), plan, timeoutMs);
         updateTouch();
-        armTimeout(timeoutMs);
+        output.armTimeout(timeoutMs);
     }
 
-    private void tracksChanged() {
-        if (nativeVideo == null) return;
-        if (!timeline && playing) startup.choices(startingQuality(), lowerQuality(), plan);
+    void tracksChanged() {
+        if (output.media() == null) return;
+        if (!progress.confirmed() && progress.playing()) screen.startup.choices(output.media(), plan);
         // Provider labels describe requests. The decoder reports what is actually playing.
-        String size = nativeVideo.dimensions();
-        if (!size.isEmpty()) controls.subtitle(episodeSubtitle(getString(R.string.pref_media3) + "  ·  " + size));
+        String size = output.media().dimensions();
+        if (!size.isEmpty()) screen.controls.subtitle(episodeSubtitle(getString(R.string.pref_media3) + "  ·  " + size));
         refreshOptions();
     }
 
-    private void armTimeout(long delay) {
-        main.removeCallbacks(timeout);
-        main.postDelayed(timeout, delay);
-    }
-
-    private final Runnable timeout = () -> {
-        // A frame can arrive between the last half-second poll and the deadline.
-        if (nativeVideo != null && (!playing || nativeVideo.ready() || nativeVideo.ended())) return;
-        fallback();
-    };
-    private final Runnable tick = new Runnable() {
-        @Override public void run() {
-            main.postDelayed(this, 500);
-            if (embed != null) embed.poll();
-            if (nativeVideo == null) return;
-            if (nativeVideo.failed()) {
-                boolean transport = nativeVideo.transportFailed();
-                if (waitForNetwork(transport)) return;
-                if ((nativeVideo.staleLink() || transport && timeline) && recovery.renew()) refreshEpisode();
-                else fallback();
-            } else if (nativeVideo.ready() || nativeVideo.ended() || timeline) {
-                sample(nativeVideo.position(), nativeVideo.duration(), nativeVideo.playing(), nativeVideo.ended());
-            }
-        }
-    };
-
     private void release() {
-        options.close();
-        intro.release();
-        upNext.show(0);
-        startup.hide();
-        main.removeCallbacks(tick);
-        main.removeCallbacks(timeout);
-        surface.setKeepScreenOn(false);
-        if (nativeVideo != null) nativeVideo.release();
-        if (embed != null) embed.release();
-        nativeVideo = null;
-        embed = null;
-        timeline = webReady = adPlaying = false;
-        controls.dismiss();
+        screen.options.close();
+        screen.intro.release();
+        screen.upNext.show(0);
+        screen.startup.hide();
+        output.release();
+        screen.controls.dismiss();
     }
 
     private void fallback() {
         fallback(R.string.player_failed);
     }
 
-    private void fallback(int failureMessage) {
+    void fallback(int failureMessage) {
         if (waitForNetwork(false)) return;
         save();
-        if (nativeVideo != null) {
-            try {
-                if (nativeVideo.retryLower()) {
-                    showStartup();
-                    return;
-                }
-            } catch (RuntimeException unavailable) {
-                // A failed decoder may require a fresh player for the next URL.
-            }
+        if (output.retryLower()) {
+            showStartup();
+            return;
         }
         alternatives.result(false, 0);
         recover(failureMessage, false);
@@ -510,26 +367,12 @@ public final class PlayerActivity extends TvActivity {
         Diagnostics.session.record(message == R.string.player_access_denied ? Diagnostics.Failure.DENIED
                 : message == R.string.proxy_web_unavailable ? Diagnostics.Failure.WEB_PROXY
                 : message == R.string.player_not_found ? Diagnostics.Failure.NO_STREAM
-                : Diagnostics.playback(nativeVideo != null, embed != null));
+                : Diagnostics.playback(output.media() != null, output.web()));
         release();
         failed = true;
         failureMessage = message;
         refreshOptions();
-        showFailure();
-    }
-
-    private void showFailure() {
-        status.setVisibility(View.VISIBLE);
-        if (touchMode()) {
-            status.setText(failureMessage);
-            return;
-        }
-        List<String> hints = new ArrayList<>();
-        hints.add(getString(R.string.player_retry));
-        if (plan.playerCount() > 1) hints.add(getString(R.string.player_retry_stream));
-        if (hasNext()) hints.add(getString(R.string.player_retry_next));
-        if (externalUrl() != null) hints.add(getString(R.string.player_external_hint));
-        status.setText(getString(R.string.player_error, getString(failureMessage), String.join("\n", hints)));
+        screen.failure(failureMessage, plan, hasNext());
     }
 
     /** Never spend a provider retry, switch engines or penalize a source during a local outage. */
@@ -537,77 +380,64 @@ public final class PlayerActivity extends TvActivity {
         if (recovery.waiting()) return true;
         if (recovery.signal(connection.link(), transportFailed) != PlayerRecovery.Action.WAIT) return false;
         save();
-        cancelLookup();
+        lookup.cancel();
         alternatives.interrupt();
         release();
-        showOffline();
+        screen.offline(details.show.title, episode(), progress.position());
         updateTouch();
         return true;
     }
 
-    private void showOffline() {
-        String message = getString(R.string.player_offline, details.show.title,
-                getString(R.string.player_season, episode().season, episode().number), PlayerRules.time(position));
-        status.setText(touchMode() ? message : getString(R.string.player_error, message, getString(R.string.player_retry)));
-        status.setVisibility(View.VISIBLE);
-    }
-
     private void connectionChanged() {
-        if (!started || isFinishing() || alternatives == null || failed || completed) return;
+        if (!started || isFinishing() || alternatives == null || failed || progress.completed()) return;
         if (!recovery.waiting()) waitForNetwork(false);
         else if (recovery.signal(connection.link(), false) == PlayerRecovery.Action.REOPEN) refreshEpisode();
     }
 
     private void refreshEpisode() {
-        intro.dismiss();
+        screen.intro.dismiss();
         // Keep the last confirmed position and play intent, including a manual pause.
         save();
         release();
-        status.setVisibility(View.VISIBLE);
-        status.setText(R.string.player_reconnecting);
+        screen.status.setVisibility(View.VISIBLE);
+        screen.status.setText(R.string.player_reconnecting);
         updateTouch();
         resolve(null, true);
     }
 
-    private void sample(long time, long length, boolean active, boolean ended) {
-        if (completed) return;
-        // Keep the original bookmark and try the remaining variants before recording progress.
-        if (!timeline && PlayerRules.failedStart(position, length, ended)) {
+    void sample(long time, long length, boolean active, boolean ended) {
+        PlayerTimeline.Change change = progress.sample(time, length, active, ended);
+        if (change == PlayerTimeline.Change.IGNORE) return;
+        if (change == PlayerTimeline.Change.REJECT) {
             fallback();
             return;
         }
-        boolean reveal = !timeline || playing != active || ended || adPlaying;
-        adPlaying = false;
-        if (!timeline) {
-            timeline = true;
-            intro.bind(nativeVideo, plan.size() == 0 ? null : plan.stream(), alternate());
-            if (nativeVideo != null) alternatives.result(true, nativeVideo.renderedHeight());
-            startup.hide();
-            main.removeCallbacks(timeout);
-            status.setVisibility(View.GONE);
-            if (embed != null) embed.resize(size);
+        boolean reveal = change != PlayerTimeline.Change.STEADY;
+        if (change == PlayerTimeline.Change.FIRST) {
+            screen.intro.bind(output.media(), plan.size() == 0 ? null : plan.stream(), alternate());
+            if (output.media() != null) alternatives.result(true, output.media().renderedHeight());
+            screen.startup.hide();
+            output.firstFrame(size);
+            screen.status.setVisibility(View.GONE);
             refreshOptions();
         }
-        position = time;
-        duration = length;
-        completed = ended;
-        playing = active && !ended;
-        recovery.sample(SystemClock.elapsedRealtime(), position, playing);
-        surface.setKeepScreenOn(playing);
-        if (reveal || SystemClock.elapsedRealtime() - savedAt >= 5000 && playing) save();
-        if (sleep.expired(SystemClock.elapsedRealtime(), ended)) {
+        long now = SystemClock.elapsedRealtime();
+        recovery.sample(now, progress.position(), progress.playing());
+        screen.surface.setKeepScreenOn(progress.playing());
+        if (reveal || progress.saveDue(now)) save();
+        if (sleep.expired(now, ended)) {
             sleepNow.run();
             return;
         }
         if (ended) {
-            options.close();
+            screen.options.close();
             if (advance(autoplayEnabled())) return;
         }
-        intro.update(playing && !controls.inMenu() && !controls.scrubbing());
+        screen.intro.update(progress.playing() && !screen.controls.inMenu() && !screen.controls.scrubbing());
         updateCountdown();
-        if (reveal || controls.getVisibility() == View.VISIBLE) {
-            controls.update(position, duration, playing, completed);
-            if (reveal) controls.reveal();
+        if (reveal || screen.controls.getVisibility() == View.VISIBLE) {
+            screen.controls.update(progress);
+            if (reveal) screen.controls.reveal();
         }
     }
 
@@ -616,11 +446,11 @@ public final class PlayerActivity extends TvActivity {
     }
 
     private void updateCountdown() {
-        long left = PlaybackTiming.remaining(position, duration, playbackSpeed());
+        long left = PlaybackTiming.remaining(progress.position(), progress.duration(), playbackSpeed());
         int seconds = PlaybackTiming.countdown(left);
-        boolean visible = seconds > 0 && timeline && !adPlaying && playing && !controls.inMenu()
+        boolean visible = seconds > 0 && progress.confirmed() && !progress.inAd() && progress.playing() && !screen.controls.inMenu()
                 && sleep.beforeDeadline(SystemClock.elapsedRealtime(), left) && autoplayEnabled() && hasNext();
-        upNext.show(visible ? seconds : 0);
+        screen.upNext.show(visible ? seconds : 0);
     }
 
     private void armSleep() {
@@ -629,13 +459,20 @@ public final class PlayerActivity extends TvActivity {
             main.postDelayed(sleepNow, Math.max(0, sleep.deadline - SystemClock.elapsedRealtime()));
     }
 
-    int playbackSpeed() { return nativeVideo == null ? 100 : options.speed(); }
+    int playbackSpeed() { return output.media() == null ? 100 : screen.options.speed(); }
     int seekStep() { return step; }
 
     private void save() {
-        if (!timeline) return;
-        library.saveProgress(details, index, position, duration, completed);
-        savedAt = SystemClock.elapsedRealtime();
+        if (!progress.confirmed()) return;
+        library.saveProgress(details, index, progress.position(), progress.duration(), progress.completed());
+        progress.saved(SystemClock.elapsedRealtime());
+    }
+
+    void advanceNow() { advance(true); }
+
+    void cancelNext() {
+        cancelledFor = index;
+        screen.upNext.show(0);
     }
 
     private boolean advance(boolean enabled) {
@@ -643,32 +480,27 @@ public final class PlayerActivity extends TvActivity {
         int next = details.nextIndex(index);
         if (next < 0) {
             // A manual press must keep the current time, not mark the episode complete.
-            if (!completed) save();
+            if (!progress.completed()) save();
             Toast.makeText(this, R.string.last_available, Toast.LENGTH_LONG).show();
             finish();
             return true;
         }
         if (!PlayerRules.advance(enabled, next)) return false;
-        if (!completed) save();
+        if (!progress.completed()) save();
         index = next;
-        position = library.position(details.show, episode());
-        intro.enter(details.show, episode(), position == 0);
-        duration = restoreVariant = 0;
-        playing = true;
+        progress.open(library.position(details.show, episode()), true);
+        screen.intro.enter(details.show, episode(), progress.position() == 0);
+        restoreVariant = 0;
         openEpisode();
         return true;
     }
 
-    private String externalUrl() { return plan.externalUrl(); }
     private boolean hasNext() { return details.nextIndex(index) >= 0; }
 
     private void switchVariant(int chosen) {
-        intro.dismiss();
+        screen.intro.dismiss();
         save();
-        if (completed) {
-            completed = false;
-            position = 0;
-        }
+        if (progress.completed()) progress.open(0, false);
         failed = false;
         plan.select(chosen);
         if (plan.web()) {
@@ -678,98 +510,69 @@ public final class PlayerActivity extends TvActivity {
         } else startVariant();
     }
 
-    private void refreshOptions() {
-        options.render(nativeVideo, plan, size, timeline, intro.label());
+    void refreshOptions() {
+        screen.options.render(output.media(), plan, size, progress.confirmed(), screen.intro.label());
         updateTouch();
     }
 
     private void activate(Action action) {
         if (action == null) return;
         switch (action) {
-            case QUALITY -> options.chooseQuality(nativeVideo, plan, value -> {
-                position = nativeVideo.position();
+            case QUALITY -> screen.options.chooseQuality(output.media(), plan, value -> {
+                progress.seek(output.media().position());
                 switchVariant(value);
             });
-            case SPEED -> options.chooseSpeed(nativeVideo);
-            case AUDIO, CAPTIONS -> options.chooseTrack(nativeVideo, action == Action.CAPTIONS);
-            case SLEEP -> options.chooseSleep(() -> {
+            case SPEED -> screen.options.chooseSpeed(output.media());
+            case AUDIO, CAPTIONS -> screen.options.chooseTrack(output.media(), action == Action.CAPTIONS);
+            case SLEEP -> screen.options.chooseSleep(() -> {
                 armSleep();
                 updateCountdown();
             });
-            case INTRO -> intro.choose();
+            case INTRO -> screen.intro.choose();
             case SIZE -> {
                 size = (size + 1) % PlayerOptions.SIZES.length;
-                if (nativeVideo != null) nativeVideo.resize(size);
-                if (embed != null) embed.resize(size);
+                output.resize(size);
                 refreshOptions();
             }
             case STREAM -> switchVariant(plan.nextPlayer());
-            case NEXT -> advance(true);
+            case NEXT -> advanceNow();
             case EXTERNAL -> openExternal();
         }
     }
 
     private void openExternal() {
-        options.external(externalUrl(), () -> {
-            if (controls.inMenu()) controls.toggleMenu();
+        screen.options.external(plan.externalUrl(), () -> {
+            if (screen.controls.inMenu()) screen.controls.toggleMenu();
             setPlaying(false);
         });
     }
 
     private void setPlaying(boolean play) {
-        if (!play) intro.dismiss();
-        if (completed && play) {
-            completed = false;
-            position = 0;
+        if (!play) screen.intro.dismiss();
+        if (progress.completed() && play) {
+            progress.open(0, true);
             openEpisode();
         }
-        playing = play;
-        surface.setKeepScreenOn(play);
-        if (nativeVideo != null) {
-            nativeVideo.setPlaying(play);
-            if (!timeline || play && nativeVideo.waitingForFrame()) showStartup();
-        }
-        if (embed != null) embed.setPlaying(play);
+        if (output.play(play)) showStartup();
         if (!play) save();
     }
 
-    private TextView touchButton(int label, Runnable action) {
-        TextView button = ui.button(getString(label), action);
-        button.setMinHeight(ui.dp(48));
-        button.setFocusable(false);
-        return button;
-    }
-
-    private void showPlayPrompt() {
-        status.setText(touchMode() ? getString(R.string.touch_play_prompt)
-                : getString(R.string.player_play_action, getString(R.string.player_play)));
-    }
-
     @Override protected void onInputModeChanged() {
-        if (controls == null) return;
-        controls.inputMode();
-        startup.inputMode();
-        intro.prompt.drawChoices();
-        upNext.drawChoices();
-        if (recovery.waiting()) showOffline();
-        if (failed) showFailure();
-        if (nativeVideo != null && !playing && !timeline) showPlayPrompt();
-        if (timeline) controls.update(position, duration, playing, completed);
-        if (controls.getVisibility() == View.VISIBLE) controls.reveal();
+        if (screen == null) return;
+        screen.controls.inputMode();
+        screen.startup.inputMode();
+        screen.intro.prompt.drawChoices();
+        screen.upNext.drawChoices();
+        if (recovery.waiting()) screen.offline(details.show.title, episode(), progress.position());
+        if (failed) screen.failure(failureMessage, plan, hasNext());
+        if (output.media() != null && !progress.playing() && !progress.confirmed()) screen.showPlayPrompt();
+        screen.controls.update(progress);
+        if (screen.controls.getVisibility() == View.VISIBLE) screen.controls.reveal();
         else updateTouch();
     }
 
-    private boolean webPoster() {
-        return webReady && embed != null && embed.needsPlayButton() && !embed.nestedControls();
-    }
-
-    static boolean webGestures(boolean webReady, boolean timeline, boolean poster, boolean adPlaying) {
-        // The app handles the first poster tap. Cross-origin players own the gestures that follow.
-        return webReady && (adPlaying || !timeline && !poster);
-    }
-
     private boolean webGestures() {
-        return webGestures(webReady, timeline, webPoster(), adPlaying);
+        return PlayerScreen.webGestures(output.webReady(), progress.confirmed(), output.webPoster(), progress.inAd());
     }
 
     @Override protected void onPointerDown() {
@@ -777,172 +580,121 @@ public final class PlayerActivity extends TvActivity {
     }
 
     void updateTouch() {
-        boolean touch = touchMode();
-        boolean web = webGestures();
-        // Updating the UI on release, errors and mode switches invalidates both pending callbacks.
-        main.removeCallbacks(showWebBar);
-        main.removeCallbacks(hideWebBar);
-        if (touch && web) {
-            // Let WebView receive this down event before revealing buttons underneath the finger.
-            if (touchBar.getVisibility() != View.VISIBLE) main.post(showWebBar);
-            main.postDelayed(hideWebBar, WEB_BAR_TIMEOUT_MS);
-        } else {
-            boolean show = touch && (!timeline || controls.getVisibility() == View.VISIBLE);
-            touchBar.setVisibility(show ? View.VISIBLE : View.GONE);
-        }
-        touchRetry.setVisibility(failed || recovery.waiting() ? View.VISIBLE : View.GONE);
-        boolean hasOptions = (timeline || webReady || failed) && controls.selected() != null;
-        touchOptions.setVisibility(hasOptions ? View.VISIBLE : View.GONE);
-        // Keep the tap surface measured. Auto can switch modes during the first down event.
-        videoTap.setVisibility(touch && !web ? View.VISIBLE : View.INVISIBLE);
-        videoTap.setContentDescription(getString(timeline ? R.string.controls : R.string.touch_play_prompt));
+        screen.touch(progress.confirmed(), webGestures(), output.webReady(), failed, recovery.waiting());
     }
 
-    private void tapVideo() {
-        if (!touchMode() || adPlaying) return;
-        if (timeline) {
-            if (controls.getVisibility() == View.VISIBLE) controls.dismiss();
-            else {
-                controls.update(position, duration, playing, completed);
-                controls.reveal();
-            }
-        } else if (webPoster()) {
-            embed.requestPlay();
+    void tapVideo() {
+        if (!touchMode() || progress.inAd()) return;
+        if (progress.confirmed()) {
+            if (screen.controls.getVisibility() == View.VISIBLE) screen.controls.dismiss();
+            else showControls();
+        } else if (output.webPoster()) {
+            output.requestPlay();
             updateTouch();
-        } else if (!playing && nativeVideo != null) setPlaying(true);
+        } else if (!progress.playing() && output.media() != null) setPlaying(true);
     }
 
     void chooseOption(List<String> labels, List<Action> actions) {
-        intro.dismiss();
-        int request = generation;
+        screen.intro.dismiss();
+        int request = lookup.generation();
         int variant = plan.index();
-        options.choose(getString(R.string.touch_player_options), labels, -1, selected -> {
-            if (request != generation || variant != plan.index()) return;
+        screen.options.choose(getString(R.string.touch_player_options), labels, -1, selected -> {
+            if (request != lookup.generation() || variant != plan.index()) return;
             activate(actions.get(selected));
         });
     }
 
-    private void retry() {
+    void retry() {
         if (recovery.waiting()) {
             if (recovery.retry(connection.link()) == PlayerRecovery.Action.REOPEN) refreshEpisode();
             return;
         }
         if (!failed) return;
-        intro.dismiss();
+        screen.intro.dismiss();
         restoreVariant = 0;
-        playing = true;
+        progress.play(true);
         openEpisode();
     }
 
     void togglePlayback() {
-        if (timeline) {
-            setPlaying(!playing);
+        if (progress.confirmed()) {
+            setPlaying(!progress.playing());
             showControls();
         }
     }
 
     void seek(long target) {
-        if (!timeline || completed || target < 0) return;
-        intro.dismiss();
-        position = target;
-        if (nativeVideo != null) nativeVideo.seek(position);
-        if (embed != null) embed.seek(position);
+        if (!progress.confirmed() || progress.completed() || target < 0) return;
+        screen.intro.dismiss();
+        progress.seek(target);
+        output.seek(target);
         showControls();
     }
 
     void jump(int direction, int repeat) {
-        seek(PlayerRules.seek(position, duration, direction, repeat, step));
+        seek(PlayerRules.seek(progress.position(), progress.duration(), direction, repeat, step));
     }
 
     private void showControls() {
-        if (timeline) controls.update(position, duration, playing, completed);
-        controls.reveal();
+        screen.controls.update(progress);
+        screen.controls.reveal();
+    }
+
+    private PlayerInput.Mode inputMode() {
+        if (recovery.waiting()) return PlayerInput.Mode.OFFLINE;
+        if (failed) return PlayerInput.Mode.FAILED;
+        return output.mode();
+    }
+
+    private void requestStart(KeyEvent event) {
+        if (!progress.playing() && output.media() != null) setPlaying(true);
+        else progress.play(true);
+        boolean accepted = output.requestPlay();
+        input.started(accepted);
+        updateTouch();
+        if (!accepted) output.key(event);
+        else if (screen.status.getVisibility() == View.VISIBLE) screen.status.setText(R.string.player_requested);
     }
 
     @Override protected boolean handleKeyEvent(KeyEvent event) {
-        if (options != null && options.picker.visible()) {
-            return options.picker.handle(event) || super.handleKeyEvent(event);
-        }
-        if (startup != null && startup.handle(event)) return true;
-        if (upNext != null && upNext.handle(event)) return true;
-        if (intro != null && intro.prompt.handle(event)) return true;
-        boolean raw = embed != null && !embed.resolving() && !timeline;
-        PlayerRemote key = PlayerRemote.resolve(event.getKeyCode(), !recovery.waiting() && controls.inMenu(), raw,
-                !failed && controls.selected() != null);
-        if (key == PlayerRemote.SYSTEM) return super.handleKeyEvent(event);
-        if (recovery.waiting()) {
-            if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
-                if (key == PlayerRemote.PAUSE) playing = false;
-                if (key == PlayerRemote.TOGGLE_PLAY || key == PlayerRemote.PLAY) retry();
-            }
-            return true;
-        }
-        // Repeated OK before the timeline exists means "start", never "toggle" or "reload".
-        boolean ok = PlayerRemote.resolve(event.getKeyCode(), false, false, false) == PlayerRemote.TOGGLE_PLAY;
-        if (ok && event.getAction() == KeyEvent.ACTION_UP && consumedOk) {
-            consumedOk = false;
-            return true;
-        }
-        if (raw && embed.nestedControls() && !controls.inMenu()
-                && (key == PlayerRemote.PLAY || key == PlayerRemote.PAUSE || key == PlayerRemote.TOGGLE_PLAY)) {
-            embed.key(event);
-            return true;
-        }
-        if (!timeline && nativeVideo != null && key == PlayerRemote.PAUSE) {
-            if (event.getAction() == KeyEvent.ACTION_DOWN) setPlaying(false);
-            return true;
-        }
-        if (!timeline && !failed && !controls.inMenu() && (ok || key == PlayerRemote.PLAY)
-                && event.getAction() == KeyEvent.ACTION_DOWN) {
-            if (event.getRepeatCount() > 0) return true;
-            if (!playing && nativeVideo != null) setPlaying(true);
-            else playing = true;
-            consumedOk = !raw || embed.requestPlay();
-            updateTouch();
-            if (consumedOk) {
-                if (status.getVisibility() == View.VISIBLE) status.setText(R.string.player_requested);
-                return true;
-            }
-        }
-        if (key == PlayerRemote.EMBED) {
-            embed.key(event);
-            return true;
-        }
-        if (event.getAction() != KeyEvent.ACTION_DOWN || details == null) return true;
+        if (screen == null) return super.handleKeyEvent(event);
+        if (screen.options.picker.visible()) return screen.options.picker.handle(event) || super.handleKeyEvent(event);
+        if (screen.startup.handle(event) || screen.upNext.handle(event) || screen.intro.prompt.handle(event)) return true;
         int repeat = event.getRepeatCount();
-        if (repeat > 0 && key != PlayerRemote.REWIND && key != PlayerRemote.FORWARD) return true;
-        if (failed) {
-            if (repeat > 0) return true;
-            if (key == PlayerRemote.MENU) openExternal();
-            if (key == PlayerRemote.REWIND && plan.playerCount() > 1) activate(Action.STREAM);
-            if (key == PlayerRemote.FORWARD || key == PlayerRemote.NEXT_EPISODE) advance(true);
-            if (key == PlayerRemote.TOGGLE_PLAY || key == PlayerRemote.PLAY) retry();
-            return true;
-        }
-        if (!timeline && !raw) return true;
+        PlayerRemote key = input.route(inputMode(), event.getKeyCode(), event.getAction(), repeat,
+                screen.controls.inMenu(), screen.controls.selected() != null);
         switch (key) {
+            case SYSTEM -> { return super.handleKeyEvent(event); }
+            case IGNORE -> {}
+            case START -> requestStart(event);
+            case EMBED -> output.key(event);
+            case RETRY -> retry();
+            case PAUSE_OFFLINE -> progress.play(false);
+            case EXTERNAL -> openExternal();
+            case OTHER_STREAM -> { if (plan.playerCount() > 1) activate(Action.STREAM); }
             case MENU -> {
-                intro.dismiss();
-                controls.toggleMenu();
+                screen.intro.dismiss();
+                screen.controls.toggleMenu();
                 updateCountdown();
+                showControls();
             }
-            case PREVIOUS_ACTION -> controls.move(-1);
-            case NEXT_ACTION -> controls.move(1);
-            case ACTIVATE -> { activate(controls.selected()); return true; }
-            case NEXT_EPISODE -> { advance(true); return true; }
-            case TOGGLE_PLAY, PLAY, PAUSE -> setPlaying(key == PlayerRemote.PLAY
-                    || key == PlayerRemote.TOGGLE_PLAY && !playing);
-            case REWIND, FORWARD -> {
-                jump(key == PlayerRemote.REWIND ? -1 : 1, repeat);
-                return true;
+            case PREVIOUS_ACTION, NEXT_ACTION -> {
+                screen.controls.move(key == PlayerRemote.PREVIOUS_ACTION ? -1 : 1);
+                showControls();
             }
+            case ACTIVATE -> activate(screen.controls.selected());
+            case NEXT_EPISODE -> advanceNow();
+            case TOGGLE_PLAY, PLAY, PAUSE -> {
+                setPlaying(key == PlayerRemote.PLAY || key == PlayerRemote.TOGGLE_PLAY && !progress.playing());
+                if (progress.confirmed()) showControls();
+            }
+            case REWIND, FORWARD -> jump(key == PlayerRemote.REWIND ? -1 : 1, repeat);
         }
-        showControls();
         return true;
     }
 
     @Override public void onBackPressed() {
-        if (controls.inMenu() && !failed && !recovery.waiting()) controls.toggleMenu();
+        if (screen.controls.inMenu() && !failed && !recovery.waiting()) screen.controls.toggleMenu();
         else finish();
     }
 }

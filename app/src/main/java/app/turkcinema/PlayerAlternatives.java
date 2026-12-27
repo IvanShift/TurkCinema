@@ -11,7 +11,6 @@ import app.turkcinema.sources.Sources;
 import java.io.IOException;
 import java.util.Collections;
 import java.util.List;
-import java.util.concurrent.Future;
 import java.util.function.Consumer;
 
 /** Resolve at most one fresh source at a time. The original WebView plan stays in PlayerActivity. */
@@ -24,8 +23,7 @@ final class PlayerAlternatives {
     private final Episode target;
     private final EpisodeRoute route;
     private final String primary;
-    private int generation;
-    private Future<?> lookup;
+    private final PlayerLookup lookup;
     private AlertDialog dialog;
     private String current;
     private Show acceptedShow;
@@ -35,6 +33,7 @@ final class PlayerAlternatives {
 
     PlayerAlternatives(PlayerActivity host, Details original, Episode target, boolean automatic) {
         this.host = host;
+        lookup = new PlayerLookup(host.app.io, main::post, host::canDeliver);
         this.original = original;
         this.target = target;
         primary = current = original.show.source;
@@ -79,10 +78,8 @@ final class PlayerAlternatives {
 
     /** Keep a confirmed alternate on reconnect. A pending choice is never accepted implicitly. */
     void interrupt() {
-        generation++;
+        lookup.cancel();
         main.removeCallbacksAndMessages(null);
-        if (lookup != null) lookup.cancel(true);
-        lookup = null;
         if (dialog != null) dialog.dismiss();
         dialog = null;
         current = selectedShow().source;
@@ -95,50 +92,57 @@ final class PlayerAlternatives {
         if (show == null) { exhausted.run(); return; }
         current = show.source;
         loading.accept(name());
-        int token = generation;
-        Runnable skip = () -> {
-            if (token == generation) next(loading, ready, exhausted);
-        };
+        Runnable skip = () -> next(loading, ready, exhausted);
         // Limit discovery separately from the viewer's decoder startup timeout.
-        main.postDelayed(skip, 12000);
-        lookup = host.app.io.submit(() -> {
-            try {
-                Details fresh = sources.details(show);
-                EpisodeRoute.Match match = EpisodeRoute.match(original, target, fresh);
-                if (!fresh.show.id().equals(show.id()) || match == null || Thread.currentThread().isInterrupted()) {
-                    main.post(skip);
-                    return;
-                }
-                List<Stream> streams = sources.resolve(match.episode);
-                main.post(() -> {
-                    if (token != generation || host.isFinishing() || host.isDestroyed()) return;
-                    main.removeCallbacks(skip);
-                    List<Stream> direct = route.direct(streams);
-                    if (direct.isEmpty()) { skip.run(); return; }
-                    Runnable accept = () -> {
-                        acceptedShow = show;
-                        acceptedEpisode = match.episode;
-                        ready.accept(direct);
-                    };
-                    if (!match.ask && !primaryEdition && !EpisodeRoute.namedEdition(target.streams)
-                            && !EpisodeRoute.namedEdition(direct)) accept.run();
-                    else confirm(token, accept, skip);
-                });
-            } catch (IOException | RuntimeException unavailable) {
-                main.post(skip);
-            }
-        });
+        main.postDelayed(skip, 12_000);
+        lookup.submit(() -> probe(show), candidate -> {
+            if (host.isFinishing() || host.isDestroyed()) return;
+            main.removeCallbacks(skip);
+            if (candidate == null) { skip.run(); return; }
+            List<Stream> direct = route.direct(candidate.streams);
+            if (direct.isEmpty()) { skip.run(); return; }
+            Runnable accept = () -> {
+                acceptedShow = show;
+                acceptedEpisode = candidate.match.episode;
+                ready.accept(direct);
+            };
+            if (!candidate.match.ask && !primaryEdition && !EpisodeRoute.namedEdition(target.streams)
+                    && !EpisodeRoute.namedEdition(direct)) accept.run();
+            else confirm(accept, skip);
+        }, failure -> skip.run());
     }
 
-    private void confirm(int token, Runnable accept, Runnable skip) {
+    private static final class Candidate {
+        final EpisodeRoute.Match match;
+        final List<Stream> streams;
+
+        Candidate(EpisodeRoute.Match match, List<Stream> streams) {
+            this.match = match;
+            this.streams = streams;
+        }
+    }
+
+    private Candidate probe(Show show) throws IOException {
+        Details fresh = sources.details(show);
+        EpisodeRoute.Match match = EpisodeRoute.match(original, target, fresh);
+        if (match == null || !fresh.show.id().equals(show.id()) || Thread.currentThread().isInterrupted())
+            return null;
+        return new Candidate(match, sources.resolve(match.episode));
+    }
+
+    private void confirm(Runnable accept, Runnable skip) {
+        int token = lookup.generation();
+        Runnable decline = () -> {
+            if (token == lookup.generation()) skip.run();
+        };
         dialog = new AlertDialog.Builder(host)
                 .setTitle(host.getString(R.string.route_check, name()))
                 .setMessage(host.getString(R.string.route_confirm, target.season, target.number))
                 .setPositiveButton(R.string.player_play, (d, which) -> {
-                    if (token == generation) accept.run();
+                    if (token == lookup.generation()) accept.run();
                 })
-                .setNegativeButton(R.string.route_skip, (d, which) -> skip.run())
-                .setOnCancelListener(d -> skip.run())
+                .setNegativeButton(R.string.route_skip, (d, which) -> decline.run())
+                .setOnCancelListener(d -> decline.run())
                 .show();
         dialog.getButton(AlertDialog.BUTTON_NEGATIVE).requestFocus();
     }

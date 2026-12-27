@@ -20,12 +20,7 @@ final class RuTurkSerial extends DleSite {
     private static final String PLAYER = "RalodePlayer.init(";
     private static final Pattern SERIES = Pattern.compile("(?iu)\\[\\s*\\d+(?:\\s*[-–—]\\s*\\d+)?\\s+сер");
 
-    RuTurkSerial(SiteAddress address) { super(address, "RuTurkSerial"); }
-
-    @Override public boolean widePosters() { return true; }
-
-    // Catalogue rows list years of activity. The first tag need not be the premiere year.
-    @Override public boolean categoryYear() { return true; }
+    RuTurkSerial(SiteAddress address) { super(address); }
 
     @Override String links(Document doc) {
         // The same layout is reused for actors and news, but only shows have episode ranges.
@@ -35,9 +30,6 @@ final class RuTurkSerial extends DleSite {
     @Override boolean accepts(Element link, String path) {
         return super.accepts(link, path) && SERIES.matcher(link.text()).find();
     }
-
-    // The site's search form sometimes returns a page of unrelated news. Match the actual titles.
-    @Override boolean localSearch() { return true; }
 
     @Override List<Episode> episodes(Document doc, Pages pages) {
         Map<Integer, List<Stream>> episodes = new TreeMap<>();

@@ -31,7 +31,7 @@ final class PlayerPreferences {
     PlayerPreferences(Context host) {
         context = host;
         packages = host.getPackageManager();
-        prefs = host.getSharedPreferences("settings", Context.MODE_PRIVATE);
+        prefs = host.getSharedPreferences(Library.SETTINGS, Context.MODE_PRIVATE);
     }
 
     String audioKey() { return prefs.getString("audioChoice", ""); }

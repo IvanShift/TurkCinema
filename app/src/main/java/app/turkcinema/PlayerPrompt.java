@@ -120,8 +120,7 @@ class PlayerPrompt {
             else if (code == KeyEvent.KEYCODE_DPAD_LEFT) accept = true;
             else if (code == KeyEvent.KEYCODE_DPAD_RIGHT) accept = false;
             else if (code == KeyEvent.KEYCODE_BACK) return Result.CANCEL;
-            else if (code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER
-                    || code == KeyEvent.KEYCODE_NUMPAD_ENTER || code == KeyEvent.KEYCODE_BUTTON_A)
+            else if (RemoteKeys.isConfirm(code))
                 return accept ? Result.ACCEPT : Result.CANCEL;
             else return Result.PASS;
             return Result.DRAW;
