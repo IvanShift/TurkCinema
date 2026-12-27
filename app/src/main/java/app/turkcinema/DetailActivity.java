@@ -196,7 +196,7 @@ public final class DetailActivity extends TvActivity {
             menu.add(getString(R.string.variant_resume, from), ignored ->
                     new AlertDialog.Builder(this).setTitle(item.title)
                             .setMessage(getString(R.string.variant_warning, from, ShowText.source(item)))
-                            .setNegativeButton(android.R.string.cancel, null)
+                            .setNegativeButton(R.string.input_cancel, null)
                             .setPositiveButton(android.R.string.ok, (d, which) -> {
                                 if (selection != null && selection.details == target) {
                                     refreshOnResume = true;
@@ -213,7 +213,7 @@ public final class DetailActivity extends TvActivity {
                 : getString(R.string.short_episode, target.season, target.number);
         AlertDialog dialog = new AlertDialog.Builder(this).setTitle(item.title + " · " + label)
                 .setMessage(season ? R.string.watched_confirm_season : R.string.watched_confirm_episode)
-                .setNegativeButton(android.R.string.cancel, null)
+                .setNegativeButton(R.string.input_cancel, null)
                 .setPositiveButton(android.R.string.ok, (d, which) -> {
                     library.markWatched(snapshot, target, season);
                     touched = null;

@@ -132,6 +132,8 @@ final class Feed {
             if (refresh) session.refresh(request, site, shows);
             else session.accept(request, site, shows);
         }
+        if (!error.isEmpty()) Diagnostics.session.record("403".equals(error)
+                ? Diagnostics.Failure.DENIED : Diagnostics.Failure.CATALOGUE);
         status.put(site, error);
         remaining--;
         changed.run();

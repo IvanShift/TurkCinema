@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="diag_title">Диагностика</string>
+    <string name="diag_share">Поделиться отчётом</string>
+    <string name="diag_checking">Проверяем…</string>
+    <string name="diag_network">Сеть</string>
+    <string name="diag_online">Интернет доступен</string>
+    <string name="diag_offline">Нет подключения</string>
+    <string name="diag_unverified">Нет подтверждения доступа</string>
+    <string name="diag_web_route">" · WebView не готов"</string>
+    <string name="diag_mirror">" (свой адрес)"</string>
+    <string name="diag_unknown">Не удалось проверить</string>
+    <string name="diag_timing">%1$s · %2$d мс</string>
+    <string name="diag_bundled">Встроен</string>
+    <string name="diag_missing">Не найден</string>
+    <string name="diag_installed">Установлен</string>
+    <string name="diag_journal">Журнал · %1$s</string>
+    <string name="diag_history">Журнал ошибок</string>
+    <string name="diag_log_off">Журнал выключен. Если включить, приложение запомнит до 12 последних ошибок каталога и плеера до завершения работы. Названия сериалов и адреса не записываются.</string>
+    <string name="diag_log_on">До 12 ошибок за текущий сеанс, новые сверху. Выключение очистит журнал.</string>
+    <string name="diag_enable">Включить</string>
+    <string name="diag_disable">Выключить</string>
+    <string name="diag_clear">Очистить</string>
+    <string name="diag_no_share">На устройстве не удалось открыть меню отправки.</string>
+    <string-array name="diag_status">
+        <item>Доступен</item>
+        <item>Медленно</item>
+        <item>Нет доступа (403)</item>
+        <item>Каталог недоступен</item>
+    </string-array>
+    <string-array name="diag_errors">
+        <item>Ошибка каталога</item>
+        <item>Доступ запрещён (403)</item>
+        <item>Нет подходящего видео</item>
+        <item>Нет прокси для WebView</item>
+        <item>Ошибка воспроизведения</item>
+        <item>Ошибка воспроизведения в Media3</item>
+        <item>Ошибка воспроизведения в WebView</item>
+    </string-array>
+</resources>

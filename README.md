@@ -127,6 +127,10 @@ Open the player menu with Up or Down. Media3 offers 0.5× to 2× speed, the vide
 
 Use **Sleep timer** to stop at the end of the episode or after 15–120 minutes. When autoplay is enabled, a ten-second prompt lets you cancel or start the next episode now. On the remote, press Down and OK to cancel. Automatic advance still requires a confirmed end event.
 
+## Check a connection
+
+**Settings → Diagnostics** checks enabled site catalogues, the device network, the proxy setting and player availability. A successful catalogue check cannot guarantee that a particular video will play. Timings of 2.5 seconds or more appear as slow. The optional error log holds up to 12 categories in memory and starts disabled. Disabling it clears the entries. The share button opens the system chooser with a text report. It excludes URLs, headers, proxy addresses and watch history.
+
 ## Provider coverage
 
 The following checks used a Windows-hosted Android TV API 36 emulator. Results can vary by episode, region, connection and installed WebView version.

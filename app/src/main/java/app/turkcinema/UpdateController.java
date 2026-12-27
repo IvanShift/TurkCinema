@@ -130,7 +130,7 @@ final class UpdateController {
         }
         dialog = new AlertDialog.Builder(host).setTitle(R.string.update_permission)
                 .setMessage(R.string.update_permission_help)
-                .setNegativeButton(android.R.string.cancel, null)
+                .setNegativeButton(R.string.input_cancel, null)
                 .setPositiveButton(R.string.settings, (d, which) -> {
                     awaitingPermission = release;
                     try {
@@ -188,7 +188,7 @@ final class UpdateController {
 
     private void showProgress(String progress) {
         dialog = new AlertDialog.Builder(host).setTitle(R.string.update_title).setMessage(progress)
-                .setNegativeButton(android.R.string.cancel, (d, which) -> cancel())
+                .setNegativeButton(R.string.input_cancel, (d, which) -> cancel())
                 .setOnCancelListener(d -> cancel()).show();
     }
 

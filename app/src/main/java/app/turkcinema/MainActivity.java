@@ -437,6 +437,7 @@ public final class MainActivity extends TvActivity {
                     }
                 }));
         menu.add(getString(R.string.playback_defaults), index -> new PlaybackMenu(this, preferences).show(0));
+        menu.add(getString(R.string.diag_title), index -> new DiagnosticsDialog(this).show());
         menu.add(getString(R.string.control_help), index -> new AlertDialog.Builder(this)
                 .setTitle(R.string.control_help).setMessage(touchMode() ? R.string.touch_help : R.string.help_text)
                 .setPositiveButton(android.R.string.ok, null).show());

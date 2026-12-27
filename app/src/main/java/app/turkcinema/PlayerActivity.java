@@ -473,6 +473,10 @@ public final class PlayerActivity extends TvActivity {
     }
 
     private void error(int message) {
+        Diagnostics.session.record(message == R.string.player_access_denied ? Diagnostics.Failure.DENIED
+                : message == R.string.proxy_web_unavailable ? Diagnostics.Failure.WEB_PROXY
+                : message == R.string.player_not_found ? Diagnostics.Failure.NO_STREAM
+                : Diagnostics.playback(nativeVideo != null, embed != null));
         release();
         failed = true;
         failureMessage = message;

@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="diag_title">Diagnostics</string>
+    <string name="diag_share">Share report</string>
+    <string name="diag_checking">Checking…</string>
+    <string name="diag_network">Network</string>
+    <string name="diag_online">Internet available</string>
+    <string name="diag_offline">Disconnected</string>
+    <string name="diag_unverified">Access unverified</string>
+    <string name="diag_web_route">" · WebView not ready"</string>
+    <string name="diag_mirror">" (custom address)"</string>
+    <string name="diag_unknown">Unknown</string>
+    <string name="diag_timing">%1$s · %2$d ms</string>
+    <string name="diag_bundled">Bundled</string>
+    <string name="diag_missing">Not found</string>
+    <string name="diag_installed">Installed</string>
+    <string name="diag_journal">Error log · %1$s</string>
+    <string name="diag_history">Error log</string>
+    <string name="diag_log_off">Logging is off. Enable it to keep up to 12 recent catalogue and playback errors in memory for this session. Titles and addresses are never recorded.</string>
+    <string name="diag_log_on">Up to 12 errors in this session, newest first. Turning off logging clears the list.</string>
+    <string name="diag_enable">Enable</string>
+    <string name="diag_disable">Disable</string>
+    <string name="diag_clear">Clear</string>
+    <string name="diag_no_share">Unable to open the share menu on this device.</string>
+    <string-array name="diag_status">
+        <item>Available</item>
+        <item>Slow</item>
+        <item>Access denied (403)</item>
+        <item>Catalogue unavailable</item>
+    </string-array>
+    <string-array name="diag_errors">
+        <item>Catalogue error</item>
+        <item>Access denied (403)</item>
+        <item>No playable video</item>
+        <item>WebView proxy unavailable</item>
+        <item>Playback error</item>
+        <item>Media3 playback error</item>
+        <item>WebView playback error</item>
+    </string-array>
+</resources>
