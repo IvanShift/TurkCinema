@@ -111,6 +111,10 @@ Add a show to Favorites. The first successful check records its highest numbered
 
 Use **Refresh** in Favorites, on a show page or in the source status menu to check immediately. **Load more** fetches the next page with the current filters.
 
+## Optional episode notifications
+
+Open **Settings → New episode notifications** to enable background checks for favorites. They start off and are scheduled separately from catalogue refreshes. Choose 15 minutes to 6 hours, subject to network availability and Android scheduling. Grant notification access if prompted. On a show page, open **More** to mute that favorite. The first check establishes a baseline. An alert opens the show at the newest episode. Some TVs hide system notifications. **Favorites → Actions** also lists shows with new episodes.
+
 ## Playback preferences
 
 Media3 is the default for all four sources. When both resolutions are available, it waits up to **30 seconds for 720p to start**. If that attempt times out, it gives **480p another 30 seconds** to start. A playback error triggers the next attempt immediately. If 480p is missing, the app can try the next lower resolution. After the native attempts, it can switch to an available WebView player. Use the arrows and OK during the countdown to switch early.

@@ -8,7 +8,6 @@ import app.turkcinema.Models.Show;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
-import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import static app.turkcinema.TvUi.FILL;
@@ -63,10 +62,8 @@ final class HomeShelves {
             dirty = false;
             List<Show> watching = host.library.continuing();
             List<Show> favorites = host.library.favorites();
-            Set<String> enabled = host.library.enabledSources().keySet();
-            List<Show> arrivals = new ArrayList<>();
-            for (Show show : favorites)
-                if (enabled.contains(show.source) && host.library.newEpisode(show) != null) arrivals.add(show);
+            List<Show> arrivals = FavoriteLists.arrivals(host.library, favorites,
+                    host.library.enabledSources().keySet());
             count = 0;
             continuing = !watching.isEmpty();
             int height = 0;

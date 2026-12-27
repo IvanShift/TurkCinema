@@ -172,7 +172,7 @@ final class Library {
     }
 
     // Positive season and episode numbers sort lexicographically in one preference value.
-    private static long order(int season, int number) {
+    static long order(int season, int number) {
         return season > 0 && number > 0 ? ((long) season << 32) | number : 0;
     }
 

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="alert_channel">New episodes</string>
+    <string name="alert_settings">New episode notifications</string>
+    <string name="alert_prompt">How often should Turk Cinema check favorites in the background?</string>
+    <string name="alert_off">Off · No background checks</string>
+    <string name="alert_blocked">Notifications blocked</string>
+    <string name="alert_denied">Allow notifications for Turk Cinema in Android settings, then choose an interval again. In-app badges remain available.</string>
+    <string name="alert_unavailable">Android could not schedule background checks.</string>
+    <string name="alert_enabled">Background checks enabled. Android may delay checks to save power.</string>
+    <string name="alert_mute">Mute notifications for this show</string>
+    <string name="alert_unmute">Notify me about this show</string>
+    <string name="alert_count">Shows with new episodes · %1$d</string>
+</resources>

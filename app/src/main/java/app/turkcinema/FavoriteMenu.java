@@ -4,6 +4,7 @@ import app.turkcinema.Models.Show;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.function.BiConsumer;
 
 /** Favorites stay starred when moved between lists. The first filter includes all of them. */
 final class FavoriteMenu {
@@ -20,7 +21,7 @@ final class FavoriteMenu {
 
     String current() { return groups.get(library.favoriteFilter().ordinal()); }
 
-    void open(Runnable changed, Runnable refresh) {
+    void open(Runnable changed, Runnable refresh, BiConsumer<Show, ShowGroups> openLatest) {
         TvUi.Menu menu = host.ui.new Menu();
         String filter = host.getString(R.string.favorite_filter);
         String sort = host.getString(R.string.favorite_order);
@@ -37,6 +38,17 @@ final class FavoriteMenu {
                     changed.run();
                 }));
         List<Show> all = library.favorites();
+        List<Show> arrivals = FavoriteLists.arrivals(library, all, library.enabledSources().keySet());
+        if (!arrivals.isEmpty()) {
+            ShowGroups pending = ShowGroups.of(arrivals, library.continuing(), all, null);
+            List<Show> shows = pending.posters();
+            String title = host.getString(R.string.alert_count, shows.size());
+            menu.add(title, ignored -> {
+                List<String> labels = new ArrayList<>();
+                for (Show item : shows) labels.add(item.title + " · " + ShowText.source(item));
+                host.ui.choose(title, labels, 0, i -> openLatest.accept(shows.get(i), pending));
+            });
+        }
         if (!all.isEmpty()) menu.add(move, ignored -> {
             List<String> labels = new ArrayList<>();
             for (Show item : all) labels.add(item.title + " · " + ShowText.source(item)

@@ -8,6 +8,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -16,6 +17,13 @@ final class FavoriteLists {
     enum Group { ALL, DEFAULT, WATCHING, PLAN, DONE, PAUSED, DROPPED }
     enum Sort { ADDED, WATCHED, NEW, TITLE, YEAR }
     private static final Pattern YEAR = Pattern.compile("\\b(?:19|20)[0-9]{2}\\b");
+
+    static List<Show> arrivals(Library library, List<Show> favorites, Set<String> enabled) {
+        List<Show> items = new ArrayList<>();
+        for (Show show : favorites)
+            if (enabled.contains(show.source) && library.newEpisode(show) != null) items.add(show);
+        return items;
+    }
 
     static List<Show> visible(Library library) {
         List<Show> items = new ArrayList<>(library.favorites());

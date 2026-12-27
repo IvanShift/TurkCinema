@@ -69,6 +69,9 @@ public final class MainActivity extends TvActivity {
         activate(start, "");
         opening = HomeLayout.Start.FIRST;
         if (library.refreshMinutes() > 0) checks.refresh();
+        // Android removes jobs on force-stop. Only restore a previously opted-in schedule.
+        int interval = new EpisodeAlerts(this).minutes();
+        if (interval > 0) EpisodeCheckJob.schedule(this, interval);
     }
 
     private Tab startTab() {
@@ -128,7 +131,7 @@ public final class MainActivity extends TvActivity {
                 reset = true;
                 render();
                 (raw.isEmpty() ? libraryAction : grid).requestFocus();
-            }, checks::refresh);
+            }, checks::refresh, (show, snapshot) -> launchDetails(HomeLayout.Row.NEW, show, snapshot));
         });
         bar.addView(libraryAction);
         filters = ui.row();
@@ -408,6 +411,7 @@ public final class MainActivity extends TvActivity {
             settings(index);
         });
         menu.add(settingLabel(R.string.refresh_catalogue, intervalLabel(library.refreshMinutes())), this::chooseInterval);
+        EpisodeAlertMenu.add(this, menu, this::intervalLabel);
         menu.add(getString(R.string.update_check), index -> updates.checkNow());
         menu.add(getString(R.string.change_log), index -> updates.showInstalledNotes());
         menu.add(settingLabel(R.string.select_sources, sourceLabel(library.enabledSources())), index -> chooseSource());
@@ -445,6 +449,16 @@ public final class MainActivity extends TvActivity {
                 .setTitle(R.string.control_help).setMessage(touchMode() ? R.string.touch_help : R.string.help_text)
                 .setPositiveButton(android.R.string.ok, null).show());
         menu.show(getString(R.string.settings_version, BuildConfig.VERSION_NAME), focused);
+    }
+
+    @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(request, permissions, results);
+        EpisodeAlertMenu.permissionResult(this, request);
+    }
+
+    @Override protected void onRestart() {
+        super.onRestart();
+        if (new EpisodeAlerts(this).minutes() > 0) libraryChanged();
     }
 
     @Override protected void onResume() {

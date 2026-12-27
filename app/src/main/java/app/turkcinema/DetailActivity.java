@@ -61,6 +61,7 @@ public final class DetailActivity extends TvActivity {
         super.onCreate(saved);
         item = readItem(getIntent());
         if (item == null) { finish(); return; }
+        EpisodeNotifications.dismiss(this, item);
         if (saved == null && getIntent().getBooleanExtra("continue", false)) continuation = item.id();
         layout();
         updateHeader();
@@ -153,6 +154,7 @@ public final class DetailActivity extends TvActivity {
         if (library.favorite(item)) {
             menu.add(getString(R.string.favorite_move), ignored ->
                     new FavoriteMenu(this).move(item, this::updateHeader));
+            EpisodeAlertMenu.favorite(this, menu, item);
         } else menu.add(getString(R.string.mark), ignored -> toggleFavorite());
         List<Episode> confirmed = new ArrayList<>();
         if (selection != null) {

@@ -371,7 +371,7 @@ public class LibraryTest {
     }
 
     // Exercise the actual Library and its JSON format on the JVM, replacing only Android storage.
-    private static SharedPreferences preferences() {
+    static SharedPreferences preferences() {
         Map<String, Object> values = new HashMap<>(), edits = new HashMap<>();
         return (SharedPreferences) Proxy.newProxyInstance(LibraryTest.class.getClassLoader(),
                 new Class<?>[]{SharedPreferences.class, SharedPreferences.Editor.class}, (proxy, method, args) -> {

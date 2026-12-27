@@ -5,6 +5,8 @@ final class UpdateSchedule {
     private int visible;
     private boolean opening = true, external;
 
+    boolean foreground() { return visible > 0; }
+
     void started() {
         visible++;
         external = false;

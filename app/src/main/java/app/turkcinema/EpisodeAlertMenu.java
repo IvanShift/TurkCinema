@@ -1,0 +1,86 @@
+package app.turkcinema;
+
+import android.Manifest;
+import android.app.AlertDialog;
+import android.content.Intent;
+import android.os.Build;
+import android.provider.Settings;
+import android.widget.Toast;
+
+import app.turkcinema.Models.Show;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.IntFunction;
+
+/** The permission prompt is reachable only after an explicit choice of a background interval. */
+final class EpisodeAlertMenu {
+    private static final int REQUEST = 18000;
+
+    private EpisodeAlertMenu() {}
+
+    static void add(TvActivity host, TvUi.Menu menu, IntFunction<String> intervalLabel) {
+        EpisodeAlerts prefs = new EpisodeAlerts(host);
+        int minutes = prefs.minutes();
+        int status = minutes == 0 ? R.string.off_label : R.string.alert_blocked;
+        String label = minutes > 0 && EpisodeNotifications.allowed(host)
+                ? intervalLabel.apply(minutes) : host.getString(status);
+        menu.add(host.getString(R.string.pref_value, host.getString(R.string.alert_settings), label), ignored -> {
+            List<String> labels = new ArrayList<>();
+            for (int value : RefreshSchedule.OPTIONS) labels.add(value == 0
+                    ? host.getString(R.string.alert_off) : intervalLabel.apply(value));
+            host.ui.choose(host.getString(R.string.alert_prompt), labels,
+                    RefreshSchedule.OPTIONS.indexOf(minutes), selected -> {
+                        int value = RefreshSchedule.OPTIONS.get(selected);
+                        if (value > 0 && Build.VERSION.SDK_INT >= 33 && EpisodeNotifications.needsPermission(host)) {
+                            // Encode the choice in the request so a recreated activity does not lose it.
+                            host.requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQUEST + value);
+                        } else apply(host, value);
+                    });
+        });
+    }
+
+    static void permissionResult(TvActivity host, int request) {
+        int minutes = request - REQUEST;
+        if (EpisodeAlerts.valid(minutes) && !host.isFinishing() && !host.isDestroyed()) apply(host, minutes);
+    }
+
+    private static void apply(TvActivity host, int minutes) {
+        EpisodeAlerts prefs = new EpisodeAlerts(host);
+        if (minutes > 0 && !EpisodeNotifications.allowed(host)) {
+            new AlertDialog.Builder(host).setTitle(R.string.alert_blocked).setMessage(R.string.alert_denied)
+                    .setNegativeButton(R.string.input_cancel, null)
+                    .setPositiveButton(R.string.settings, (dialog, which) -> {
+                        try {
+                            host.startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                    .putExtra(Settings.EXTRA_APP_PACKAGE, host.getPackageName()));
+                        } catch (RuntimeException unavailable) {
+                            Toast.makeText(host, R.string.alert_blocked, Toast.LENGTH_SHORT).show();
+                        }
+                    }).show();
+            return;
+        }
+        if (minutes == 0) {
+            prefs.interval(0);
+            EpisodeCheckJob.schedule(host, 0);
+            for (Show show : host.library.favorites()) EpisodeNotifications.dismiss(host, show);
+        } else if (EpisodeCheckJob.schedule(host, minutes)) {
+            prefs.interval(minutes);
+        } else {
+            Toast.makeText(host, R.string.alert_unavailable, Toast.LENGTH_LONG).show();
+            return;
+        }
+        Toast.makeText(host, minutes > 0 ? R.string.alert_enabled : R.string.alert_off, Toast.LENGTH_SHORT).show();
+    }
+
+    static void favorite(TvActivity host, TvUi.Menu menu, Show show) {
+        EpisodeAlerts prefs = new EpisodeAlerts(host);
+        if (prefs.minutes() == 0) return;
+        menu.add(host.getString(prefs.muted(show) ? R.string.alert_unmute : R.string.alert_mute), ignored -> {
+            prefs.toggle(show);
+            if (prefs.muted(show)) EpisodeNotifications.dismiss(host, show);
+            Toast.makeText(host, host.getString(R.string.pref_value, host.getString(R.string.alert_channel),
+                    host.getString(prefs.muted(show) ? R.string.off_label : R.string.on_label)),
+                    Toast.LENGTH_SHORT).show();
+        });
+    }
+}

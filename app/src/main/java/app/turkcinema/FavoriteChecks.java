@@ -8,14 +8,20 @@ import java.util.ArrayDeque;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.concurrent.Future;
+import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 import app.turkcinema.Models.Details;
 import app.turkcinema.Models.Show;
+import app.turkcinema.sources.Sources;
 
 /** Check one favorite at a time, leaving the shared executor free for interactive requests. */
 final class FavoriteChecks {
-    private final TvActivity host;
+    private final CinemaApp app;
+    private final Library library;
     private final Runnable changed;
+    private final Predicate<Show> include;
+    private final Consumer<Show> onRelease;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ArrayDeque<Show> queue = new ArrayDeque<>();
     private Future<?> job;
@@ -23,8 +29,16 @@ final class FavoriteChecks {
     private boolean resumed;
 
     FavoriteChecks(TvActivity host, Runnable changed) {
-        this.host = host;
+        this(host.app, host.library, changed, show -> true, show -> {});
+    }
+
+    FavoriteChecks(CinemaApp app, Library library, Runnable changed,
+                   Predicate<Show> include, Consumer<Show> onRelease) {
+        this.app = app;
+        this.library = library;
         this.changed = changed;
+        this.include = include;
+        this.onRelease = onRelease;
     }
 
     void resume() {
@@ -55,31 +69,38 @@ final class FavoriteChecks {
         // already checked shows in the new round without duplicating pending work.
         Set<String> queued = new HashSet<>();
         for (Show show : queue) queued.add(show.id());
-        Set<String> enabled = host.library.enabledSources().keySet();
-        for (Show show : host.library.favorites()) {
-            if (enabled.contains(show.source) && queued.add(show.id())) queue.add(show);
+        Set<String> enabled = library.enabledSources().keySet();
+        for (Show show : library.favorites()) {
+            if (enabled.contains(show.source) && include.test(show) && queued.add(show.id())) queue.add(show);
         }
         next();
         changed.run();
     }
 
+    private boolean eligible(Show show) {
+        return library.favorite(show) && library.enabledSources().containsKey(show.source) && include.test(show);
+    }
+
     private void next() {
         if (!resumed || job != null) return;
-        while (!queue.isEmpty() && !host.library.favorite(queue.peek())) queue.remove();
+        while (!queue.isEmpty() && !eligible(queue.peek())) queue.remove();
         if (queue.isEmpty()) return;
         Show show = queue.peek();
         int request = generation;
-        job = host.app.io.submit(() -> {
+        Sources route = app.sources;
+        job = app.io.submit(() -> {
             Details result;
-            try { result = host.app.sources.details(show); }
+            try { result = route.details(show); }
             catch (IOException | RuntimeException unavailable) { result = null; }
             Details loaded = result;
             main.post(() -> {
                 if (!resumed || request != generation) return;
                 job = null;
                 queue.remove();
-                boolean redraw = loaded != null && show.id().equals(loaded.show.id())
-                        && host.library.observe(loaded);
+                // The user can change proxies, domains or the alert opt-in while a request is in flight.
+                boolean redraw = loaded != null && route == app.sources && eligible(show)
+                        && show.id().equals(loaded.show.id()) && library.observe(loaded);
+                if (redraw) onRelease.accept(show);
                 next();
                 if (redraw || !busy()) changed.run();
             });
