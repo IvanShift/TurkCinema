@@ -105,7 +105,7 @@ The keyboard suggests matching titles from loaded catalogues and your library. F
 
 ## Choose a source for a show
 
-Matching results from different sites share a poster. Select the poster to see the sources, favorite markers and progress. The count reflects sources already found in the loaded results or library. Matching uses translated names, original titles when available and release years. Ambiguous versions stay separate. The heart adds the known matches from enabled sites. Use **More → Sites in favorites** to edit this selection. If the same season and episode are available elsewhere, confirm the suggested position before continuing on another site. Different cuts and dubbing can shift the timing.
+Matching results from different sites share a poster. Select the poster to see the sources, favorite markers and progress. The count reflects sources already found in the loaded results or library. Matching uses translated names, original titles when available and release years. Ambiguous versions stay separate. The heart adds the known matches from enabled sites. As of 1.5, later catalogue loads and searches automatically include new matches from enabled sites. Use **More → Sites in favorites** to exclude individual sites. Reopen the picker or use **Add all** to undo a choice. Earlier versions did not record exclusions, so review them once after upgrading. Existing progress and release baselines stay separate. If the same season and episode are available elsewhere, confirm the suggested position before continuing on another site. Different cuts and dubbing can shift the timing.
 
 ## Manage viewing history
 

@@ -51,6 +51,10 @@ final class EpisodeAlerts {
 
     boolean include(Show show) { return minutes() > 0 && !muted(show); }
 
+    void inherit(List<Show> saved, List<Show> added) {
+        if (!saved.isEmpty() && !added.isEmpty()) mute(added, allMuted(saved));
+    }
+
     boolean shouldNotify(Show show, Episode release, ShowGroups groups) {
         if (!include(show) || release == null || !release.confirmed()) return false;
         long order = Library.order(release.season, release.number);

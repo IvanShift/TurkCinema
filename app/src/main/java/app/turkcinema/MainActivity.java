@@ -45,7 +45,10 @@ public final class MainActivity extends TvActivity {
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         updates = new UpdateController(this, state);
-        feed = new Feed(app, library, this::render);
+        feed = new Feed(app, library, this::render, added -> {
+            if (library.refreshMinutes() > 0) checks.enqueue(added);
+            else libraryChanged();
+        });
         searchAssist = new SearchAssist(this, feed, state, this::search);
         favorites = new FavoriteMenu(this);
         historyMenu = new HistoryMenu(this, () -> {

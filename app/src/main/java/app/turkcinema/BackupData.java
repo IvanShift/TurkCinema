@@ -90,7 +90,9 @@ final class BackupData {
                 if (record.hidden) row.put("hidden", true);
                 if (record.nextEpisode > 0) row.put("nextEpisode", record.nextEpisode);
             } else {
-                row.put("category", new JSONObject(text).optString("category", "DEFAULT"))
+                JSONObject stored = new JSONObject(text);
+                row.put(Library.EXCLUDED, stored.optJSONArray(Library.EXCLUDED));
+                row.put("category", stored.optString("category", "DEFAULT"))
                         .put("baseline", data.get("baseline:" + id)).put("latest", data.get("latest:" + id));
             }
             rows.put(row);
@@ -265,7 +267,16 @@ final class BackupData {
                 }
                 row.remove("positions");
             } else {
-                require(row.length() == 3 && FavoriteLists.Group.valueOf(string(row, "category", 16))
+                if (row.has(Library.EXCLUDED)) {
+                    JSONArray skip = row.getJSONArray(Library.EXCLUDED);
+                    Set<String> unique = new HashSet<>();
+                    for (int n = 0; n < skip.length(); n++) {
+                        String source = (String) skip.get(n);
+                        require(!site.equals(source) && Sources.sites().containsKey(source) && unique.add(source));
+                    }
+                }
+                require(row.length() == (row.has(Library.EXCLUDED) ? 4 : 3)
+                        && FavoriteLists.Group.valueOf(string(row, "category", 16))
                         != FavoriteLists.Group.ALL);
             }
             group.put(id, row.toString());

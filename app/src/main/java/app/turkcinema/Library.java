@@ -7,6 +7,7 @@ import app.turkcinema.Models.Details;
 import app.turkcinema.Models.Episode;
 import app.turkcinema.Models.Show;
 import app.turkcinema.sources.Sources;
+import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -133,8 +134,30 @@ final class Library {
         selectFavorites(variants, selected);
     }
 
+    static final String EXCLUDED = "excludedSources";
+
+    /** A site choice belongs to this show, independent of the site's current page URL. */
+    Set<String> exclusions(List<Show> variants) {
+        Set<String> excluded = new TreeSet<>();
+        for (Show item : variants) {
+            if (!favorite(item)) continue;
+            try {
+                JSONObject row = new JSONObject(stars.getString(key(stars, item), "{}"));
+                JSONArray sites = row.optJSONArray(EXCLUDED);
+                if (sites != null) for (int i = 0; i < sites.length(); i++) excluded.add(sites.getString(i));
+            } catch (JSONException ignored) { /* A legacy row has no stored exclusions. */ }
+        }
+        for (Show item : variants) if (favorite(item)) excluded.remove(item.source);
+        return excluded;
+    }
+
     /** Change one group atomically. Preserve the category and episode baseline of existing stars. */
     void selectFavorites(List<Show> variants, Set<String> selected) {
+        Set<String> excluded = exclusions(variants);
+        for (Show item : variants) {
+            if (selected.contains(item.source)) excluded.remove(item.source);
+            else excluded.add(item.source);
+        }
         Set<FavoriteLists.Group> groups = EnumSet.noneOf(FavoriteLists.Group.class);
         for (Show item : variants) if (favorite(item)) groups.add(category(item));
         FavoriteLists.Group inherited = groups.size() == 1 ? groups.iterator().next() : FavoriteLists.Group.DEFAULT;
@@ -142,12 +165,17 @@ final class Library {
         for (Show item : variants) {
             String id = key(stars, item);
             boolean add = selected.contains(item.source);
-            if (stars.contains(id) == add) continue;
             if (!add) edit.remove(id).remove(BASELINE + id).remove(LATEST + id);
             else {
                 try {
-                    edit.putString(id, entry(item).put("category", inherited.name()).toString());
-                } catch (JSONException e) { throw new IllegalStateException(e); }
+                    String existing = stars.getString(id, null);
+                    JSONObject row = existing == null ? entry(item).put("category", inherited.name())
+                            : new JSONObject(existing);
+                    if (excluded.isEmpty()) row.remove(EXCLUDED);
+                    else row.put(EXCLUDED, new JSONArray(excluded));
+                    String updated = row.toString();
+                    if (!updated.equals(existing)) edit.putString(id, updated);
+                } catch (JSONException ignored) { /* Preserve unreadable local records. */ }
             }
         }
         edit.apply();

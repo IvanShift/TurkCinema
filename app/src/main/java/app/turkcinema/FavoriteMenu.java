@@ -7,7 +7,6 @@ import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.function.BiConsumer;
 
 /** Favorites stay starred when moved between lists. The first filter includes all of them. */
@@ -55,10 +54,13 @@ final class FavoriteMenu {
     }
 
     private void edit(LinkedFavorites links, Runnable action, Runnable changed) {
-        Set<String> before = links.selected();
+        List<Show> before = links.saved();
         action.run();
-        for (Show item : links.items)
-            if (before.contains(item.source) && !library.favorite(item)) EpisodeNotifications.dismiss(host, item);
+        for (Show item : before)
+            if (!library.favorite(item)) EpisodeNotifications.dismiss(host, item);
+        List<Show> added = links.saved();
+        added.removeAll(before);
+        new EpisodeAlerts(host).inherit(before, added);
         changed.run();
     }
 

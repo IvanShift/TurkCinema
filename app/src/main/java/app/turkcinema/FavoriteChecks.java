@@ -6,6 +6,7 @@ import android.os.Looper;
 import java.io.IOException;
 import java.util.ArrayDeque;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.concurrent.Future;
 import java.util.function.Consumer;
@@ -65,12 +66,16 @@ final class FavoriteChecks {
     boolean busy() { return !queue.isEmpty(); }
 
     void refresh() {
+        enqueue(library.favorites());
+    }
+
+    void enqueue(List<Show> shows) {
         // A long absence can span a deadline halfway through the queue. Include
         // already checked shows in the new round without duplicating pending work.
         Set<String> queued = new HashSet<>();
         for (Show show : queue) queued.add(show.id());
         Set<String> enabled = library.enabledSources().keySet();
-        for (Show show : library.favorites()) {
+        for (Show show : shows) {
             if (enabled.contains(show.source) && include.test(show) && queued.add(show.id())) queue.add(show);
         }
         next();

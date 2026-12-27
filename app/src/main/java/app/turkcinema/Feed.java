@@ -9,6 +9,7 @@ import app.turkcinema.sources.SnapshotPolicy;
 import java.io.IOException;
 import java.util.*;
 import java.util.concurrent.Future;
+import java.util.function.Consumer;
 
 /** Federated catalogue. Requests run independently, and a failed site never clears other results. */
 final class Feed {
@@ -20,6 +21,8 @@ final class Feed {
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Catalog.Session session = new Catalog.Session();
     private final FeedRefresh redraw;
+    private final Consumer<List<Show>> discovered;
+    private int discovery;
     private final Map<String,Show> opened = new HashMap<>();
     private Sources catalogOwner;
     private List<Show> catalog = Collections.emptyList();
@@ -27,9 +30,10 @@ final class Feed {
     private int token, remaining;
     private boolean refreshing;
 
-    Feed(CinemaApp app, Library library, Runnable changed) {
+    Feed(CinemaApp app, Library library, Runnable changed, Consumer<List<Show>> discovered) {
         this.app = app;
         this.library = library;
+        this.discovered = discovered;
         // Cache hits and network responses arrive independently. Paint a burst together.
         redraw = new FeedRefresh(task -> main.postDelayed(task, 40), main::removeCallbacks, changed);
     }
@@ -48,6 +52,7 @@ final class Feed {
     }
 
     void cancel() {
+        discovery++;
         redraw.cancel();
         if (catalogOwner != app.sources) {
             catalog = Collections.emptyList();
@@ -71,7 +76,27 @@ final class Feed {
         return count;
     }
 
-    void remember(Show item) { opened.put(item.id(), item); }
+    void remember(Show item) {
+        opened.put(item.id(), item);
+        // The user may have tapped the heart before the last provider responded.
+        if (!busy() && library.favorite(item)) discover();
+    }
+
+    private void discover() {
+        Set<String> enabled = library.enabledSources().keySet();
+        if (enabled.size() < 2 || catalogOwner != app.sources) return;
+        int batch = ++discovery;
+        List<Show> page = known(enabled);
+        app.io.submit(() -> {
+            FavoriteDiscovery matches = FavoriteDiscovery.match(library.favorites(), page, enabled);
+            main.post(() -> {
+                if (batch != discovery || catalogOwner != app.sources
+                        || !enabled.equals(library.enabledSources().keySet())) return;
+                List<Show> added = matches.apply(library, new EpisodeAlerts(app));
+                if (!added.isEmpty()) discovered.accept(added);
+            });
+        });
+    }
 
     SearchIndex searchIndex() {
         Set<String> active = library.enabledSources().keySet();
@@ -114,6 +139,7 @@ final class Feed {
 
     private void load(boolean refresh) {
         if (busy()) return;
+        discovery++;
         refreshing = refresh;
         int request = token;
         String search = query();
@@ -167,6 +193,7 @@ final class Feed {
                 ? Diagnostics.Failure.DENIED : Diagnostics.Failure.CATALOGUE);
         status.put(site, error);
         remaining--;
+        if (!busy() && readyCount() > 0) discover();
         redraw.request();
     }
 }
