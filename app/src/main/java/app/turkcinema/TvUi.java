@@ -163,7 +163,7 @@ final class TvUi {
         }
     }
 
-    void choose(String title, List<String> labels, int position, IntConsumer selected) {
+    AlertDialog choose(String title, List<String> labels, int position, IntConsumer selected) {
         AlertDialog dialog = new AlertDialog.Builder(host).setTitle(title)
                 .setSingleChoiceItems(labels.toArray(new String[0]), position, (d, index) -> {
                     d.dismiss();
@@ -172,5 +172,6 @@ final class TvUi {
         dialog.show();
         dialog.getListView().requestFocus();
         dialog.getListView().setSelection(Math.max(0, position));
+        return dialog;
     }
 }

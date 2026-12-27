@@ -91,7 +91,7 @@ public final class PlayerActivity extends TvActivity {
         controls = new PlayerControls(this);
         root.addView(controls, new FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM));
         startup = new PlayerStartup(this, this::fallback, () -> {
-            if (plan.canOpenWeb() && plan.openWeb()) startVariant();
+            if (plan.canOpenWeb() && plan.advanceTo(true)) startVariant();
         });
         root.addView(startup);
         touchBar = ui.row();
@@ -215,6 +215,16 @@ public final class PlayerActivity extends TvActivity {
             fallback();
             return;
         }
+        // Wait for WebKit before creating the WebView, including hidden discovery pages.
+        if (web && !app.webProxy.ready()) {
+            int request = generation;
+            if (!app.webProxy.whenReady(ok -> {
+                if (request != generation || !started || isFinishing() || isDestroyed()) return;
+                if (ok && app.webProxy.ready()) startPlayer(stream, true);
+                else webUnavailable();
+            })) webUnavailable();
+            return;
+        }
         status.setVisibility(web ? View.VISIBLE : View.GONE);
         boolean resolving = !app.sources.embedSelector(stream).isEmpty();
         String engine = getString(web ? R.string.pref_web : R.string.pref_media3);
@@ -277,6 +287,12 @@ public final class PlayerActivity extends TvActivity {
             updateTouch();
         } else showStartup();
         main.post(tick);
+    }
+
+    private void webUnavailable() {
+        // All web candidates use the same WebView. Keep any direct streams in the queue.
+        if (plan.advanceTo(false)) startVariant();
+        else error(R.string.proxy_web_unavailable);
     }
 
     private String startingQuality() {

@@ -115,8 +115,8 @@ final class PlayerPlan {
 
     boolean webNext() { return !pending.isEmpty() && web(pending.peek()); }
 
-    boolean openWeb() {
-        while (advance()) if (web()) return true;
+    boolean advanceTo(boolean useWeb) {
+        while (advance()) if (web() == useWeb) return true;
         return false;
     }
 

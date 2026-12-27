@@ -17,6 +17,7 @@ final class Library {
     private final SharedPreferences prefs, progress, stars;
     private static final String LANGUAGE = "language";
     private static final String INPUT = "inputMode", ADDRESS = "address:";
+    private static final String PROXY = "proxy";
     private static final String SOURCES = "enabledSources";
     private static final String BASELINE = "baseline:", LATEST = "latest:", PLAYED = "played:";
 
@@ -45,6 +46,16 @@ final class Library {
     void language(String locale) { prefs.edit().putString(LANGUAGE, locale).apply(); }
     InputMode inputMode() { return InputMode.read(prefs.getString(INPUT, "")); }
     void inputMode(InputMode mode) { prefs.edit().putString(INPUT, mode.name()).apply(); }
+
+    ProxySettings proxy() {
+        ProxySettings saved = ProxySettings.parse(prefs.getString(PROXY, null));
+        return saved == null ? ProxySettings.disabled() : saved;
+    }
+
+    void proxy(ProxySettings settings) {
+        if (settings.enabled()) prefs.edit().putString(PROXY, settings.url()).apply();
+        else prefs.edit().remove(PROXY).apply();
+    }
 
     Map<String, String> addresses() {
         Map<String, String> result = new LinkedHashMap<>();
@@ -75,12 +86,10 @@ final class Library {
         else prefs.edit().putStringSet(SOURCES, new HashSet<>(domains)).apply();
     }
 
-    boolean automaticChecks() { return prefs.getBoolean("checkUpdates", true); }
     int refreshMinutes() {
         return RefreshSchedule.minutes(prefs.getInt("refreshMinutes", RefreshSchedule.DEFAULT_MINUTES));
     }
     void refreshMinutes(int value) { prefs.edit().putInt("refreshMinutes", RefreshSchedule.minutes(value)).apply(); }
-    void toggleChecks() { prefs.edit().putBoolean("checkUpdates", !automaticChecks()).apply(); }
 
     // Pre-0.7 path-based records can use the www spelling. Keep the original
     // record and its related keys together without rewriting saved episodes.
@@ -152,8 +161,32 @@ final class Library {
         } catch (JSONException e) { throw new IllegalStateException(e); }
     }
 
+    private static String positionPrefix(String id) { return "pos:" + id + ":"; }
+
     private static String episodeKey(String id, Episode episode) {
-        return "pos:" + id + ":" + episode.season + ":" + episode.number;
+        return positionPrefix(id) + episode.season + ":" + episode.number;
+    }
+
+    /** A history card represents all episodes of one show on one provider. */
+    void removeHistory(Show show) {
+        String id = key(progress, show);
+        if (!progress.contains(id)) return;
+        String star = key(stars, show);
+        long baseline = stars.getLong(BASELINE + star, 0);
+        long seen = played(id);
+        // Keep acknowledged releases from reappearing as new when watch data is erased.
+        if (baseline > 0 && seen > baseline) {
+            SharedPreferences.Editor alerts = stars.edit().putLong(BASELINE + star, seen);
+            if (stars.getLong(LATEST + star, 0) <= seen) alerts.remove(LATEST + star);
+            alerts.apply();
+        }
+        SharedPreferences.Editor edit = progress.edit().remove(id).remove(PLAYED + id);
+        String prefix = positionPrefix(id);
+        for (String name : progress.getAll().keySet()) {
+            if (name.startsWith(prefix) && name.substring(prefix.length()).matches("[0-9]+:[0-9]+"))
+                edit.remove(name);
+        }
+        edit.apply();
     }
 
     void saveProgress(Show show, Episode episode, long positionMs, long durationMs,

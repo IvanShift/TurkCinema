@@ -35,7 +35,7 @@ public class UpdateScheduleTest {
         assertFalse(schedule.takeOpening(true));
     }
 
-    @Test public void interruptedCheckRespectsTheDisabledPreference() {
+    @Test public void interruptedChecksStayDisabledInDebugBuilds() {
         schedule.started();
         assertTrue(schedule.takeOpening(true));
         schedule.retryInterrupted();
@@ -66,7 +66,7 @@ public class UpdateScheduleTest {
         assertFalse(schedule.takeOpening(true));
     }
 
-    @Test public void disablingAutomaticChecksConsumesTheOpening() {
+    @Test public void skippingChecksInDebugBuildsConsumesTheOpening() {
         schedule.started();
         assertFalse(schedule.takeOpening(false));
         assertFalse(schedule.takeOpening(true));

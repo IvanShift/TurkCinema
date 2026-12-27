@@ -55,4 +55,4 @@ Follow the [touch and site address plan](docs/superpowers/plans/2026-12-27-touch
 
 ### 0.8 — Optional proxy settings
 
-Plan an opt-in proxy with type, host, port and a connection test. Check HTTPS and SOCKS support separately for catalogue requests, posters, Media3, WebView and app updates. Show which paths are covered, handle failures explicitly and keep proxy credentials out of logs. Document external player limitations. Verify routing with a controlled test proxy on Android 9 and a newer Android release.
+Follow the [optional proxy plan](docs/superpowers/plans/2026-12-27-proxy.md). Keep proxy use off by default. Apply the selected endpoint to catalogue requests, posters, Media3 and updates. Require WebView override support for embedded playback while using a proxy. Explain external player limitations. Verify routing with controlled test proxies on Android 9 and a newer Android release.

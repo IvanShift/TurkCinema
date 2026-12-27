@@ -2,19 +2,27 @@ package app.turkcinema;
 
 import android.app.Application;
 import android.content.pm.PackageManager;
+import android.os.Handler;
+import android.os.Looper;
 import app.turkcinema.sources.Sources;
 import app.turkcinema.updates.ReleaseClient;
 import java.io.File;
+import java.io.IOException;
+import java.util.concurrent.Future;
+import java.util.function.Consumer;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import okhttp3.Cache;
 import okhttp3.OkHttpClient;
 
-/** One HTTP cache and connection pool for the entire application. */
+/** Rebuild network clients from the original configuration when the route changes. */
 public final class CinemaApp extends Application {
     final ExecutorService io = Executors.newFixedThreadPool(6);
-    private OkHttpClient client;
+    private OkHttpClient base, client;
+    private final Handler main = new Handler(Looper.getMainLooper());
+    final WebProxy webProxy = new WebProxy();
+    OkHttpClient mediaProxy;
     volatile Sources sources;
     boolean pointerInput;
     final UpdateSchedule updateSchedule = new UpdateSchedule();
@@ -22,7 +30,7 @@ public final class CinemaApp extends Application {
 
     @Override public void onCreate() {
         super.onCreate();
-        client = new OkHttpClient.Builder()
+        base = new OkHttpClient.Builder()
                 .cache(new Cache(new File(getCacheDir(), "http"), 64L * 1024 * 1024))
                 .callTimeout(20, TimeUnit.SECONDS)
                 .connectTimeout(8, TimeUnit.SECONDS)
@@ -30,8 +38,44 @@ public final class CinemaApp extends Application {
         PackageManager pm = getPackageManager();
         pointerInput = pm.hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN)
                 && !pm.hasSystemFeature(PackageManager.FEATURE_LEANBACK);
+        configureNetwork(new Library(this).proxy());
+    }
+
+    private void configureNetwork(ProxySettings settings) {
+        client = ProxyClient.apply(base, settings);
+        // A streamed episode can last much longer than the catalogue call timeout.
+        mediaProxy = settings.enabled() ? client.newBuilder().cache(null)
+                .callTimeout(0, TimeUnit.SECONDS).build() : null;
         configureSources(new Library(this));
-        posters = new Posters(client, this);
+        if (posters == null) posters = new Posters(client, this);
+        else posters.route(client);
+        webProxy.apply(settings);
+    }
+
+    void useProxy(ProxySettings selected) {
+        OkHttpClient previous = client;
+        new Library(this).proxy(selected);
+        configureNetwork(selected);
+        // Closing an idle TLS socket can write to the network on Android 9.
+        io.execute(() -> {
+            previous.dispatcher().cancelAll();
+            previous.connectionPool().evictAll();
+        });
+    }
+
+    /** Test the draft without changing the active route or fetching an APK. */
+    Future<?> checkProxy(ProxySettings selected, Consumer<Boolean> result) {
+        return io.submit(() -> {
+            boolean ok;
+            try {
+                new ReleaseClient(ProxyClient.apply(base, selected)).latest(BuildConfig.VERSION_NAME);
+                ok = true;
+            } catch (IOException | RuntimeException unavailable) {
+                ok = false;
+            }
+            boolean success = ok;
+            if (!Thread.currentThread().isInterrupted()) main.post(() -> result.accept(success));
+        });
     }
 
     void configureSources(Library library) { sources = new Sources(client, library.addresses()); }

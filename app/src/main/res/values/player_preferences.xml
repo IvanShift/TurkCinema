@@ -4,5 +4,5 @@
     <string name="pref_player">Default player</string>
     <string name="pref_media3">Media3</string>
     <string name="pref_web">WebView</string>
-    <string name="pref_skip_ads">Block and skip ads</string>
+    <string name="pref_skip_ads">Ad blocking</string>
 </resources>

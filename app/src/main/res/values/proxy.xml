@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="proxy_title">Proxy</string>
+    <string name="proxy_off">Off</string>
+    <string name="proxy_type">Proxy type</string>
+    <string name="proxy_address">Address and port</string>
+    <string name="proxy_empty">Enter address</string>
+    <string name="proxy_hint">proxy.example:8080</string>
+    <string name="proxy_test">Test connection</string>
+    <string name="proxy_testing">Connecting to GitHub through this proxy…</string>
+    <string name="proxy_success">GitHub responded through this proxy. The test does not change your settings.</string>
+    <string name="proxy_failure">Could not reach GitHub through this proxy. Check the type, address and port. Your settings are unchanged.</string>
+    <string name="proxy_invalid">Enter a host and port such as proxy.example:8080, or a full HTTP, HTTPS or SOCKS5 proxy URL. Omit the username, password and path.</string>
+    <string name="proxy_save">Save and enable</string>
+    <string name="proxy_disable">Disable proxy</string>
+    <string name="proxy_enabled">Proxy enabled</string>
+    <string name="proxy_disabled">Proxy disabled</string>
+    <string name="proxy_external_warning">External players use their own network settings.</string>
+    <string name="proxy_web_unavailable">This device cannot use the proxy in WebView. The web player is unavailable while the proxy is on.</string>
+</resources>

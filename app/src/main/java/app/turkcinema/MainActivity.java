@@ -6,6 +6,7 @@ import android.os.Bundle;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
+import android.view.ViewConfiguration;
 import android.widget.*;
 import app.turkcinema.Models.Show;
 import app.turkcinema.sources.Sources;
@@ -25,10 +26,12 @@ public final class MainActivity extends TvActivity {
     private EpisodeRow arrivals;
     private FavoriteChecks checks;
     private final RefreshClock clock = new RefreshClock(this, this::refreshCatalog);
-    private TextView heading, source, genre, year, status, load, resume, checkFavorites;
+    private TextView heading, source, genre, year, status, load, resume, libraryAction;
     private LinearLayout filters;
     private String site = "", category = "", date = "";
     private boolean reset, firstResults, interacted;
+    private boolean historyHold;
+    private long historyPress = -1;
     private List<Show> raw = Collections.emptyList();
 
     @Override protected void onCreate(Bundle state) {
@@ -46,6 +49,11 @@ public final class MainActivity extends TvActivity {
         grid = new PosterGrid(this, item -> {
             if (!arrivals.view.hasFocus()) spotlight.show(item, "");
         }, this::open);
+        grid.setOnItemLongClickListener((parent, view, position, id) -> {
+            if (tab != Tab.HISTORY) return false;
+            confirmRemoval((Show) parent.getItemAtPosition(position));
+            return true;
+        });
         grid.setOnFocusChangeListener((v, focused) -> {
             if (focused && grid.getSelectedItem() instanceof Show) spotlight.show((Show) grid.getSelectedItem(), "");
         });
@@ -85,10 +93,14 @@ public final class MainActivity extends TvActivity {
         bar.setPadding(ui.dp(38),0,ui.dp(34),0);
         heading = ui.line("", 20, TEXT, true);
         bar.addView(heading, ui.weight());
-        resume = ui.button(getString(R.string.resume), this::continueWatching);
+        resume = ui.button(getString(R.string.resume), () ->
+                chooseHistory(R.string.resume, library.continuing(), this::open));
         bar.addView(resume);
-        checkFavorites = ui.button(getString(R.string.refresh), checks::refresh);
-        bar.addView(checkFavorites);
+        libraryAction = ui.button("", () -> {
+            if (tab == Tab.HISTORY) chooseHistory(R.string.history_remove, library.history(), this::confirmRemoval);
+            else checks.refresh();
+        });
+        bar.addView(libraryAction);
         filters = ui.row();
         bar.addView(filters);
         source = control(this::chooseSource);
@@ -166,8 +178,9 @@ public final class MainActivity extends TvActivity {
                     : feed.cached(site);
             if (tab == Tab.HOME) heading.setText(cached && !feed.busy() ? R.string.cached : R.string.show_latest);
         } else raw = tab == Tab.HISTORY ? library.history() : library.favorites();
-        checkFavorites.setVisibility(tab == Tab.FAVORITES && !raw.isEmpty() ? View.VISIBLE : View.GONE);
-        checkFavorites.setText(checks.busy() ? R.string.checking_favorites : R.string.refresh);
+        libraryAction.setVisibility(!online() && !raw.isEmpty() ? View.VISIBLE : View.GONE);
+        libraryAction.setText(tab == Tab.HISTORY ? R.string.history_remove
+                : checks.busy() ? R.string.checking_favorites : R.string.refresh);
 
         List<Show> items = Catalog.filter(raw, site, category, date);
         grid.update(items, tab == Tab.HISTORY, reset || !interacted);
@@ -249,15 +262,28 @@ public final class MainActivity extends TvActivity {
         });
     }
 
-    private void continueWatching() {
-        List<Show> items = library.continuing();
-        if (items.size() == 1) { open(items.get(0)); return; }
+    private void chooseHistory(int title, List<Show> items, Consumer<Show> action) {
+        if (items.isEmpty()) return;
+        if (items.size() == 1) { action.accept(items.get(0)); return; }
         List<String> titles = new ArrayList<>();
         for (Show item : items) {
             Library.Record last = library.last(item);
             titles.add(item.title + "  ·  " + ShowText.source(item) + "\n" + ShowText.progress(this, last));
         }
-        ui.choose(getString(R.string.resume), titles, 0, index -> open(items.get(index)));
+        ui.choose(getString(title), titles, 0, index -> action.accept(items.get(index)));
+    }
+
+    private void confirmRemoval(Show item) {
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle(R.string.history_remove)
+                .setMessage(getString(R.string.history_confirm, item.title, ShowText.source(item)))
+                .setNegativeButton(R.string.input_cancel, null)
+                .setPositiveButton(R.string.history_delete, (d, which) -> {
+                    library.removeHistory(item);
+                    render();
+                    (raw.isEmpty() ? tabs.get(Tab.HISTORY) : grid).requestFocus();
+                }).show();
+        dialog.getButton(AlertDialog.BUTTON_NEGATIVE).requestFocus();
     }
 
     private String settingLabel(int label, String value) {
@@ -325,20 +351,21 @@ public final class MainActivity extends TvActivity {
         });
         menu.add(settingLabel(R.string.refresh_catalogue, intervalLabel(library.refreshMinutes())), this::chooseInterval);
         menu.add(getString(R.string.update_check), index -> updates.checkNow());
-        menu.add(toggleLabel(R.string.update_automatic, library.automaticChecks()), index -> {
-            library.toggleChecks();
-            updates.onPreferenceChanged();
-            settings(index);
-        });
-        menu.add(getString(R.string.update_changes), index -> updates.showInstalledNotes());
-        menu.add(settingLabel(R.string.sources, sourceLabel(library.enabledSources())), index -> chooseSource());
+        menu.add(getString(R.string.change_log), index -> updates.showInstalledNotes());
+        menu.add(settingLabel(R.string.select_sources, sourceLabel(library.enabledSources())), index -> chooseSource());
         menu.add(getString(R.string.site_addresses), index ->
                 SourceAddresses.open(this, () -> reloadSources(true)));
+        ProxySettings proxy = library.proxy();
+        menu.add(settingLabel(R.string.proxy_title, proxy.enabled() ? proxy.protocol() : getString(R.string.proxy_off)),
+                index -> ProxyMenu.open(this, () -> {
+                    updates.onRouteChanged();
+                    reloadSources(true);
+                }));
         List<String> modes = Arrays.asList(getString(R.string.input_auto), getString(R.string.input_remote),
                 getString(R.string.input_touch));
         int mode = library.inputMode().ordinal();
-        menu.add(settingLabel(R.string.controls, modes.get(mode)), index ->
-                ui.choose(getString(R.string.controls), modes, mode, selected -> {
+        menu.add(settingLabel(R.string.control_mode, modes.get(mode)), index ->
+                ui.choose(getString(R.string.control_mode), modes, mode, selected -> {
                     if (selected == mode) settings(index);
                     else {
                         library.inputMode(InputMode.values()[selected]);
@@ -346,7 +373,7 @@ public final class MainActivity extends TvActivity {
                     }
                 }));
         menu.add(getString(R.string.control_help), index -> new AlertDialog.Builder(this)
-                .setTitle(R.string.controls).setMessage(touchMode() ? R.string.touch_help : R.string.help_text)
+                .setTitle(R.string.control_help).setMessage(touchMode() ? R.string.touch_help : R.string.help_text)
                 .setPositiveButton(android.R.string.ok, null).show());
         menu.show(getString(R.string.settings_version, BuildConfig.VERSION_NAME), focused);
     }
@@ -378,15 +405,36 @@ public final class MainActivity extends TvActivity {
     @Override protected void onPointerDown() { interacted = true; }
 
     @Override protected boolean handleKeyEvent(KeyEvent e) {
+        int code = e.getKeyCode();
+        if (tab == Tab.HISTORY && grid.hasFocus() && (code == KeyEvent.KEYCODE_DPAD_CENTER
+                || code == KeyEvent.KEYCODE_ENTER || code == KeyEvent.KEYCODE_NUMPAD_ENTER)) {
+            // Some TV remotes deliver a long-press flag without a matching GridView callback.
+            // Act on release so a held OK cannot also activate the confirmation dialog.
+            if (e.getAction() == KeyEvent.ACTION_DOWN) {
+                interacted = true;
+                if (e.getRepeatCount() == 0) {
+                    historyPress = e.getDownTime();
+                    historyHold = false;
+                }
+                historyHold |= e.isLongPress();
+            } else if (e.getAction() == KeyEvent.ACTION_UP && e.getDownTime() == historyPress) {
+                historyPress = -1;
+                if (e.isCanceled() || !(grid.getSelectedItem() instanceof Show item)) return true;
+                if (historyHold || e.getEventTime() - e.getDownTime() >= ViewConfiguration.getLongPressTimeout())
+                    confirmRemoval(item);
+                else open(item);
+            }
+            return true;
+        }
         if (e.getAction() != KeyEvent.ACTION_DOWN) return super.handleKeyEvent(e);
         interacted = true;
         if (e.getKeyCode() == KeyEvent.KEYCODE_DPAD_UP) {
             if (grid.hasFocus() && grid.getSelectedItemPosition() < grid.getNumColumns()) {
-                return (online() ? source : tab == Tab.FAVORITES ? checkFavorites : tabs.get(tab)).requestFocus();
+                return (online() ? source : libraryAction).requestFocus();
             }
             if ((filters.hasFocus() || resume.hasFocus()) && arrivals.focus()) return true;
             if (arrivals.view.hasFocus()) return tabs.get(Tab.HOME).requestFocus();
-            if (checkFavorites.hasFocus()) return tabs.get(Tab.FAVORITES).requestFocus();
+            if (libraryAction.hasFocus()) return tabs.get(tab).requestFocus();
         } else if (e.getKeyCode() == KeyEvent.KEYCODE_DPAD_DOWN && arrivals.view.hasFocus()) {
             return source.requestFocus();
         }
@@ -395,7 +443,7 @@ public final class MainActivity extends TvActivity {
 
     @Override public void onBackPressed() {
         if (grid.hasFocus() || filters.hasFocus() || resume.hasFocus()
-                || arrivals.view.hasFocus() || checkFavorites.hasFocus()) tabs.get(tab).requestFocus();
+                || arrivals.view.hasFocus() || libraryAction.hasFocus()) tabs.get(tab).requestFocus();
         else if (tab != Tab.HOME) {
             tabs.get(Tab.HOME).requestFocus();
             activate(Tab.HOME, "");

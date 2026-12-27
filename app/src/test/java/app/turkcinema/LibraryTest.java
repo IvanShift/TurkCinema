@@ -56,8 +56,64 @@ public class LibraryTest {
         assertFalse(library.observe(new Details(fresh, Arrays.asList(first))));
         assertTrue(library.observe(new Details(fresh, Arrays.asList(first, second))));
         assertEquals(2, library.newEpisode(old).number);
+        library.removeHistory(fresh);
+        assertTrue(progress.getAll().isEmpty());
+        assertEquals(2, library.newEpisode(old).number);
         library.toggle(fresh);
         assertTrue(library.favorites().isEmpty());
+    }
+
+    @Test public void removingOneShowClearsAllItsPositionsAndKeepsOtherSourcesAndFavorites() {
+        Show other = ModelTest.show("two.test", "42-show.html");
+        Show neighbor = ModelTest.show("one.test", "420-show.html");
+        library.toggle(show);
+        observe(first);
+        assertTrue(observe(second));
+        library.saveProgress(show, first, 8000, 90000, false, true);
+        library.saveProgress(show, second, 15000, 90000, false, false);
+        library.saveProgress(other, first, 5000, 90000, false, false);
+        library.saveProgress(neighbor, first, 6000, 90000, false, false);
+        library.removeHistory(show);
+        library.removeHistory(show);
+        Library reopened = new Library(settings, progress, stars);
+        assertEquals(2, reopened.history().size());
+        assertEquals(2, reopened.continuing().size());
+        assertEquals(5000, reopened.position(other, first));
+        assertEquals(6000, reopened.position(neighbor, first));
+        assertNull(reopened.last(show));
+        assertEquals(0, reopened.position(show, first));
+        assertEquals(0, reopened.position(show, second));
+        assertTrue(reopened.favorite(show));
+        assertNull(reopened.newEpisode(show));
+        assertFalse(observe(second));
+        assertTrue(observe(third));
+        assertPending(1, 3);
+    }
+
+    @Test public void removingTheOnlyCompletedShowClearsHistoryButKeepsAnUnseenAlert() {
+        library.toggle(show);
+        observe(first);
+        library.saveProgress(show, first, 90000, 90000, true, false);
+        assertTrue(observe(second));
+        library.removeHistory(show);
+        assertTrue(library.history().isEmpty());
+        assertTrue(library.continuing().isEmpty());
+        assertTrue(progress.getAll().isEmpty());
+        assertPending(1, 2);
+        library.saveProgress(show, first, 7000, 90000, false, true);
+        assertEquals(1, library.history().size());
+        assertEquals(7000, library.last(show).position);
+    }
+
+    @Test public void proxyIsOptInAndCanBeRemovedWithoutLosingOtherSettings() {
+        assertFalse(library.proxy().enabled());
+        library.inputMode(InputMode.TOUCH);
+        library.proxy(ProxySettings.parse("socks5://proxy.example:1080"));
+        Library next = new Library(settings, progress, stars);
+        assertEquals("socks5://proxy.example:1080", next.proxy().url());
+        next.proxy(ProxySettings.disabled());
+        assertFalse(library.proxy().enabled());
+        assertEquals(InputMode.TOUCH, library.inputMode());
     }
 
     @Test public void switchingHostsAndInputModesKeepsSavedShows() {

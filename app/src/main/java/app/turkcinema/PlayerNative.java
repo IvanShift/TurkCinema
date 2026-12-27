@@ -13,6 +13,8 @@ import androidx.media3.common.TrackSelectionParameters;
 import androidx.media3.common.Tracks;
 import androidx.media3.common.VideoSize;
 import androidx.media3.datasource.DefaultHttpDataSource;
+import androidx.media3.datasource.HttpDataSource;
+import androidx.media3.datasource.okhttp.OkHttpDataSource;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
 import androidx.media3.ui.AspectRatioFrameLayout;
@@ -37,8 +39,11 @@ final class PlayerNative {
 
     PlayerNative(Context context, ViewGroup container, Stream stream,
                  long position, boolean play, Runnable onTracks) {
-        DefaultHttpDataSource.Factory http = new DefaultHttpDataSource.Factory()
-                .setUserAgent("TurkCinema/1 (Android TV)");
+        CinemaApp app = (CinemaApp) context.getApplicationContext();
+        String agent = "TurkCinema/1 (Android TV)";
+        HttpDataSource.Factory http = app.mediaProxy == null
+                ? new DefaultHttpDataSource.Factory().setUserAgent(agent)
+                : new OkHttpDataSource.Factory(app.mediaProxy).setUserAgent(agent);
         if (PlayerRules.https(stream.referer)) {
             http.setDefaultRequestProperties(Collections.singletonMap("Referer", stream.referer));
         }

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="proxy_title">Прокси</string>
+    <string name="proxy_off">Выкл.</string>
+    <string name="proxy_type">Тип прокси</string>
+    <string name="proxy_address">Адрес и порт</string>
+    <string name="proxy_empty">Введите адрес</string>
+    <string name="proxy_hint">proxy.example:8080</string>
+    <string name="proxy_test">Проверить соединение</string>
+    <string name="proxy_testing">Подключаемся к GitHub через этот прокси…</string>
+    <string name="proxy_success">GitHub ответил через этот прокси. Проверка не меняет настройки.</string>
+    <string name="proxy_failure">Не удалось подключиться к GitHub через этот прокси. Проверьте тип, адрес и порт. Настройки не изменились.</string>
+    <string name="proxy_invalid">Введите адрес и порт, например proxy.example:8080, или полный адрес прокси HTTP, HTTPS либо SOCKS5. Не указывайте логин, пароль и путь.</string>
+    <string name="proxy_save">Сохранить и включить</string>
+    <string name="proxy_disable">Отключить прокси</string>
+    <string name="proxy_enabled">Прокси включён</string>
+    <string name="proxy_disabled">Прокси отключён</string>
+    <string name="proxy_external_warning">Внешние плееры используют собственные настройки сети.</string>
+    <string name="proxy_web_unavailable">На этом устройстве WebView не поддерживает прокси. Пока прокси включён, веб-плеер недоступен.</string>
+</resources>

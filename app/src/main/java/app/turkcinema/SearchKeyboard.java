@@ -30,20 +30,26 @@ final class SearchKeyboard {
     private final TextView[] letters = new TextView[RUSSIAN.length()];
     private final TextView layout;
     private final boolean address;
+    private final boolean proxy;
     private boolean russian;
     private boolean typing;
 
     static void open(Activity activity, String initialQuery, Consumer<String> onSearch) {
-        new SearchKeyboard(activity, initialQuery, false, onSearch);
+        new SearchKeyboard(activity, initialQuery, R.string.keyboard_hint, onSearch);
     }
 
     static void address(Activity activity, String host, Consumer<String> save) {
-        new SearchKeyboard(activity, host, true, save);
+        new SearchKeyboard(activity, host, R.string.site_hint, save);
     }
 
-    private SearchKeyboard(Activity activity, String initialQuery, boolean address, Consumer<String> onSearch) {
+    static Dialog proxy(Activity activity, String host, Consumer<String> apply) {
+        return new SearchKeyboard(activity, host, R.string.proxy_hint, apply).dialog;
+    }
+
+    private SearchKeyboard(Activity activity, String initialQuery, int hint, Consumer<String> onSearch) {
         host = activity;
-        this.address = address;
+        address = hint != R.string.keyboard_hint;
+        proxy = hint == R.string.proxy_hint;
         ui = new TvUi(activity);
         russian = "ru".equals(activity.getResources().getConfiguration().getLocales().get(0).getLanguage());
         dialog = new Dialog(activity);
@@ -60,7 +66,7 @@ final class SearchKeyboard {
         query.setFocusable(touch);
         query.setCursorVisible(touch);
         query.setTextSize(20);
-        query.setHint(address ? R.string.site_hint : R.string.keyboard_hint);
+        query.setHint(hint);
         query.setHintTextColor(TvUi.MUTED);
         query.setTextColor(TvUi.TEXT);
         query.setBackground(ui.box(TvUi.PANEL, 10, 0));
@@ -108,7 +114,7 @@ final class SearchKeyboard {
             russian = !russian;
             updateLabels();
         });
-        if (address) addKey(actions, activity.getString(R.string.input_cancel), dialog::dismiss);
+        if (address) addKey(actions, activity.getString(R.string.input_cancel), dialog::cancel);
         else addKey(actions, activity.getString(R.string.keyboard_space), () -> insert(" "));
         addKey(actions, activity.getString(R.string.keyboard_delete),
                 () -> query.onKeyDown(KeyEvent.KEYCODE_DEL, new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DEL)));
@@ -159,6 +165,8 @@ final class SearchKeyboard {
     }
 
     private String symbol(int index) {
+        if (proxy && index == HOST.length() + 2) return "[";
+        if (proxy && index == HOST.length() + 3) return "]";
         if (address && index >= HOST.length()) return SUFFIXES[index - HOST.length()];
         String keys = address ? HOST : russian ? RUSSIAN : LATIN;
         return String.valueOf(keys.charAt(index));

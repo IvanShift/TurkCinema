@@ -18,17 +18,9 @@ For installation or sharing, use the signed APK from **Releases → Assets**. Th
 
 **Android 9 and other affected TVs** — If versions 0.2 through 0.4 block a valid download with a package, version or signature message, install the signed APK from 0.4.1 or later over the existing app once. Keep the app installed to preserve your library. The currently installed version performs the check, so it needs this one-time manual update.
 
-Version 0.1 needs one manual upgrade to 0.2 or later. Starting with 0.7, release builds check GitHub when you open the app or return from the launcher. A check waits for the catalogue if you return directly to a show or player. Automatic offers appear on Home. **Settings → Check on app launch** controls automatic checks. Use **Check for updates** at any time. Catalogue refresh intervals are independent of app updates.
+Version 0.1 needs one manual upgrade to 0.2 or later. Starting with 0.7, release builds check GitHub when you open the app or return from the launcher. A check waits for the catalogue if you return directly to a show or player. Automatic offers appear on Home. From 0.8 the launch check is always enabled. Use **Check for updates** at any time. Catalogue refresh intervals are independent of app updates.
 
-## Touch and remote controls
-
-From 0.7 the same APK supports TVs and tablets in landscape. Choose **Settings → Controls → Auto**, **Remote** or **Touch**. Auto uses the device type initially and follows subsequent D-pad or touch input. Tap a poster, choose an episode and tap the video to reveal the controls. Drag the Media3 timeline or use the 10-second buttons. Embedded and external players may have their own controls.
-
-## When a site moves
-
-Open **Settings → Site addresses**, select a source and choose **Edit**. Enter the trusted replacement domain or the root HTTPS address of the same service. Do not include a show path, query string or account information. Select **Save**, or use **Reset** to restore the original address. Provider keys, history and favorites stay on the device. The setting does not verify site ownership. If paths, markup or player integrations change, the adapter may need an update.
-
-Starting with 0.3, the update prompt shows the changes from the GitHub release in the selected app language. Use Up and Down to scroll the notes and Left and Right to choose an action. **Settings → What’s new** shows the notes packaged with the installed version, including when offline. Version 0.2 still uses its original update prompt when installing 0.3.
+Starting with 0.3, the update prompt shows the changes from the GitHub release in the selected app language. Use Up and Down to scroll the notes and Left and Right to choose an action. **Settings → Changelog** shows the notes packaged with the installed version, including when offline. Version 0.2 still uses its original update prompt when installing 0.3.
 
 Select **Update** to download the APK from GitHub. On the first update, Android may ask you to allow installation from this source. Allow Turk Cinema and press Back to continue. The app verifies the download, then Android asks you to confirm the installation. You can revoke this permission afterwards. Use **Later** to postpone or **Back** to cancel a download. If your device blocks installation from other apps, use the manual steps above.
 
@@ -40,12 +32,28 @@ An ADB install on a test device already connected to your PC is also possible.
 adb install -r .\app\build\outputs\apk\debug\app-debug.apk
 ```
 
+## Touch and remote controls
+
+From 0.7 the same APK supports TVs and tablets in landscape. Choose **Settings → Control mode → Auto**, **Remote** or **Touch**. Auto uses the device type initially and follows subsequent D-pad or touch input. Tap a poster, choose an episode and tap the video to reveal the controls. Drag the Media3 timeline or use the 10-second buttons. Embedded and external players may have their own controls.
+
+## When a site moves
+
+Open **Settings → Source addresses**, select a source and choose **Edit**. Enter the trusted replacement domain or the root HTTPS address of the same service. Do not include a show path, query string or account information. Select **Save**, or use **Reset** to restore the original address. Provider keys, history and favorites stay on the device. The setting does not verify site ownership. If paths, markup or player integrations change, the adapter may need an update.
+
+## Optional proxy
+
+Open **Settings → Proxy**. Choose HTTP (CONNECT), HTTPS (TLS) or SOCKS5. Enter a host and port, for example `proxy.example:8080`. Pasting a full proxy URL selects the corresponding type. Only proxies without credentials are supported. **Test connection** checks GitHub without changing your current settings. Choose **Save and enable** to apply the route. The default is off.
+
+The setting covers catalogue pages, artwork, episode lookups, Media3 streams and app updates. A failing proxy can make them unavailable until you choose **Disable proxy**. Some Android versions may be incompatible with particular SOCKS5 servers. Test your endpoint before saving it.
+
+Web playback and some dynamic episode lookups require Android System WebView with proxy override support. If the override is unavailable, Turk Cinema can still use known direct streams. It will keep the web player closed while the proxy is enabled. External players use their own network configuration.
+
 ## Use the remote
 
 | Where | What to press |
 | --- | --- |
 | Home | Arrows move the mint focus. OK opens the selected show. Up from the first row opens the filters. Back from the grid jumps to the top navigation. |
-| Sources | Open the source filter or **Settings → Sources**. Toggle sites with OK, then select **Apply**. Back discards changes. Home and Search use the saved set, including after restart. History and favorites remain available for all sites. The counter opens loading status and refresh. |
+| Sources | Open the source filter or **Settings → Select sources**. Toggle sites with OK, then select **Apply**. Back discards changes. Home and Search use the saved set, including after restart. History and favorites remain available for all sites. The counter opens loading status and refresh. |
 | Search | Use the on-screen keyboard. Switch layouts, enter spaces and numbers, delete or clear, then choose Search. |
 | Show | Choose a season and episode or select Continue. A question mark means that an older episode link is checked on demand. The heart toggles favorites. |
 | Media3 countdown | Wait for playback or press an arrow to highlight a lower quality or WebView, then press OK to switch immediately. OK alone leaves the current attempt running. |
@@ -54,11 +62,15 @@ adb install -r .\app\build\outputs\apk\debug\app-debug.apk
 | Player menu | Up or down opens options. Choose Quality to select a resolution when available. Player switches between available playback options. Back closes the menu, then returns to the show. |
 | Settings | Change language, autoplay, default player or video ad filtering. Check for updates, toggle automatic checks or view the controls. |
 
+## Manage viewing history
+
+Open **History → Remove from history** and select a show. You can also hold **OK** or long-press its poster. Confirm the title and source to clear all saved episode positions for that entry and remove it from **Continue**. Favorites and other providers stay unchanged.
+
 ## Find new episodes
 
 Add a show to Favorites. The first successful check records its highest numbered episode for that source. An episode in a later season or with a higher number in the same season appears in **New episodes of your shows** on Home. Select it with OK to focus the episode. The green badge stays until the app records playback of that episode or a later one. External players may not report progress. Removing a favorite clears its tracking data.
 
-**Settings → Catalogue and episode refresh** offers 15 or 30 minutes, 1 hour (default), 2, 4 or 6 hours and Manual. The catalogue screen checks the first page and favorites from enabled sources. The show screen checks the open show. Timers pause during playback and while the app is in the background. Returning from playback always reloads the episode list.
+**Settings → Catalogue refresh interval** offers 15 or 30 minutes, 1 hour (default), 2, 4 or 6 hours and Manual. The catalogue screen checks the first page and favorites from enabled sources. The show screen checks the open show. Timers pause during playback and while the app is in the background. Returning from playback always reloads the episode list.
 
 Use **Refresh** in Favorites, on a show page or in the source status menu to check immediately. **Load more** fetches the next page with the current filters.
 
@@ -72,7 +84,7 @@ Use **Settings → Default player** to prefer WebView or a compatible installed 
 
 **Quality** lists the available resolutions. Adaptive playlists also offer **Auto**. The provider's quality label can differ from the actual video frame size. Switching between playlists keeps the playback position. The quality option stays hidden when only one resolution is available.
 
-**Settings → Block and skip ads** is on by default. The web player blocks recognized ad requests and presses enabled skip buttons in compatible players. Retries keep your chosen setting. If a site has trouble starting, you can turn filtering off yourself. Recognized ads do not update playback history. Ads included in the video itself may remain.
+**Settings → Ad blocking** is on by default. The web player blocks recognized ad requests and presses enabled skip buttons in compatible players. Retries keep your chosen setting. If a site has trouble starting, you can turn filtering off yourself. Recognized ads do not update playback history. Ads included in the video itself may remain.
 
 Use **Find on other sites** if a provider has no playable episodes. The same title can have different numbering or voice tracks on each site. History is kept separately so that moving between providers does not corrupt a bookmark.
 

@@ -15,8 +15,8 @@ android {
         applicationId 'app.turkcinema'
         minSdk 28
         targetSdk 35
-        versionCode 9
-        versionName '0.7'
+        versionCode 10
+        versionName '0.8'
         resourceConfigurations += ['en', 'ru']
     }
     compileOptions {
@@ -38,10 +38,14 @@ tasks.named('preBuild').configure { dependsOn stageReleaseNotes }
 dependencies {
     implementation 'androidx.core:core:1.15.0'
     implementation 'androidx.media3:media3-exoplayer:1.6.1'
+    implementation 'androidx.media3:media3-datasource-okhttp:1.6.1'
+    implementation 'androidx.webkit:webkit:1.12.1'
     implementation 'androidx.media3:media3-exoplayer-hls:1.6.1'
     implementation 'androidx.media3:media3-exoplayer-dash:1.6.1'
     implementation 'androidx.media3:media3-ui:1.6.1'
     implementation 'com.squareup.okhttp3:okhttp:4.12.0'
+    implementation 'org.conscrypt:conscrypt-android:2.10.0'
+    testRuntimeOnly 'org.conscrypt:conscrypt-openjdk-uber:2.10.0'
     implementation 'org.jsoup:jsoup:1.18.3'
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.json:json:20240303'

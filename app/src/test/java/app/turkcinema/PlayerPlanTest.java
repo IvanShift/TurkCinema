@@ -54,10 +54,24 @@ public class PlayerPlanTest {
     @Test public void manualWebActionConsumesRemainingNativeAttempts() {
         PlayerPlan plan = new PlayerPlan(Arrays.asList(low, web, other), false);
         assertTrue(plan.canOpenWeb());
-        assertTrue(plan.openWeb());
+        assertTrue(plan.advanceTo(true));
         assertTrue(plan.web());
         assertFalse(plan.canOpenWeb());
         assertFalse(plan.advance());
+    }
+
+    @Test public void blockedWebViewSkipsAllEmbedsButKeepsNativeRetries() {
+        Stream second = new Stream("https://player.example/second", "", true, "");
+        PlayerPlan plan = new PlayerPlan(Arrays.asList(web, second, low, other), true);
+        assertTrue(plan.web());
+        assertTrue(plan.advanceTo(false));
+        assertSame(other, plan.stream());
+        assertEquals("480p", plan.lowerLabel());
+        assertTrue(plan.advance());
+        assertSame(low, plan.stream());
+        assertFalse(plan.advance());
+        assertFalse(new PlayerPlan(Arrays.asList(web, second), false).advanceTo(false));
+        assertFalse(new PlayerPlan(Collections.emptyList(), false).advanceTo(false));
     }
 
     @Test public void nonCanonicalHeightDoesNotCrashOrScheduleAnInvalidChoice() {

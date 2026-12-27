@@ -25,7 +25,7 @@ import okhttp3.Response;
 final class Posters {
     private final ExecutorService io = Executors.newFixedThreadPool(4);
     private final Handler main = new Handler(Looper.getMainLooper());
-    private final OkHttpClient client;
+    private volatile OkHttpClient client;
     private final CinemaApp app;
     private final Map<String,List<WeakReference<ImageView>>> loading = new HashMap<>();
     private final LruCache<String, Bitmap> images = new LruCache<String, Bitmap>(
@@ -34,8 +34,12 @@ final class Posters {
     };
 
     Posters(OkHttpClient client, CinemaApp app) {
-        this.client = client.newBuilder().followRedirects(false).build();
+        route(client);
         this.app = app;
+    }
+
+    void route(OkHttpClient client) {
+        this.client = client.newBuilder().followRedirects(false).build();
     }
     void trim() { images.evictAll(); }
 

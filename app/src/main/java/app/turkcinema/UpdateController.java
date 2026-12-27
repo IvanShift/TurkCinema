@@ -14,7 +14,6 @@ import java.io.IOException;
 final class UpdateController {
     private static final String PERMISSION_PENDING = "updatePermissionPending";
     private final MainActivity host;
-    private final Library library;
     private final UpdateSchedule schedule;
     private ReleaseClient request;
     private AlertDialog dialog;
@@ -23,7 +22,6 @@ final class UpdateController {
 
     UpdateController(MainActivity host, Bundle state) {
         this.host = host;
-        library = host.library;
         schedule = host.app.updateSchedule;
         recheckPermission = state != null && state.getBoolean(PERMISSION_PENDING);
     }
@@ -34,7 +32,7 @@ final class UpdateController {
 
     void resume() {
         resumed = true;
-        boolean opening = schedule.takeOpening(!BuildConfig.DEBUG && library.automaticChecks());
+        boolean opening = schedule.takeOpening(!BuildConfig.DEBUG);
         if (recheckPermission || awaitingPermission != null) {
             Release release = awaitingPermission;
             awaitingPermission = null;
@@ -67,7 +65,7 @@ final class UpdateController {
 
     private boolean checkingSilently() { return request != null && automaticCheck; }
 
-    void onPreferenceChanged() {
+    void onRouteChanged() {
         pendingOffer = null;
         cancel();
     }

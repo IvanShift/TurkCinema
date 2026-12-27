@@ -3,6 +3,9 @@
     <string name="search">Поиск</string>
     <string name="favorites">Избранное</string>
     <string name="history">История</string>
+    <string name="history_remove">Удалить из истории</string>
+    <string name="history_delete">Удалить</string>
+    <string name="history_confirm">Удалить «%1$s» (%2$s) из истории?\n\nПозиции просмотра всех серий на этом источнике будут сброшены. Избранное сохранится.</string>
     <string name="settings">Настройки</string>
     <string name="settings_version">Настройки · Turk Cinema %1$s</string>
     <string name="show_latest">Новинки</string>
@@ -17,6 +20,7 @@
     <string name="retry">Повторить</string>
     <string name="status">Источники %1$d/%2$d</string>
     <string name="sources">Источники</string>
+    <string name="select_sources">Выбор источников</string>
     <string name="blocked">Доступ ограничен</string>
     <string name="unavailable">Недоступен</string>
     <string name="empty">Ничего не найдено</string>
@@ -27,7 +31,7 @@
     <string name="loading">Загрузка…</string>
     <string name="cached">Сохранённый каталог</string>
     <string name="language">Язык</string>
-    <string name="autoplay">Автопереход к следующей серии</string>
+    <string name="autoplay">Переход к следующей серии</string>
     <string name="on_label">Вкл.</string>
     <string name="off_label">Выкл.</string>
     <string name="resume">Продолжить</string>
@@ -45,7 +49,7 @@
     <string name="search_title">Поиск · %1$s</string>
     <string name="loaded">Сериалов — %1$d</string>
     <string name="controls">Управление</string>
-    <string name="help_text">Перемещение — стрелками, выбор — OK. Кнопка «Назад» возвращает на предыдущий экран.\n\nПлеер\nOK — пауза и продолжение. Влево и вправо — перемотка на 10 секунд. Удерживайте для быстрой перемотки. Вверх и вниз — настройки.\n\nУ встроенных веб-плееров может быть своё управление. Внешние плееры могут не передавать позицию просмотра.</string>
+    <string name="help_text">Перемещение — стрелками, выбор — OK. Кнопка «Назад» возвращает на предыдущий экран.\n\nПлеер\nOK — пауза и продолжение. Влево и вправо — перемотка на 10 секунд. Удерживайте для быстрой перемотки. Вверх и вниз — настройки.\n\nУ встроенных веб-плееров может быть своё управление. Внешние плееры могут не передавать позицию просмотра.\n\nВ «Истории» выберите «Удалить из истории» или удерживайте OK на постере.</string>
     <string name="dropdown">%1$s  ▾</string>
     <string name="episode_count">Серии  ·  %1$d</string>
     <string name="play_label">▶  %1$s  ·  Серия %2$d</string>
