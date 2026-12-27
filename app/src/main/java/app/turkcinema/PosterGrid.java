@@ -24,6 +24,7 @@ final class PosterGrid extends GridView {
     private final Cards cards = new Cards();
     private final Consumer<Show> highlight, open, remove;
     private PosterRows plan;
+    private ShowGroups groups;
     private int anchor;
     private boolean history;
     private boolean scrolling;
@@ -122,6 +123,11 @@ final class PosterGrid extends GridView {
         return width - getPaddingLeft() - getPaddingRight();
     }
 
+    void updateGroups(ShowGroups groups, boolean history, boolean reset) {
+        this.groups = groups;
+        update(groups.posters(), history, reset);
+    }
+
     void update(List<Show> shows, boolean history, boolean reset) {
         int pos = reset ? 0 : TvUi.cursor(this);
         int offset = reset ? 0 : TvUi.offset(this);
@@ -182,7 +188,7 @@ final class PosterGrid extends GridView {
                 if (i > 0) params.leftMargin = plan.gap;
                 card.setLayoutParams(params);
                 int imageHeight = Math.min(art - ui.dp(4), plan.imageHeight(cell.width, true));
-                card.bind(cell.show, history, cell.expanded, imageHeight);
+                card.bind(cell.show, history, cell.expanded, imageHeight, groups);
                 card.highlight(cell == focus);
             }
             for (int i = row.cells.size(); i < line.getChildCount(); i++)

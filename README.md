@@ -89,6 +89,10 @@ Under **Settings → Home screen**, choose a startup section, rearrange the Cont
 
 Open **Favorites** to select a list or sort by date added, last watched, new episodes, title or year. A show can stay uncategorized or belong to Watching, Plan to watch, Watched, Paused or Dropped. Moving a title does not remove its star. **More** on the show page also lets you mark an episode or a season as watched. Hold OK on a numbered episode for a shortcut and confirm your choice.
 
+## Choose a source for a show
+
+Matching results from different sites share a poster. Select the poster to see the sources, favorite markers and progress. Ambiguous titles and conflicting release years stay separate. Use **More** on the show page to follow multiple sites. If the same season and episode are available elsewhere, confirm the suggested position before continuing on another site. Different cuts and dubbing can shift the timing.
+
 ## Manage viewing history
 
 Open **History → Remove from history** and select a show. You can also hold **OK** or long-press its poster. Confirm the title and source to clear all saved episode positions for that entry and remove it from **Continue**. Favorites and other providers stay unchanged.

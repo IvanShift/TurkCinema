@@ -100,7 +100,7 @@ public final class Catalog {
 
     private static final Pattern SPACES = Pattern.compile("[^\\p{L}\\p{N}]+");
 
-    private static String normalized(String value) {
+    static String normalized(String value) {
         return SPACES.matcher(value.toLowerCase(Locale.ROOT).replace('ё','е')).replaceAll(" ").trim();
     }
 

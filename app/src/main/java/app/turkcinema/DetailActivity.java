@@ -149,6 +149,7 @@ public final class DetailActivity extends TvActivity {
 
     private void seriesActions() {
         TvUi.Menu menu = ui.new Menu();
+        sourceActions(menu);
         if (library.favorite(item)) {
             menu.add(getString(R.string.favorite_move), ignored ->
                     new FavoriteMenu(this).move(item, this::updateHeader));
@@ -172,6 +173,38 @@ public final class DetailActivity extends TvActivity {
             menu.add(getString(R.string.watched_season), ignored -> confirmWatched(confirmed.get(0), true));
         }
         menu.show(item.title, 0);
+    }
+
+    private void sourceActions(TvUi.Menu menu) {
+        List<Show> others = ShowVariants.read(getIntent(), item, app.sources, library.enabledSources().keySet());
+        if (others.isEmpty()) return;
+        List<Show> linked = new ArrayList<>(others);
+        linked.add(item);
+        if (linked.stream().anyMatch(show -> !library.favorite(show))) {
+            menu.add(getString(R.string.variant_follow, linked.size()), ignored -> {
+                library.followSources(linked);
+                updateHeader();
+            });
+        }
+        if (selection == null) return;
+        Details target = selection.details;
+        for (Show other : others) {
+            Library.Record saved = library.last(other);
+            int index = library.transferIndex(target, saved);
+            if (index < 0) continue;
+            String from = ShowText.source(other) + " · " + ShowText.progress(this, saved);
+            menu.add(getString(R.string.variant_resume, from), ignored ->
+                    new AlertDialog.Builder(this).setTitle(item.title)
+                            .setMessage(getString(R.string.variant_warning, from, ShowText.source(item)))
+                            .setNegativeButton(android.R.string.cancel, null)
+                            .setPositiveButton(android.R.string.ok, (d, which) -> {
+                                if (selection != null && selection.details == target) {
+                                    refreshOnResume = true;
+                                    touched = target.episodes.get(index);
+                                    PlayerActivity.open(this, target, index, saved.position);
+                                }
+                            }).show());
+        }
     }
 
     private void confirmWatched(Episode target, boolean season) {

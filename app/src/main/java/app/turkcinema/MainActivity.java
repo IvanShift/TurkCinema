@@ -36,6 +36,7 @@ public final class MainActivity extends TvActivity {
     private boolean gridHold;
     private long gridPress = -1;
     private List<Show> raw = Collections.emptyList();
+    private ShowGroups groups;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -57,7 +58,7 @@ public final class MainActivity extends TvActivity {
         screen.addView(toolbar(), FILL, ui.dp(56));
         grid = new PosterGrid(this, item -> {
             if (!shelves.view.hasFocus()) spotlight.show(item, "");
-        }, this::open, this::confirmRemoval);
+        }, this::openGroup, this::removeFromGroup);
         screen.addView(grid, new LinearLayout.LayoutParams(FILL,0,1));
         setContentView(screen);
         opening = home.layout.start;
@@ -217,8 +218,11 @@ public final class MainActivity extends TvActivity {
         libraryAction.setText(tab == Tab.HISTORY ? R.string.history_remove
                 : checks.busy() ? R.string.checking_favorites : R.string.favorite_actions);
 
-        List<Show> items = Catalog.filter(raw, site, category, date);
-        grid.update(items, tab == Tab.HISTORY, reset || !interacted);
+        List<Show> filtered = Catalog.filter(raw, site, category, date);
+        groups = ShowGroups.of(filtered, tab == Tab.HISTORY ? raw : library.history(),
+                tab == Tab.FAVORITES ? raw : library.favorites(), reset ? null : grid.selectedShow());
+        List<Show> items = groups.posters();
+        grid.updateGroups(groups, tab == Tab.HISTORY, reset || !interacted);
         reset = false;
         if (items.isEmpty()) {
             if (!shelves.view.hasFocus()) spotlight.show(null, getString(emptyMessage()));
@@ -483,8 +487,8 @@ public final class MainActivity extends TvActivity {
                 if (e.isCanceled() || item == null) return true;
                 if (tab == Tab.HISTORY && (gridHold ||
                         e.getEventTime() - e.getDownTime() >= ViewConfiguration.getLongPressTimeout()))
-                    confirmRemoval(item);
-                else open(item);
+                    removeFromGroup(item);
+                else openGroup(item);
             }
             return true;
         }
@@ -514,13 +518,34 @@ public final class MainActivity extends TvActivity {
         } else super.onBackPressed();
     }
 
+    private void openGroup(Show show) {
+        ShowGroups snapshot = groups;
+        GroupChooser.choose(this, show, snapshot, selected -> launchDetails(null, selected, snapshot));
+    }
+
+    private void removeFromGroup(Show show) {
+        GroupChooser.choose(this, show, groups, this::confirmRemoval);
+    }
+
     private void open(Show show) {
         openShelf(null, show);
     }
 
-    @SuppressWarnings("deprecation")
     private void openShelf(HomeLayout.Row row, Show show) {
+        ShowGroups snapshot = row == null ? groups : shelves.groups(row);
+        // Reuse known catalogue matches when a shelf only holds the watched provider.
+        if (groups != null && snapshot != null && groups.variants(show).size() > snapshot.variants(show).size())
+            snapshot = groups;
+        ShowGroups options = snapshot;
+        if (row == HomeLayout.Row.FAVORITES && snapshot != null)
+            GroupChooser.choose(this, show, options, selected -> launchDetails(row, selected, options));
+        else launchDetails(row, show, snapshot);
+    }
+
+    @SuppressWarnings("deprecation")
+    private void launchDetails(HomeLayout.Row row, Show show, ShowGroups snapshot) {
         Intent intent = DetailActivity.intent(this, show);
+        if (snapshot != null) ShowVariants.put(intent, show, snapshot);
         if (row == HomeLayout.Row.NEW) intent.putExtra("latest", true);
         if (row == HomeLayout.Row.CONTINUE) intent.putExtra("continue", true);
         startActivityForResult(intent, 1);

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="variant_choose">Choose a source · %1$s</string>
+    <string name="variant_last">Last watched</string>
+    <string name="variant_count">Sites · %1$d</string>
+</resources>

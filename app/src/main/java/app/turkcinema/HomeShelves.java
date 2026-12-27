@@ -6,6 +6,7 @@ import android.widget.ScrollView;
 import app.turkcinema.HomeLayout.Row;
 import app.turkcinema.Models.Show;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Set;
 import java.util.function.BiConsumer;
@@ -24,6 +25,9 @@ final class HomeShelves {
     private boolean dirty = true;
     private int count;
     private boolean continuing;
+    private final EnumMap<Row, ShowGroups> groups = new EnumMap<>(Row.class);
+
+    ShowGroups groups(Row row) { return groups.get(row); }
 
     HomeShelves(TvActivity host, BiConsumer<Row, Show> open, Consumer<Show> highlight) {
         this.host = host;
@@ -67,11 +71,14 @@ final class HomeShelves {
             continuing = !watching.isEmpty();
             int height = 0;
             for (EpisodeRow row : rows) {
-                row.update(switch (row.kind) {
+                List<Show> visible = switch (row.kind) {
                     case CONTINUE -> watching;
                     case NEW -> arrivals;
                     case FAVORITES -> favorites;
-                });
+                };
+                ShowGroups grouped = ShowGroups.of(visible, watching, favorites, null);
+                groups.put(row.kind, grouped);
+                row.update(grouped.posters());
                 if (row.isVisible()) {
                     count++;
                     height += row.view.getLayoutParams().height;

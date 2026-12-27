@@ -22,6 +22,24 @@ public class LibraryTest {
     private final Episode first = episode(1, 1), second = episode(1, 2), third = episode(1, 3);
     private final Episode tentative = new Episode(2, 99, Episode.PROVISIONAL, "", Collections.emptyList());
 
+    @Test public void linkedSourcesStayDistinctAndTransferRequiresAnExactUnfinishedMatch() {
+        Show other = ModelTest.show("two.test", "46-other.html");
+        library.toggle(show);
+        library.classify(show, FavoriteLists.Group.WATCHING);
+        library.followSources(Arrays.asList(show, other));
+        library.followSources(Arrays.asList(show, other));
+        assertEquals(2, library.favorites().size());
+        assertEquals(FavoriteLists.Group.WATCHING, library.category(show));
+        library.saveProgress(other, second, 45000, 100000, false, true);
+        Details target = new Details(show, Arrays.asList(first, second));
+        Library.Record saved = library.last(other);
+        assertEquals(1, library.transferIndex(target, saved));
+        assertEquals(-1, library.transferIndex(new Details(show, Arrays.asList(first, third)), saved));
+        assertEquals(-1, library.transferIndex(new Details(show, Arrays.asList(second, second)), saved));
+        library.saveProgress(show, second, 17000, 100000, false, true);
+        assertEquals(-1, library.transferIndex(target, saved));
+    }
+
     private static Episode episode(int season, int number) {
         return new Episode(season, number, "", "https://one.test/watch", Collections.emptyList());
     }

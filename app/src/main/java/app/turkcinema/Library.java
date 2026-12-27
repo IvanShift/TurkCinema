@@ -123,6 +123,20 @@ final class Library {
 
     boolean favorite(Show show) { return stars.contains(key(stars, show)); }
 
+    void followSources(List<Show> variants) {
+        for (Show show : variants) if (!favorite(show)) toggle(show);
+    }
+
+    /** Caller verifies the show group and asks before using a different site's timeline. */
+    int transferIndex(Details target, Record saved) {
+        if (saved == null || saved.completed || saved.position <= 0
+                || saved.show.source.equals(target.show.source)) return -1;
+        int match = DetailSelection.shortcut(target, target.show.id(), saved.season, saved.number, false, 0);
+        if (match < 0) return -1;
+        Episode episode = target.episodes.get(match);
+        return watched(target.show, episode) || position(target.show, episode) > 0 ? -1 : match;
+    }
+
     FavoriteLists.Group favoriteFilter() {
         return enumPreference(FILTER, FavoriteLists.Group.ALL);
     }

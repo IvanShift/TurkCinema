@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="variant_follow">Добавить в избранное на всех сайтах (%1$d)</string>
+    <string name="variant_resume">Продолжить с %1$s</string>
+    <string name="variant_warning">Продолжить с позиции %1$s на сайте %2$s? Нумерация и монтаж серий могут различаться.</string>
+</resources>
