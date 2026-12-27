@@ -1,13 +1,10 @@
 package app.turkcinema;
 
-import android.content.Context;
-import android.content.SharedPreferences;
 import android.os.Handler;
 import android.os.Looper;
 import app.turkcinema.Models.Show;
 import app.turkcinema.sources.Sources;
-import org.json.JSONArray;
-import org.json.JSONException;
+import app.turkcinema.sources.SnapshotPolicy;
 
 import java.io.IOException;
 import java.util.*;
@@ -20,7 +17,6 @@ final class Feed {
     final Map<String, String> status = new LinkedHashMap<>();
     private final List<Future<?>> pending = new ArrayList<>();
     private final CinemaApp app;
-    private final SharedPreferences cache;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Catalog.Session session = new Catalog.Session();
     private final Runnable changed;
@@ -32,7 +28,6 @@ final class Feed {
         this.app = app;
         this.library = library;
         this.changed = changed;
-        cache = app.getSharedPreferences("catalog", Context.MODE_PRIVATE);
     }
 
     void start(String query) {
@@ -41,7 +36,7 @@ final class Feed {
         sites = library.enabledSources();
         token = session.start(query);
         status.clear();
-        for (String site : sites.keySet()) session.seed(site, Catalog.match(readCache(site), query));
+        for (String site : sites.keySet()) session.seed(site, Collections.emptyList());
         more();
     }
 
@@ -93,6 +88,7 @@ final class Feed {
         refreshing = refresh;
         int request = token;
         String search = query();
+        Sources sources = app.sources;
         pending.clear();
         for (String site : sites.keySet()) {
             if (!refresh && !hasPage(site)) continue;
@@ -100,9 +96,26 @@ final class Feed {
             remaining++;
             if (!refresh) status.remove(site);
             pending.add(app.io.submit(() -> {
-                try {
-                    List<Show> result = search.isEmpty() ? app.sources.catalog(site, number)
-                            : app.sources.search(site, search, number);
+                String host = sources.address(site);
+                CatalogCache cache = new CatalogCache(app);
+                if (!refresh && number == 1) {
+                    List<Show> hits = cache.page(site, host, search);
+                    if (hits.isEmpty() && !search.isEmpty())
+                        hits = Catalog.match(cache.page(site, host, ""), search);
+                    List<Show> preview = hits;
+                    if (!preview.isEmpty()) main.post(() -> {
+                        if (session.current(request) && session.nextPage(site) == 1) {
+                            session.seed(site, preview);
+                            changed.run();
+                        }
+                    });
+                }
+                try (SnapshotPolicy policy = new SnapshotPolicy(() -> {
+                    if (number == 1) cache.storePage(site, host, search, Collections.emptyList());
+                })) {
+                    List<Show> result = search.isEmpty() ? sources.catalog(site, number)
+                            : sources.search(site, search, number);
+                    if (number == 1 && policy.allowed()) cache.storePage(site, host, search, result);
                     main.post(() -> completed(request, site, refresh, result, ""));
                 } catch (IOException | RuntimeException e) {
                     main.post(() -> completed(request, site, refresh, Collections.emptyList(),
@@ -116,30 +129,11 @@ final class Feed {
     private void completed(int request, String site, boolean refresh, List<Show> shows, String error) {
         if (!session.current(request)) return;
         if (error.isEmpty()) {
-            boolean first = (refresh || session.nextPage(site) == 1) && query().isEmpty();
             if (refresh) session.refresh(request, site, shows);
             else session.accept(request, site, shows);
-            if (first && !shows.isEmpty()) store(site, shows);
         }
         status.put(site, error);
         remaining--;
         changed.run();
-    }
-
-    private void store(String domain, List<Show> items) {
-        JSONArray data = new JSONArray();
-        try {
-            for (Show item : items) data.put(item.toJson());
-            cache.edit().putString(domain, data.toString()).apply();
-        } catch (JSONException ignored) { /* A cache write is optional. */ }
-    }
-
-    private List<Show> readCache(String site) {
-        List<Show> entries = new ArrayList<>();
-        try {
-            JSONArray data = new JSONArray(cache.getString(site, "[]"));
-            for (int i = 0; i < data.length(); i++) entries.add(Show.fromJson(data.getJSONObject(i)));
-        } catch (JSONException ignored) { /* Keep the valid prefix of a damaged site cache. */ }
-        return entries;
     }
 }

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="storage_title">Хранилище и кэш</string>
+    <string name="storage_usage">Постеры %1$s · Каталог %2$s</string>
+    <string name="storage_limit">Лимит постеров · %1$d МБ</string>
+    <string name="storage_limit_title">Лимит кэша постеров</string>
+    <string name="storage_images">Кэшировать постеры</string>
+    <string name="storage_prefetch">Предзагрузка следующего ряда</string>
+    <string name="storage_clear_images">Очистить кэш постеров</string>
+    <string name="storage_clear_catalogue">Очистить кэш каталога</string>
+    <string name="storage_clear_all">Очистить оба кэша</string>
+    <string name="storage_clear">Очистить</string>
+    <string name="storage_confirm">Избранное, история, позиции просмотра и настройки сохранятся. Приложение снова загрузит нужные данные при обращении к ним.</string>
+    <string name="storage_clearing">Очистка кэша…</string>
+    <string name="storage_done">Кэш очищен</string>
+    <string name="storage_failed">Часть кэша очистить не удалось</string>
+    <string name="storage_size">%1$d МБ</string>
+    <string name="storage_mb">%1$.1f МБ</string>
+    <string name="storage_kb">%1$d КБ</string>
+</resources>

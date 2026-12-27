@@ -175,8 +175,8 @@ final class TvUi {
             actions.add(action);
         }
 
-        void show(String title, int focused) {
-            choose(title, labels, focused, index -> actions.get(index).accept(index));
+        AlertDialog show(String title, int focused) {
+            return choose(title, labels, focused, index -> actions.get(index).accept(index));
         }
     }
 

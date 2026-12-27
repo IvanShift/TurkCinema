@@ -372,6 +372,8 @@ public final class MainActivity extends TvActivity {
                 R.string.poster_mixed, R.string.poster_separate, R.string.poster_uniform, R.string.poster_dense);
         addPosterSetting(menu, R.string.poster_size, style.size.ordinal(), style::selectSize,
                 R.string.poster_large, R.string.poster_compact);
+        menu.add(getString(R.string.storage_title), index ->
+                new CacheMenu(this, grid::schedulePrefetch).open(() -> settings(index)));
         List<String> modes = Arrays.asList(getString(R.string.input_auto), getString(R.string.input_remote),
                 getString(R.string.input_touch));
         int mode = library.inputMode().ordinal();

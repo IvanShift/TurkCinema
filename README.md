@@ -75,6 +75,14 @@ Open **Settings → Catalogue layout**. Your choice applies to Home, Search, Fav
 
 The app uses the measured size of a poster when available. For unfamiliar artwork it uses the majority orientation of at least three distinct posters from that site, falling back to the source hint. The last 512 measurements are kept locally. Images load without moving the selection. The next layout can use the new measurements. Press Left or Right to move within a row and Up or Down to stay near the same horizontal position.
 
+## Storage and cache
+
+Under **Settings → Storage and cache**, choose a 50, 100, 200 or 500 MB poster limit. The default is 100 MB. Older, less recently used pictures are removed first, with preference for keeping favorites. Poster storage respects HTTP caching restrictions and caps reuse at 30 days. Disable preloading to avoid fetching the next row. Turning off poster caching also stops preloading. Clear existing files explicitly to free space.
+
+Home and show descriptions can be displayed from a saved copy for up to a week. Search results are retained for an hour. The episode preview follows the catalogue refresh interval, up to a week in manual mode. These previews load while the app checks the site. The player requires fresh episode information.
+
+The catalogue total includes the shared HTTP cache, which may contain older artwork after upgrading from 0.9. Clear both caches to remove both stores. Items already displayed may stay on screen. New requests can refill the caches. Clearing caches preserves favorites, history, playback positions and settings.
+
 ## Manage viewing history
 
 Open **History → Remove from history** and select a show. You can also hold **OK** or long-press its poster. Confirm the title and source to clear all saved episode positions for that entry and remove it from **Continue**. Favorites and other providers stay unchanged.

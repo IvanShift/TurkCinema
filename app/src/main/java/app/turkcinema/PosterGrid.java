@@ -26,6 +26,8 @@ final class PosterGrid extends GridView {
     private PosterRows plan;
     private int anchor;
     private boolean history;
+    private boolean scrolling;
+    private final Runnable prefetch = this::loadNextRow;
 
     PosterGrid(TvActivity host, Consumer<Show> highlight, Consumer<Show> open, Consumer<Show> remove) {
         super(host);
@@ -42,11 +44,38 @@ final class PosterGrid extends GridView {
         setVerticalScrollBarEnabled(false);
         setSelector(android.R.color.transparent);
         setAdapter(cards);
+        setOnScrollListener(new OnScrollListener() {
+            @Override public void onScrollStateChanged(AbsListView view, int state) {
+                scrolling = state != SCROLL_STATE_IDLE;
+                schedulePrefetch();
+            }
+
+            @Override public void onScroll(AbsListView view, int first, int visible, int total) {
+                schedulePrefetch();
+            }
+        });
         setOnFocusChangeListener((v, focused) -> refreshFocus());
         setOnItemSelectedListener(new OnItemSelectedListener() {
             @Override public void onItemSelected(AdapterView<?> parent, View v, int pos, long id) { refreshFocus(); }
             @Override public void onNothingSelected(AdapterView<?> parent) { refreshFocus(); }
         });
+    }
+
+    // Wait for the feed and focus to settle. Visible posters get first use of the queue.
+    void schedulePrefetch() {
+        removeCallbacks(prefetch);
+        if (!scrolling && isShown() && hasWindowFocus()) postDelayed(prefetch, 450);
+    }
+
+    @Override public void onWindowFocusChanged(boolean hasWindowFocus) {
+        super.onWindowFocusChanged(hasWindowFocus);
+        schedulePrefetch();
+    }
+
+    private void loadNextRow() {
+        int next = getLastVisiblePosition() + 1;
+        if (!isShown() || !hasWindowFocus() || plan == null || next <= 0 || next >= plan.rows.size()) return;
+        for (Cell cell : plan.rows.get(next).cells) host.app.posters.prefetch(cell.show);
     }
 
     Show selectedShow() {

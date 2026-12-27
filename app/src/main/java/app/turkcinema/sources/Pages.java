@@ -73,6 +73,7 @@ final class Pages {
             Call call = client.newCall(request);
             if (player) call.timeout().timeout(4, TimeUnit.SECONDS);
             try (Response response = call.execute()) {
+                if (response.cacheControl().noStore()) SnapshotPolicy.noStore();
                 if (response.isRedirect()) {
                     String location = response.header("Location");
                     HttpUrl next = location == null ? null : request.url().resolve(location);

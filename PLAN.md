@@ -45,6 +45,8 @@ See the [technical plan](docs/superpowers/plans/2026-12-26-turk-cinema.md), [And
 
 ## Release roadmap
 
+The [0.10 to 1.0 delivery plan](docs/superpowers/plans/2026-12-27-roadmap-to-1.0.md) lists the next releases, acceptance checks and the GitHub publication procedure.
+
 ### 0.6 — Catalogue and episode updates
 
 Follow the [episode update plan](docs/superpowers/plans/2026-12-27-episode-updates.md). Default to hourly checks while browsing. Keep the viewer in control of the interval, refresh actions and playback.

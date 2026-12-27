@@ -82,6 +82,10 @@ public final class CinemaApp extends Application {
 
     ReleaseClient newReleaseClient() { return new ReleaseClient(client); }
 
+    /** Only the catalogue uses the shared HTTP store. Older installations may also have artwork here. */
+    long httpBytes() throws IOException { return base.cache().size(); }
+    void clearHttp() throws IOException { base.cache().evictAll(); }
+
     @Override public void onTrimMemory(int level) {
         super.onTrimMemory(level);
         if (level >= TRIM_MEMORY_RUNNING_LOW) posters.trim();

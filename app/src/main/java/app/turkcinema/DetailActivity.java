@@ -13,6 +13,8 @@ import android.widget.*;
 import app.turkcinema.Models.Details;
 import app.turkcinema.Models.Episode;
 import app.turkcinema.Models.Show;
+import app.turkcinema.sources.SnapshotPolicy;
+import app.turkcinema.sources.Sources;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -26,6 +28,7 @@ import static app.turkcinema.TvUi.*;
 public final class DetailActivity extends TvActivity {
     private Show item;
     private DetailSelection selection;
+    private DetailSelection preview;
     private Future<?> job;
     private int generation;
     private boolean refreshOnResume = true, initialFocus = true;
@@ -127,7 +130,9 @@ public final class DetailActivity extends TvActivity {
         grid.setDrawSelectorOnTop(true);
         grid.setSelector(ui.border());
         grid.setAdapter(episodes);
-        grid.setOnItemClickListener((parent, view, pos, id) -> watch(selection.visible.get(pos)));
+        grid.setOnItemClickListener((parent, view, pos, id) -> {
+            if (selection != null) watch(selection.visible.get(pos));
+        });
         screen.addView(grid,new LinearLayout.LayoutParams(FILL,0,1));
         setContentView(screen);
     }
@@ -141,18 +146,51 @@ public final class DetailActivity extends TvActivity {
         } else message.setText(R.string.loading);
         int request = ++generation;
         Show requested = item;
+        boolean first = selection == null;
+        int interval = library.refreshMinutes();
+        Sources sources = app.sources;
         job = app.io.submit(() -> {
-            Details result;
-            try { result = app.sources.details(requested); }
-            catch (IOException | RuntimeException unavailable) { result = null; }
-            Details loaded = result;
-            runOnUiThread(() -> display(request, loaded));
+            CatalogCache cache = new CatalogCache(app);
+            String host = sources.address(requested.source);
+            if (first) {
+                Details saved = cache.details(host, requested, interval);
+                if (saved != null) runOnUiThread(() -> preview(request, saved));
+            }
+            try (SnapshotPolicy policy = new SnapshotPolicy(() -> cache.discardDetails(host, requested))) {
+                Details loaded = sources.details(requested);
+                runOnUiThread(() -> display(request, loaded));
+                if (policy.allowed() && loaded.show.id().equals(requested.id())) cache.storeDetails(host, loaded);
+            } catch (IOException | RuntimeException unavailable) {
+                runOnUiThread(() -> display(request, null));
+            }
         });
     }
 
+    /** Cached coordinates are placeholders only. Playback and favorite tracking require fresh details. */
+    private void preview(int request, Details saved) {
+        if (request != generation || job == null || selection != null || isFinishing() || isDestroyed()) return;
+        item = saved.show;
+        updateHeader();
+        if (saved.episodes.isEmpty()) return;
+        Library.Record record = library.last(item);
+        int resume = record == null ? -1 : saved.resumeIndex(record.season, record.number, record.completed);
+        preview = new DetailSelection(saved, resume, 0, null);
+        grid.setEnabled(false);
+        grid.setFocusable(false);
+        episodes.notifyDataSetChanged();
+        message.setText(getString(R.string.pref_value, getString(R.string.season, preview.season),
+                getString(R.string.cached)));
+    }
+
     private void display(int request, Details result) {
-        if (request != generation || isFinishing() || isDestroyed()) return;
+        if (request != generation || job == null || isFinishing() || isDestroyed()) return;
         job = null;
+        if (preview != null && result != null) {
+            preview = null;
+            grid.setEnabled(true);
+            grid.setFocusable(true);
+            episodes.notifyDataSetChanged();
+        }
         if (selection != null && !selection.accepts(result)) {
             message.setText(R.string.detail_refresh_failed);
             return;
@@ -300,9 +338,10 @@ public final class DetailActivity extends TvActivity {
     }
 
     private final class Episodes extends BaseAdapter {
-        @Override public int getCount() { return selection == null ? 0 : selection.visible.size(); }
-        @Override public Episode getItem(int position) { return selection.episodeAt(position); }
-        @Override public long getItemId(int position) { return selection.visible.get(position); }
+        private DetailSelection rows() { return selection == null ? preview : selection; }
+        @Override public int getCount() { return rows() == null ? 0 : rows().visible.size(); }
+        @Override public Episode getItem(int position) { return rows().episodeAt(position); }
+        @Override public long getItemId(int position) { return rows().visible.get(position); }
         @Override public View getView(int position, View recycled, ViewGroup parent) {
             TextView label = (TextView) recycled;
             if (label == null) {
