@@ -7,13 +7,16 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.database.Cursor;
 import android.media.tv.TvContract.WatchNextPrograms;
 import android.net.Uri;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import app.turkcinema.Models.Show;
 
@@ -57,6 +60,8 @@ final class PlayNext {
         /** Cards whose viewer has watched a part of the release. */
         final Map<Show, Row> shorten = new HashMap<>();
         final Map<String, Row> remove;
+        /** The same release is still unwatched. If the viewer removed its card, it has to stay away. */
+        final Set<String> settled = new HashSet<>();
         final ShowGroups arrivals;
         final ResumeCards resume;
 
@@ -64,6 +69,11 @@ final class PlayNext {
             remove = new HashMap<>(published);
             arrivals = ShowGroups.arrivals(library);
             resume = new ResumeCards(library, alerts, arrivals, started);
+            for (Show show : library.favorites()) {
+                Row row = published.get(show.id());
+                NewEpisodes fresh = row == null ? null : library.newEpisodes(show, arrivals.variants(show));
+                if (fresh != null && fresh.order() == row.order) settled.add(show.id());
+            }
             int cards = 0;
             for (Show show : arrivals.posters()) {
                 if (cards == LIMIT) break;
@@ -102,6 +112,15 @@ final class PlayNext {
 
     static void sync(CinemaApp app) { sync(app, () -> {}); }
 
+    private static Uri link(long program) { return ContentUris.withAppendedId(WatchNextPrograms.CONTENT_URI, program); }
+
+    /** The launcher hides or deletes the row of a card that the viewer removes. */
+    private static boolean dismissed(ContentResolver resolver, long program) {
+        try (Cursor row = resolver.query(link(program), new String[]{WatchNextPrograms.COLUMN_BROWSABLE}, null, null, null)) {
+            return row != null && (!row.moveToFirst() || row.getInt(0) == 0);
+        }
+    }
+
     private static void apply(CinemaApp app) {
         EpisodeAlerts alerts = new EpisodeAlerts(app);
         SharedPreferences store = alerts.store;
@@ -121,28 +140,36 @@ final class PlayNext {
         if (published.isEmpty() && started.isEmpty() && !(plan.publish.isEmpty() && resume.publish.isEmpty()))
             resolver.delete(WatchNextPrograms.CONTENT_URI, null, null);
         plan.remove.forEach((id, row) -> {
-            resolver.delete(ContentUris.withAppendedId(WatchNextPrograms.CONTENT_URI, row.program), null, null);
+            if (plan.settled.contains(id) && dismissed(resolver, row.program)) return;
+            resolver.delete(link(row.program), null, null);
             store.edit().remove(ROW + id).apply();
         });
         resume.remove.forEach((id, card) -> {
-            resolver.delete(ContentUris.withAppendedId(WatchNextPrograms.CONTENT_URI, card.program), null, null);
+            if (resume.settled.contains(id) && dismissed(resolver, card.program)) return;
+            resolver.delete(link(card.program), null, null);
             store.edit().remove(RESUME + id).apply();
         });
         for (Show show : resume.publish) {
             Library.Record last = library.last(show);
             if (last == null) continue;
-            String state = resume.state(show);
-            Uri saved = resolver.insert(WatchNextPrograms.CONTENT_URI,
-                    values(app, show, plan.arrivals, last, resume.fresh(show)));
+            NewEpisodes fresh = resume.fresh(show);
+            Uri saved = resolver.insert(WatchNextPrograms.CONTENT_URI, values(app, show, plan.arrivals, last, fresh));
             if (saved != null) store.edit().putString(RESUME + show.id(),
-                    new ResumeCards.Card(ContentUris.parseId(saved), state).toString()).apply();
+                    new ResumeCards.Card(ContentUris.parseId(saved), last, fresh).toString()).apply();
         }
+        resume.refresh.forEach((show, card) -> {
+            Library.Record last = library.last(show);
+            if (last == null || last.time != card.time) return;
+            NewEpisodes fresh = resume.fresh(show);
+            resolver.update(link(card.program), values(app, show, plan.arrivals, last, fresh), null, null);
+            store.edit().putString(RESUME + show.id(),
+                    new ResumeCards.Card(card.program, last, fresh).toString()).apply();
+        });
         plan.shorten.forEach((show, row) -> {
             NewEpisodes left = library.newEpisodes(show, plan.arrivals.variants(show));
             if (left == null) return;
             // An update never returns a card that the viewer has removed.
-            resolver.update(ContentUris.withAppendedId(WatchNextPrograms.CONTENT_URI, row.program),
-                    values(app, show, plan.arrivals, left), null, null);
+            resolver.update(link(row.program), values(app, show, plan.arrivals, left), null, null);
             store.edit().putString(ROW + show.id(), new Row(row.program, left).toString()).apply();
         });
         for (Show show : plan.publish) {
@@ -177,7 +204,8 @@ final class PlayNext {
         row.put(WatchNextPrograms.COLUMN_SEASON_DISPLAY_NUMBER, Integer.toString(last.season));
         row.put(WatchNextPrograms.COLUMN_EPISODE_DISPLAY_NUMBER,
                 Integer.toString(last.completed ? last.nextEpisode : last.number));
-        if (fresh != null) row.put(WatchNextPrograms.COLUMN_EPISODE_TITLE, ShowText.badge(text, fresh.count()));
+        // An update has to erase the badge of a release that has been watched or muted.
+        row.put(WatchNextPrograms.COLUMN_EPISODE_TITLE, fresh == null ? null : ShowText.badge(text, fresh.count()));
         row.put(WatchNextPrograms.COLUMN_SHORT_DESCRIPTION,
                 ShowText.continuation(text, last, ContinueProgress.of(last), false));
         if (!last.completed && last.duration > last.position) {

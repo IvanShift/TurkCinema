@@ -4,7 +4,7 @@ $base = Join-Path $PSScriptRoot '.tools'
 if (Test-Path -LiteralPath "$base\jdk\bin\javac.exe") {
     $env:JAVA_HOME = Join-Path $base 'jdk'
 }
-if (Test-Path -LiteralPath "$base\sdk\platforms\android-35\android.jar") {
+if (Test-Path -LiteralPath "$base\sdk\platforms\android-37.0\android.jar") {
     $env:ANDROID_HOME = Join-Path $base 'sdk'
     $env:ANDROID_USER_HOME = Join-Path $base 'android-home'
     $env:GRADLE_USER_HOME = Join-Path $base 'gradle-home'

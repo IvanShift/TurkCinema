@@ -199,6 +199,7 @@ final class PlayerOutput implements PlayerWeb.Listener {
         long now = SystemClock.uptimeMillis();
         armTimeout(Math.max(0, progress.adDeadline(now) - now));
         if (!first) return;
+        host.announce();
         screen.options.close();
         screen.intro.dismiss();
         screen.upNext.show(0);

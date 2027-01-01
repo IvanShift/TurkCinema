@@ -173,6 +173,7 @@ final class BackupMenu {
             apply(history, newHistory);
             apply(prefs, safe);
             host.app.configureSources(host.library);
+            host.app.applyPerformance(host.library.performance());
             host.app.posters.configure(CacheOptions.read(host));
             toast(R.string.backup_done);
             host.recreate();

@@ -139,13 +139,74 @@ public class PlayNextTest {
         assertEquals(List.of(a.id()), ids(plan.resume.publish));
         assertTrue(plan.publish.isEmpty());
         assertEquals(Library.order(1, 12), plan.resume.fresh(a).order());
-        started.put(a.id(), new ResumeCards.Card(8, plan.resume.state(a)));
+        resumed(a);
         assertTrue(plan().resume.publish.isEmpty());
         assertTrue(plan().resume.remove.isEmpty());
-        // Another release updates the same card instead of adding a second one.
+        assertTrue(plan().resume.refresh.isEmpty());
+        // A release or a muted show only changes the card, so a removed one does not come back.
         released(b, 13);
+        assertRefreshed(a);
+        resumed(a);
+        alerts.mute(List.of(a, b), true);
+        assertRefreshed(a);
+    }
+
+    private void resumed(Show show) {
+        started.put(show.id(), new ResumeCards.Card(8, library.last(show), plan().resume.fresh(show)));
+    }
+
+    private void assertRefreshed(Show show) {
+        ResumeCards resume = plan().resume;
+        assertEquals(List.of(show.id()), ids(List.copyOf(resume.refresh.keySet())));
+        assertTrue(resume.publish.isEmpty());
+        assertTrue(resume.remove.isEmpty());
+    }
+
+    @Test public void aStartOfTheNextEpisodeKeepsTheCard() throws Exception {
+        library.saveProgress(a, episode(9), 600_000, 3_600_000, false, true);
+        resumed(a);
+        Thread.sleep(2);
+        library.saveProgress(a, episode(10), 30_000, 3_600_000, false, true);
         assertEquals(List.of(a.id()), ids(plan().resume.publish));
+        // A look at another site leaves the card of the first one as it is.
+        resumed(a);
+        Thread.sleep(2);
+        library.saveProgress(b, episode(10), 30_000, 3_600_000, false, true);
+        assertTrue(plan().resume.publish.isEmpty());
+        assertTrue(plan().resume.remove.isEmpty());
+        // Real viewing there moves the card to that site.
+        library.saveProgress(b, episode(10), 600_000, 3_600_000, false, true);
+        assertEquals(List.of(b.id()), ids(plan().resume.publish));
         assertEquals(Collections.singleton(a.id()), plan().resume.remove.keySet());
+    }
+
+    @Test public void aCardThatLeavesTheRowRemembersWhetherAnythingChanged() throws Exception {
+        library.saveProgress(a, episode(9), 600_000, 3_600_000, false, true);
+        released(a, 12);
+        publish(a, 12);
+        resumed(a);
+        PlayNext.Plan plan = plan();
+        // The started story covers its release. A release card that was removed must not return afterwards.
+        assertEquals(Collections.singleton(a.id()), plan.remove.keySet());
+        assertEquals(Collections.singleton(a.id()), plan.settled);
+        assertEquals(Collections.singleton(a.id()), plan.resume.settled);
+        library.toggleTvContinue();
+        assertEquals(Collections.singleton(a.id()), plan().resume.settled);
+        Thread.sleep(2);
+        library.saveProgress(a, episode(9), 900_000, 3_600_000, false, true);
+        released(a, 13);
+        assertTrue(plan().settled.isEmpty());
+        assertTrue(plan().resume.settled.isEmpty());
+    }
+
+    @Test public void aFavoriteThatJoinsTwoPagesLeavesOneCard() {
+        Show undated = new Show("turserial.ru", "https://turserial.ru/1-show.html", "Ветер", "", "", "", "");
+        Show dated = new Show("turoktv.com", "https://turoktv.com/2-show.html", "Ветер", "", "", "2024", "");
+        for (Show show : List.of(undated, dated))
+            library.saveProgress(show, episode(3), 600_000, 3_600_000, false, true);
+        assertEquals(2, plan().resume.publish.size());
+        library.toggle(new Show("turkishtv.cc", "https://turkishtv.cc/3-show.html", "Ветер", "", "", "2024", ""));
+        assertEquals(1, plan().resume.publish.size());
     }
 
     @Test public void startedEpisodesDoNotDependOnNotificationsOrFavorites() {
@@ -154,7 +215,7 @@ public class PlayNextTest {
         library.saveProgress(unsaved, episode(3), 600_000, 3_600_000, false, true);
         assertEquals(List.of(unsaved.id()), ids(plan().resume.publish));
         assertNotNull(OpenEpisode.find(library, EpisodeNotifications.tag(unsaved)));
-        started.put(unsaved.id(), new ResumeCards.Card(8, plan().resume.state(unsaved)));
+        resumed(unsaved);
         library.hideContinuing(List.of(unsaved));
         assertEquals(Collections.singleton(unsaved.id()), plan().resume.remove.keySet());
         library.saveProgress(unsaved, episode(3), 900_000, 3_600_000, false, true);
@@ -200,7 +261,8 @@ public class PlayNextTest {
     @Test public void startedCardsRejectDamagedValues() {
         ResumeCards.Card card = ResumeCards.Card.read("15:1700000000000:4294967301");
         assertEquals(15, card.program);
-        assertEquals("1700000000000:4294967301", card.state);
+        assertEquals(1700000000000L, card.time);
+        assertEquals(Library.order(1, 5), card.order);
         assertEquals(card.toString(), ResumeCards.Card.read(card.toString()).toString());
         for (Object broken : new Object[]{null, 5L, "", "15", "15:3", "-1:3:1", "a:b:c", "1:2:3:4"})
             assertNull(ResumeCards.Card.read(broken));

@@ -135,7 +135,7 @@ public final class PlayerActivity extends TvActivity {
     private Episode episode() { return details.episodes.get(index); }
 
     /** Keep the system's view of playback in step with the screen. */
-    private void announce() {
+    void announce() {
         media.update(progress, failed || recovery.waiting(), hasNext(), playbackSpeed());
     }
 
@@ -153,12 +153,12 @@ public final class PlayerActivity extends TvActivity {
         screen.status.setText(R.string.player_loading);
         updateTouch();
         media.episode(details.show.title, getString(R.string.player_season, episode().season, episode().number));
-        announce();
         if (!waitForNetwork(false)) resolve(null, refresh);
     }
 
     private void resolve(Stream frame, boolean refresh) {
         refreshing = refresh;
+        announce();
         Episode episode = alternatives.selectedEpisode();
         Models.Show show = alternatives.selectedShow();
         Sources sources = app.sources;
@@ -229,6 +229,7 @@ public final class PlayerActivity extends TvActivity {
             if (plan.size() > 0 && plan.web()) originalWeb = plan;
         }
         release();
+        announce();
         alternatives.next(name -> {
             screen.status.setVisibility(View.VISIBLE);
             screen.status.setText(getString(R.string.route_loading, name));
@@ -262,6 +263,7 @@ public final class PlayerActivity extends TvActivity {
     private void startPlayer(Stream stream, boolean web) {
         if (!canDeliver()) return;
         release();
+        announce();
         if (!PlayerRules.https(stream.url)) {
             fallback();
             return;
@@ -328,6 +330,7 @@ public final class PlayerActivity extends TvActivity {
 
     private void showStartup() {
         progress.unbind();
+        announce();
         screen.status.setVisibility(View.GONE);
         screen.controls.dismiss();
         if (!progress.playing()) {
@@ -530,8 +533,10 @@ public final class PlayerActivity extends TvActivity {
 
     /** The first press returns to the beginning of the episode. At the beginning it opens the previous one. */
     private void back() {
+        if (progress.inAd()) return;
         int previous = details.previousIndex(index);
-        if (progress.seekable() && (previous < 0 || progress.position() > RESTART_MS)) seek(0);
+        if (progress.completed()) change(index);
+        else if (progress.seekable() && (previous < 0 || progress.position() > RESTART_MS)) seek(0);
         else if (previous >= 0) change(previous);
     }
 
@@ -675,7 +680,9 @@ public final class PlayerActivity extends TvActivity {
     }
 
     void seekTo(long target) {
-        if (canDeliver() && details != null) seek(Math.max(0, Math.min(target, progress.duration())));
+        if (!canDeliver() || details == null) return;
+        long end = progress.duration();
+        seek(Math.max(0, end > 0 ? Math.min(target, end) : target));
     }
 
     /** A command from outside the window. Open menus and prompts must not swallow it. */

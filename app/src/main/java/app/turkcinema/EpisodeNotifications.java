@@ -48,6 +48,8 @@ final class EpisodeNotifications {
     static Intent open(Context context, Show show, ShowGroups groups) {
         return ShowVariants.put(DetailActivity.intent(context, show), show, groups)
                 .setAction(context.getPackageName() + ".episode." + tag(show))
+                // A player left under the new page would later return with an older bookmark.
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
                 .putExtra("latest", true);
     }
 

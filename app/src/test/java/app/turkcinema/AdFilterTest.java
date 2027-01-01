@@ -67,7 +67,8 @@ public class AdFilterTest {
     @Test public void theEmptyAnswerNamesTheAskingPlayer() {
         assertEquals("https://kodikplayer.com", AdFilter.origin(Map.of("Origin", "https://kodikplayer.com")));
         assertEquals("https://kodikplayer.com", AdFilter.origin(Map.of("Referer", "https://kodikplayer.com/serial/1")));
-        assertNull(AdFilter.origin(Map.of("Origin", "null")));
+        // A sandboxed frame has an opaque origin and accepts only its literal name.
+        assertEquals("null", AdFilter.origin(Map.of("Origin", "null", "Referer", "https://kodikplayer.com/")));
         assertNull(AdFilter.origin(Map.of()));
     }
 

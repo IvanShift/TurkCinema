@@ -45,7 +45,7 @@ final class AdFilter {
     /** Older WebViews leave out Origin. The page that made the request is then known from its Referer. */
     static String origin(Map<String, String> headers) {
         String origin = headers.get("Origin");
-        if (origin != null && !origin.equals("null")) return origin;
+        if (origin != null) return origin;
         String page = host(headers.get("Referer"));
         return page == null ? null : "https://" + page;
     }
