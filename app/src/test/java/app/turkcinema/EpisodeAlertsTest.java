@@ -84,6 +84,21 @@ public final class EpisodeAlertsTest {
         assertTrue(prefs.include(other));
     }
 
+    @Test public void settingsListAMutedShowOnceAndUnmuteAllItsSites() {
+        prefs.interval(60);
+        prefs.mute(List.of(first, other), true);
+        List<List<Show>> silent = prefs.silent(List.of(first, remake, other));
+        assertEquals(1, silent.size());
+        assertEquals(Set.of(first, other), Set.copyOf(silent.get(0)));
+        prefs.mute(silent.get(0), false);
+        assertTrue(prefs.include(first));
+        assertTrue(prefs.include(other));
+        assertTrue(prefs.silent(List.of(first, remake, other)).isEmpty());
+        // A site saved later can differ from the others. Its show must still be reachable here.
+        prefs.mute(List.of(other), true);
+        assertEquals(Set.of(first, other), Set.copyOf(prefs.silent(List.of(first, remake, other)).get(0)));
+    }
+
     @Test public void mutingSurvivesReopenAndDoesNotAffectOtherFavoritesOrManualChecks() {
         prefs.interval(15);
         prefs.mute(List.of(first), true);

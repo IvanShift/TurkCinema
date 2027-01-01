@@ -4,7 +4,7 @@
 
 A source supplies show cards, details and episodes. One source may use several video providers, and several sources may share a player. Register the catalogue once. The source picker, address editor, refresh, diagnostics and search all use the same list.
 
-If an existing site moved and kept its page layout, use **Settings → Source addresses**. A different layout requires an adapter change. A site outside the registry needs a new app build.
+If an existing site moved and kept its page layout, use **Settings → Sites and network → Source addresses**. A different layout requires an adapter change. A site outside the registry needs a new app build.
 
 ## 1. Choose the adapter
 

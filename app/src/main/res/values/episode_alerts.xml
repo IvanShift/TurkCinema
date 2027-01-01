@@ -14,6 +14,8 @@
     <string name="alert_enabled">Background checks enabled. Android may delay checks to save power.</string>
     <string name="alert_mute">Mute notifications for this show</string>
     <string name="alert_unmute">Notify me about this show</string>
+    <string name="alert_muted">Muted shows</string>
+    <string name="alert_muted_prompt">Choose a show to get its notifications again</string>
     <string name="alert_count">Shows with new episodes · %1$d</string>
     <string name="alert_enabled_tv">Background checks enabled. New episodes will appear on the TV home screen in the Play Next row.</string>
 </resources>

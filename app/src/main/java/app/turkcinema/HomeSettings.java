@@ -4,6 +4,7 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.IntConsumer;
 
 import static app.turkcinema.HomeLayout.Row;
 import static app.turkcinema.HomeLayout.Start;
@@ -42,65 +43,56 @@ final class HomeSettings {
         };
     }
 
-    private String value(int title, int option) {
-        return host.getString(R.string.pref_value, host.getString(title).replace('\n', ' '), host.getString(option));
-    }
+    private String name(Row row) { return host.getString(label(row)).replace('\n', ' '); }
 
-    private void apply(int index) {
+    private void apply() {
         prefs.edit().putString(KEY, layout.encode()).apply();
         changed.run();
-        show(index);
     }
 
-    void show(int focused) {
-        TvUi.Menu menu = host.ui.new Menu();
-        menu.add(value(R.string.home_appearance, layout.classic ? R.string.home_classic : R.string.home_rows),
-                index -> {
+    /** A moved row takes the highlight along. */
+    void fill(TvUi.Menu menu, IntConsumer follow) {
+        menu.add(host.getString(R.string.home_appearance),
+                host.getString(layout.classic ? R.string.home_classic : R.string.home_rows), ignored -> {
                     layout.classic = !layout.classic;
-                    apply(index);
+                    apply();
                 });
-        menu.add(value(R.string.home_start, startLabel(layout.start)), index -> {
+        menu.add(host.getString(R.string.home_start), host.getString(startLabel(layout.start)), ignored -> {
             List<String> choices = new ArrayList<>();
             for (Start start : Start.values()) choices.add(host.getString(startLabel(start)));
             host.ui.choose(host.getString(R.string.home_start), choices, layout.start.ordinal(), selection -> {
                 layout.start = Start.values()[selection];
-                apply(index);
+                apply();
             });
         });
         if (!layout.classic) {
             for (Row row : layout.order) {
                 boolean shown = layout.visible().contains(row);
-                menu.add(value(label(row), shown ? R.string.on_label : R.string.off_label),
-                        index -> customize(row, shown, index));
+                menu.add(name(row), host.getString(shown ? R.string.on_label : R.string.off_label),
+                        index -> customize(row, shown, step -> follow.accept(index + step)));
             }
         }
-        if (PlayNext.supported(host)) {
-            boolean shown = host.library.tvContinue();
-            menu.add(value(R.string.home_tv_continue, shown ? R.string.on_label : R.string.off_label), index -> {
-                host.library.toggleTvContinue();
-                PlayNext.sync(host.app);
-                show(index);
-            });
-        }
-        menu.show(host.getString(R.string.home_settings), focused);
+        if (PlayNext.supported(host)) menu.toggle(R.string.home_tv_continue, host.library.tvContinue(), () -> {
+            host.library.toggleTvContinue();
+            PlayNext.sync(host.app);
+        });
     }
 
-    private void customize(Row row, boolean visible, int index) {
+    private void customize(Row row, boolean visible, IntConsumer moved) {
         TvUi.Menu menu = host.ui.new Menu();
         menu.add(host.getString(visible ? R.string.home_hide : R.string.home_show), ignored -> {
             layout.toggle(row);
-            apply(index);
+            apply();
         });
-        if (layout.order.indexOf(row) > 0)
-            menu.add(host.getString(R.string.home_up), ignored -> {
-                layout.move(row, -1);
-                apply(index - 1);
+        for (int step : new int[]{-1, 1}) {
+            int place = layout.order.indexOf(row) + step;
+            if (place < 0 || place >= layout.order.size()) continue;
+            menu.add(host.getString(step < 0 ? R.string.home_up : R.string.home_down), ignored -> {
+                layout.move(row, step);
+                moved.accept(step);
+                apply();
             });
-        if (layout.order.indexOf(row) < layout.order.size() - 1)
-            menu.add(host.getString(R.string.home_down), ignored -> {
-                layout.move(row, 1);
-                apply(index + 1);
-            });
-        menu.show(host.getString(label(row)).replace('\n', ' '), 0);
+        }
+        menu.show(name(row), 0);
     }
 }

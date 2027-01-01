@@ -25,7 +25,7 @@ Turk Cinema brings **TurokTV, RuTurkSerial, TurSerial and TurkishTV** into one c
 
 1. Open the [latest release](https://github.com/IvanShift/TurkCinema/releases/latest). Download `TurkCinema-<version>.apk` under **Assets**.
 2. Open the APK on Android 9 or later and confirm installation. If Android asks, allow installs from the app you used to open the file.
-3. Open Turk Cinema. Choose **Настройки → Язык → English** to switch from Russian. Use the arrows to move, **OK** to select and **Back** to return. On touch devices, tap the on-screen controls.
+3. Open Turk Cinema. Choose **Настройки → Вид и управление → Язык → English** to switch from Russian. Use the arrows to move, **OK** to select and **Back** to return. On touch devices, tap the on-screen controls.
 
 Install [updates](https://ivanshift.github.io/TurkCinema/en/updates/) from the app. Keep the old installation in place to preserve your history and favorites.
 
@@ -35,10 +35,10 @@ Install [updates](https://ivanshift.github.io/TurkCinema/en/updates/) from the a
 | --- | --- |
 | [Catalogue and search](https://ivanshift.github.io/TurkCinema/en/search/) | Filter by site, genre and year. Matching shows share a poster with a site count. |
 | [Favorites](https://ivanshift.github.io/TurkCinema/en/favorites/) | Save all known matches with the heart. New matches join automatically. Exclude sites under **More → Sites in favorites**. |
-| [Continue watching](https://ivanshift.github.io/TurkCinema/en/history/) | Resume a bookmark, check time left or start the next confirmed episode. Hold OK for more actions. |
+| [Continue watching](https://ivanshift.github.io/TurkCinema/en/history/) | Large cards with the time left resume a bookmark or start the next confirmed episode. Hold OK for more actions. |
 | [Players](https://ivanshift.github.io/TurkCinema/en/players/) | Media3, embedded WebView and compatible installed apps. Quality, seeking and autoplay depend on the stream and player. |
 | [Skip intro](https://ivanshift.github.io/TurkCinema/en/intro/) | Mark the end of the intro in Media3. Skip it on demand or automatically in later episodes. |
-| [Simple mode](https://ivanshift.github.io/TurkCinema/en/home/) | Larger text, stronger focus contrast and shorter settings. |
+| [Simple mode](https://ivanshift.github.io/TurkCinema/en/home/) | Larger text, stronger focus contrast and the main settings in the first section. |
 | [Performance](https://ivanshift.github.io/TurkCinema/en/home/) | Let Auto choose based on memory or select Standard or Lightweight. Video quality stays the same. |
 | [Notifications](https://ivanshift.github.io/TurkCinema/en/alerts/) | Choose how often to check for new episodes. They appear on the Android TV home screen in the Play Next row. Background checks start off. |
 
@@ -50,7 +50,7 @@ Install [updates](https://ivanshift.github.io/TurkCinema/en/updates/) from the a
 
 History, favorites and preferences stay on the device. Use [backup and restore](https://ivanshift.github.io/TurkCinema/en/backup/) to move them. The app contacts third-party providers, does not host videos and is independent of the listed sites. Only watch content you are authorized to access.
 
-If an episode fails, try **Settings → Diagnostics**. When [reporting an issue](https://github.com/IvanShift/TurkCinema/issues/new), include the app version, device, Android version, provider, title, season, episode and steps to reproduce. Keep personal information and backups private.
+If an episode fails, try **Settings → Sites and network → Diagnostics**. When [reporting an issue](https://github.com/IvanShift/TurkCinema/issues/new), include the app version, device, Android version, provider, title, season, episode and steps to reproduce. Keep personal information and backups private.
 
 ## Development
 

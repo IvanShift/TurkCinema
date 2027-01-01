@@ -2,6 +2,9 @@
 <resources>
     <string name="episode_updates">New episodes\nof your shows</string>
     <string name="episode_badge">New episode</string>
+    <string name="episode_new">New</string>
+    <string name="episode_left">%1$d min left</string>
+    <string name="play_new">Watch new</string>
     <string name="refresh_catalogue">Catalogue refresh interval</string>
     <string name="refresh_manual">Manual</string>
     <string name="refresh_minutes">%1$d min</string>

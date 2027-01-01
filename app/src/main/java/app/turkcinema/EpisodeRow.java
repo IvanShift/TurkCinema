@@ -23,6 +23,7 @@ final class EpisodeRow {
     private final LinearLayout cards;
     private final HorizontalScrollView scroll;
     private final Consumer<Show> open, highlight, menu;
+    private final boolean large;
     private final int cardWidth, stride;
     private TextView holdHint;
     private final List<String> signature = new ArrayList<>();
@@ -38,7 +39,9 @@ final class EpisodeRow {
         this.open = open;
         this.highlight = highlight;
         this.menu = menu;
-        cardWidth = ui.dp(kind == HomeLayout.Row.CONTINUE ? (ui.simple ? 346 : 302) : 236);
+        large = kind == HomeLayout.Row.CONTINUE;
+        // Three cards, or two in simple mode, fill the narrowest TV screen.
+        cardWidth = ui.dp(ui.simple ? 356 : 234);
         stride = cardWidth + ui.dp(9);
         view = ui.row();
         view.setVisibility(View.GONE);
@@ -47,7 +50,7 @@ final class EpisodeRow {
         TextView title = ui.text(host.getString(HomeSettings.label(kind)), 16, MINT, true);
         title.setAccessibilityHeading(true);
         section.addView(title);
-        if (kind == HomeLayout.Row.CONTINUE) {
+        if (large) {
             holdHint = ui.line("", 11, MUTED, false);
             inputChanged();
             section.addView(holdHint);
@@ -66,14 +69,21 @@ final class EpisodeRow {
         if (holdHint != null) holdHint.setText(host.touchMode() ? R.string.continue_touch : R.string.continue_hold);
     }
 
+    int height() { return ui.dp(large ? 86 : 60); }
+
     private static final class Caption {
-        final String text;
+        final String text, left;
         final ContinueProgress progress;
 
-        Caption(String text, ContinueProgress progress) {
+        Caption(String text) { this(text, "", null); }
+
+        Caption(String text, String left, ContinueProgress progress) {
             this.text = text;
+            this.left = left;
             this.progress = progress;
         }
+
+        String key() { return text + "|" + left + "|" + (progress == null ? "" : progress.percentLabel()); }
     }
 
     void update(ShowGroups groups) {
@@ -85,13 +95,13 @@ final class EpisodeRow {
             Caption caption = caption(show, groups);
             captions.add(caption);
             keys.add(show.id() + "|" + show.title + "|" + host.app.sources.posterUrl(groups.artwork(show))
-                    + "|" + caption.text);
+                    + "|" + caption.key());
         }
         boolean restore = view.hasFocus();
         view.setVisibility(shows.isEmpty() ? View.GONE : View.VISIBLE);
         if (signature.equals(keys)) {
             // The compact percentage may not have changed since leaving the player.
-            if (restore && kind == HomeLayout.Row.CONTINUE && !shows.isEmpty()) highlight.accept(shows.get(cursor));
+            if (restore && large && !shows.isEmpty()) highlight.accept(shows.get(cursor));
             if (!shows.isEmpty()) view.post(() -> {
                 bindVisible();
                 for (int i = first; i < end; i++)
@@ -109,7 +119,7 @@ final class EpisodeRow {
         for (int i = 0; i < shows.size(); i++) {
             Show show = shows.get(i);
             if (previous != null && show.id().equals(previous.id())) cursor = i;
-            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(cardWidth, ui.dp(54));
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(cardWidth, height() - ui.dp(6));
             params.rightMargin = ui.dp(9);
             cards.addView(card(show, captions.get(i), i), params);
         }
@@ -122,15 +132,14 @@ final class EpisodeRow {
                 ? ShowText.providers(host, show, groups) : ShowText.source(show);
         if (kind == HomeLayout.Row.NEW) {
             NewEpisodes fresh = host.library.newEpisodes(show, groups.variants(show));
-            if (fresh != null) return new Caption(ShowText.shortArrivals(host, fresh) + "  ·  " + source, null);
+            if (fresh != null) return new Caption(ShowText.shortArrivals(host, fresh) + "  ·  " + source);
         }
         Library.Record last = host.library.last(show);
-        if (last == null) return new Caption(source, null);
-        if (kind == HomeLayout.Row.CONTINUE) {
-            ContinueProgress progress = ContinueProgress.of(last);
-            return new Caption(ShowText.continuation(host, last, progress, true), progress);
-        }
-        return new Caption(ShowText.shortProgress(host, last) + "  ·  " + source, null);
+        if (last == null) return new Caption(source);
+        if (!large) return new Caption(ShowText.shortProgress(host, last) + "  ·  " + source);
+        ContinueProgress progress = last.position > 0 ? ContinueProgress.of(last) : null;
+        String left = last.completed || last.position <= 0 ? "" : ShowText.left(host, last.position, progress);
+        return new Caption(ShowText.target(host, last), left, progress);
     }
 
     private void bindVisible() {
@@ -171,40 +180,37 @@ final class EpisodeRow {
         // A wide poster would shrink to a strip in this small frame.
         poster.setScaleType(ImageView.ScaleType.CENTER_CROP);
         posters.add(poster);
-        row.addView(poster, ui.dp(34), ui.dp(48));
+        row.addView(poster, ui.dp(large ? 50 : 34), ui.dp(large ? 70 : 48));
         ui.gap(row, 10);
         LinearLayout copy = ui.column();
         TextView name = ui.line(show.title, 15, TEXT, true);
         copy.addView(name);
         ui.gap(copy, 2);
-        TextView detail = ui.line(caption.text, 12, MINT, false);
+        TextView detail = ui.line(caption.text, 12, large ? ui.contrast(MUTED) : MINT, false);
         copy.addView(detail);
-        LinearLayout track = caption.progress == null ? null : ui.row();
-        View fill = track == null ? null : new View(host);
-        if (track != null) {
-            track.setWeightSum(100);
-            track.setBackgroundColor(0x55ffffff);
-            fill.setBackgroundColor(MINT);
-            track.addView(fill, new LinearLayout.LayoutParams(0, FILL, caption.progress.barWeight()));
-            ui.gap(copy, 3);
-            copy.addView(track, FILL, ui.dp(3));
+        TextView left = ui.line(caption.left, 12, MINT, true);
+        ProgressLine line = new ProgressLine(host);
+        line.show(caption.progress);
+        if (!caption.left.isEmpty()) copy.addView(left);
+        if (caption.progress != null) {
+            ui.gap(copy, 5);
+            copy.addView(line, FILL, ui.dp(4));
         }
         row.addView(copy, ui.weight());
-        row.setContentDescription(show.title + ", " + caption.text);
+        row.setContentDescription(show.title + ", " + caption.text
+                + (caption.left.isEmpty() ? "" : ", " + caption.left));
         row.setBackground(ui.box(PANEL, 9, 0));
         row.setOnClickListener(v -> open.accept(show));
-        if (kind == HomeLayout.Row.CONTINUE) row.setOnLongClickListener(v -> {
+        if (large) row.setOnLongClickListener(v -> {
             menu.accept(show);
             return true;
         });
         row.setOnFocusChangeListener((v, focused) -> {
             row.setBackground(ui.box(focused ? MINT : PANEL, 9, 0));
             name.setTextColor(focused ? BG : TEXT);
-            detail.setTextColor(focused ? BG : MINT);
-            if (track != null) {
-                track.setBackgroundColor(focused ? 0x40000000 : 0x55ffffff);
-                fill.setBackgroundColor(focused ? BG : MINT);
-            }
+            detail.setTextColor(focused ? BG : large ? ui.contrast(MUTED) : MINT);
+            left.setTextColor(focused ? BG : MINT);
+            line.highlight(focused);
             if (focused) {
                 cursor = index;
                 highlight.accept(show);

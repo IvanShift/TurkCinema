@@ -17,7 +17,7 @@ import static app.turkcinema.TvUi.*;
 /** Coordinates library navigation. Source URLs and parsing belong to the sources package. */
 public final class MainActivity extends TvActivity {
     static final String SEARCH = "search";
-    private static final String TAB = "tab";
+    private static final String TAB = "tab", SETTINGS = "settings";
     private static final int MAX_QUERY = 300;
     private enum Tab { HOME, SEARCH, FAVORITES, HISTORY }
     private final Map<Tab,TextView> tabs = new EnumMap<>(Tab.class);
@@ -26,6 +26,7 @@ public final class MainActivity extends TvActivity {
     private CatalogueTasks catalogueTasks;
     private SearchAssist searchAssist;
     private UpdateController updates;
+    private SettingsMenu settings;
     private Spotlight spotlight;
     private PosterGrid grid;
     private HomeShelves shelves;
@@ -89,8 +90,12 @@ public final class MainActivity extends TvActivity {
         screen.addView(results, new LinearLayout.LayoutParams(FILL,0,1));
         setContentView(screen);
         connection = new PlayerConnection(this, this::connectionChanged);
+        settings = new SettingsMenu(this, updates, sourceChecks, home, grid::schedulePrefetch);
         countArrivals();
         open(state);
+        // A change of language or mode recreates the screen under the open settings.
+        int section = state == null ? 0 : state.getInt(SETTINGS);
+        if (section != 0) settings.show(section);
         if (library.refreshMinutes() > 0) checks.refresh();
         // Android removes jobs on force-stop. Only restore a previously opted-in schedule.
         int interval = new EpisodeAlerts(this).minutes();
@@ -158,8 +163,7 @@ public final class MainActivity extends TvActivity {
         tab(nav, Tab.SEARCH, R.string.search, () -> searchAssist.open());
         tab(nav, Tab.FAVORITES, R.string.favorites, () -> activate(Tab.FAVORITES, ""));
         tab(nav, Tab.HISTORY, R.string.history, () -> activate(Tab.HISTORY, ""));
-        tab(nav, null, R.string.settings, () ->
-                new SettingsMenu(this, updates, sourceChecks, home, grid::schedulePrefetch).show());
+        tab(nav, null, R.string.settings, () -> settings.show(0));
         return nav;
     }
 
@@ -488,6 +492,7 @@ public final class MainActivity extends TvActivity {
 
     @Override protected void onSaveInstanceState(Bundle state) {
         state.putSerializable(TAB, tab);
+        state.putInt(SETTINGS, settings.shown());
         if (tab == Tab.SEARCH) state.putString(SEARCH, feed.query());
         searchAssist.save(state);
         updates.save(state);
@@ -594,6 +599,7 @@ public final class MainActivity extends TvActivity {
     }
 
     @Override protected void onDestroy() {
+        settings.close();
         updates.destroy();
         catalogueTasks.cancel();
         feed.cancel();

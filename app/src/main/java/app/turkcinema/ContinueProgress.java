@@ -21,7 +21,10 @@ final class ContinueProgress {
     }
 
     static ContinueProgress of(Library.Record last) {
-        if (last == null || last.completed || last.position < 0 || last.duration <= last.position) return null;
-        return new ContinueProgress(last.position, last.duration);
+        return last == null || last.completed ? null : of(last.position, last.duration);
+    }
+
+    static ContinueProgress of(long position, long duration) {
+        return position < 0 || duration <= position ? null : new ContinueProgress(position, duration);
     }
 }

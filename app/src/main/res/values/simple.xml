@@ -1,7 +1,6 @@
 <resources>
     <string name="poster_episode">S%1$d · E%2$d</string>
     <string name="simple_mode">Simple mode</string>
-    <string name="all_settings">All settings</string>
     <string name="exit_question">Exit Turk Cinema?</string>
     <string name="exit_app">Exit</string>
 </resources>

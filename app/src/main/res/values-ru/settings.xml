@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_basic">Основное</string>
+    <string name="settings_playback">Просмотр</string>
+    <string name="settings_releases">Новые серии</string>
+    <string name="settings_look">Вид и управление</string>
+    <string name="settings_sites">Сайты и сеть</string>
+    <string name="settings_data">Хранилище и копия</string>
+    <string name="settings_about">О приложении</string>
+</resources>

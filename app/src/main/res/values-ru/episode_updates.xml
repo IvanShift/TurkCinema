@@ -2,6 +2,9 @@
 <resources>
     <string name="episode_updates">Новые серии\nваших сериалов</string>
     <string name="episode_badge">Новая серия</string>
+    <string name="episode_new">Новая</string>
+    <string name="episode_left">Осталось %1$d мин</string>
+    <string name="play_new">Смотреть новую</string>
     <string name="refresh_catalogue">Интервал обновления каталогов</string>
     <string name="refresh_manual">Вручную</string>
     <string name="refresh_minutes">%1$d мин</string>

@@ -207,7 +207,7 @@ final class PlayNext {
         // An update has to erase the badge of a release that has been watched or muted.
         row.put(WatchNextPrograms.COLUMN_EPISODE_TITLE, fresh == null ? null : ShowText.badge(text, fresh.count()));
         row.put(WatchNextPrograms.COLUMN_SHORT_DESCRIPTION,
-                ShowText.continuation(text, last, ContinueProgress.of(last), false));
+                ShowText.continuation(text, last));
         if (!last.completed && last.duration > last.position) {
             row.put(WatchNextPrograms.COLUMN_LAST_PLAYBACK_POSITION_MILLIS, (int) last.position);
             row.put(WatchNextPrograms.COLUMN_DURATION_MILLIS, (int) last.duration);

@@ -26,13 +26,13 @@ The test APK is `app/build/outputs/apk/debug/app-debug.apk`. A local debug certi
 
 | Area | Code and responsibilities |
 | --- | --- |
-| Home | `MainActivity` coordinates navigation and lifecycle. `SettingsMenu` builds both settings layouts. `PosterRows` lays out covers and `PosterGrid` moves the focus. |
+| Home | `MainActivity` coordinates navigation and lifecycle. `SettingsMenu` sorts the settings into sections and `SettingsPanel` shows them. `EpisodeRow` draws a home shelf. `PosterRows` lays out covers and `PosterGrid` moves the focus. |
 | Results | `Feed` owns concurrent requests. `Catalog.Session` merges pages. `SearchIndex` ranks local matches. `ShowIdentity` and `ShowGroups` validate cross-site matches. |
 | Catalogue rendering | `CatalogueTasks` runs grouping on a single worker and rejects obsolete results. `PerformanceMode` resolves the device preference. `CinemaApp` applies it to artwork and responds to memory warnings. |
 | Sources | `SourceRegistry` defines provider metadata. `Sources` routes requests to adapters. `SourceProbe` tests metadata without starting a player. |
 | Library | `LibrarySettings` stores preferences, `Library` coordinates progress and episode baselines, `FavoriteStore` applies site selections. `FavoriteDiscovery` matches off the UI thread and checks current selections on delivery. |
 | New episodes | `NewEpisodes` is the unwatched range of one show. `ShowGroups.arrivals` picks one site per show, so every badge, shelf and alert names the same number. `EpisodeCheckJob` checks in the background, `EpisodeNotifications` posts Android alerts. `PlayNext` keeps the TV home screen row in step, `ResumeCards` picks the started shows for it, `Artwork` serves its posters and `OpenEpisode` handles its cards. |
-| Show | `DetailLoader` owns requests. `DetailPlaylist` validates the current episode list. `DetailActions` handles menus and `DetailActivity` the screen lifecycle. |
+| Show | `DetailLoader` owns requests. `DetailPlaylist` validates the current episode list. `DetailActions` handles menus, `EpisodeTiles` draws episodes with the time left and `DetailActivity` handles the screen lifecycle. |
 | Playback | `PlayerActivity` coordinates playback. `PlayerScreen` owns the views, `PlayerInput` interprets the remote, `PlayerLookup` tracks pending requests, `PlayerOutput` owns players and `PlayerTimeline` protects bookmarks. `MediaControls` reports both players to Android and accepts its media commands. `AdFilter` lists the ad requests that web players must not complete. |
 | Delivery | `UpdateController` manages offers. The `updates` package checks the release, verifies the downloaded APK and delegates installation to Android. |
 

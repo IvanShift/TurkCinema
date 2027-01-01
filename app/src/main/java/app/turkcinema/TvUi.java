@@ -136,14 +136,22 @@ final class TvUi {
     }
 
     void buttonColors(TextView v, int fill) {
+        v.setBackground(states(fill));
+        v.setTextColor(ink(contrast(TEXT)));
+    }
+
+    StateListDrawable states(int fill) {
         StateListDrawable draw = new StateListDrawable();
         draw.addState(PRESSED, box(MINT, 10, 0));
         draw.addState(FOCUSED, box(MINT, 10, 0));
         draw.addState(SELECTED, box(0xFF213B39, 10, 0));
         draw.addState(NORMAL, box(fill, 10, 0));
-        v.setBackground(draw);
-        v.setTextColor(new ColorStateList(new int[][]{PRESSED,FOCUSED,SELECTED,NORMAL},
-                new int[]{BG,BG,MINT,contrast(TEXT)}));
+        return draw;
+    }
+
+    /** Text on top of {@link #states}. */
+    static ColorStateList ink(int normal) {
+        return new ColorStateList(new int[][]{PRESSED,FOCUSED,SELECTED,NORMAL}, new int[]{BG,BG,MINT,normal});
     }
 
     LinearLayout.LayoutParams weight() { return new LinearLayout.LayoutParams(0, WRAP, 1f); }
@@ -187,19 +195,34 @@ final class TvUi {
 
     /** Bind each action to its label so adding a setting never shifts another action. */
     final class Menu {
-        private final List<String> labels = new ArrayList<>();
+        private final List<String> labels = new ArrayList<>(), values = new ArrayList<>();
         private final List<IntConsumer> actions = new ArrayList<>();
 
-        void add(String label, IntConsumer action) {
+        void add(String label, IntConsumer action) { add(label, "", action); }
+
+        void add(String label, String value, IntConsumer action) {
             labels.add(label);
+            values.add(value);
             actions.add(action);
         }
 
+        void toggle(int label, boolean enabled, Runnable action) {
+            add(host.getString(label), host.getString(enabled ? R.string.on_label : R.string.off_label),
+                    ignored -> action.run());
+        }
+
+        int size() { return labels.size(); }
+        String label(int index) { return labels.get(index); }
+        String value(int index) { return values.get(index); }
+        void run(int index) { actions.get(index).accept(index); }
+
         /** Actions are not alternatives, so they carry no radio marks. */
         AlertDialog show(String title, int focused) {
-            AlertDialog dialog = new AlertDialog.Builder(host).setTitle(title)
-                    .setItems(labels.toArray(new String[0]), (d, index) -> actions.get(index).accept(index)).create();
-            return focus(dialog, focused);
+            String[] lines = new String[size()];
+            for (int i = 0; i < lines.length; i++) lines[i] = value(i).isEmpty() ? label(i)
+                    : host.getString(R.string.pref_value, label(i), value(i));
+            return focus(new AlertDialog.Builder(host).setTitle(title)
+                    .setItems(lines, (d, index) -> run(index)).create(), focused);
         }
     }
 

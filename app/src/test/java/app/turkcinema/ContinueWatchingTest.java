@@ -35,6 +35,35 @@ public class ContinueWatchingTest {
         assertEquals("50", ContinueProgress.of(library.last(show)).percentLabel());
     }
 
+    @Test public void everyStartedEpisodeKeepsItsOwnLengthUntilTheHistoryIsRemoved() {
+        library.saveProgress(details, 0, 12000, 60000, false);
+        library.saveProgress(details, 1, 21000, 90000, false);
+        library.saveProgress(other, one, 36000, 70000, false, false);
+        Library.Record last = library.last(show);
+        assertEquals(60000, library.length(show, one, last));
+        assertEquals(90000, library.length(show, two, last));
+        assertEquals(0, library.length(show, three, last));
+        assertEquals(1, ContinueProgress.of(library.position(show, one), library.length(show, one, last)).minutes);
+
+        // A player that has not learned the length yet must not erase the known one.
+        library.saveProgress(details, 0, 15000, 0, false);
+        assertEquals(60000, library.length(show, one, library.last(show)));
+
+        library.removeHistory(show);
+        assertEquals(0, library.length(show, one, null));
+        assertEquals(0, library.length(show, two, null));
+        assertEquals(70000, library.length(other, one, null));
+    }
+
+    @Test public void lengthFromAnOlderVersionComesFromTheLastEpisodeOnly() {
+        library.saveProgress(details, 1, 21000, 90000, false);
+        Library.Record last = library.last(show);
+        watch.edit().remove(Library.LENGTH + show.id() + ":1:2").apply();
+        assertEquals(90000, library.length(show, two, last));
+        assertEquals(0, library.length(show, one, last));
+        assertNull(ContinueProgress.of(5000, library.length(show, one, last)));
+    }
+
     @Test public void hideIsLocalToContinueKeepsEveryBookmarkAndReturnsAfterPlayback() {
         library.toggle(show);
         library.observe(playlist(one));

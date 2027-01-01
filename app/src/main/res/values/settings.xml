@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_basic">Basics</string>
+    <string name="settings_playback">Playback</string>
+    <string name="settings_releases">New episodes</string>
+    <string name="settings_look">Look and controls</string>
+    <string name="settings_sites">Sites and network</string>
+    <string name="settings_data">Storage and backup</string>
+    <string name="settings_about">About and updates</string>
+</resources>

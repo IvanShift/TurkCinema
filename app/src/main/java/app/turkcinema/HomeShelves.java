@@ -1,5 +1,6 @@
 package app.turkcinema;
 
+import android.graphics.Rect;
 import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -35,7 +36,20 @@ final class HomeShelves {
         this.highlight = highlight;
         this.menu = menu;
         stack = host.ui.column();
-        view = new ScrollView(host);
+        // Shelves differ in height, so the top one can be cut. ScrollView also keeps the focus clear of
+        // a bottom fade, which would cut a shelf that fits.
+        view = new ScrollView(host) {
+            @Override protected float getBottomFadingEdgeStrength() { return 0; }
+
+            @Override protected int computeScrollDeltaToGetChildRectOnScreen(Rect card) {
+                int below = card.bottom - getScrollY() - getHeight();
+                return below > 0 ? below : Math.max(-getScrollY(),
+                        Math.min(0, card.top - getVerticalFadingEdgeLength() - getScrollY()));
+            }
+        };
+        view.setVerticalFadingEdgeEnabled(true);
+        view.setFadingEdgeLength(host.ui.dp(26));
+        view.setVerticalScrollBarEnabled(false);
         view.setFocusable(false);
         view.setVisibility(View.GONE);
         view.addView(stack, FILL, WRAP);
@@ -51,7 +65,7 @@ final class HomeShelves {
             EpisodeRow row = new EpisodeRow(host, kind, show -> open.accept(kind, show),
                     show -> highlight.accept(kind, show), menu);
             rows.add(row);
-            stack.addView(row.view, FILL, host.ui.dp(layout.classic ? 70 : 60));
+            stack.addView(row.view, FILL, row.height());
         }
         view.scrollTo(0, 0);
         invalidate();
@@ -68,7 +82,10 @@ final class HomeShelves {
             List<Show> favorites = host.library.favorites();
             count = 0;
             continuing = !watching.isEmpty();
+            // Fit whole shelves on short TVs. The focused row scrolls into this viewport.
+            int available = host.getResources().getDisplayMetrics().heightPixels - host.ui.dp(394);
             int height = 0;
+            boolean full = false;
             for (EpisodeRow row : rows) {
                 List<Show> visible = row.kind == Row.CONTINUE ? watching : favorites;
                 // Simple mode can reopen a finished show's last site from either Favorites entry point.
@@ -79,15 +96,13 @@ final class HomeShelves {
                 groups.put(row.kind, grouped);
                 row.update(grouped);
                 if (row.isVisible()) {
+                    full |= count > 0 && height + row.height() > available;
+                    if (!full) height += row.height();
                     count++;
-                    height += row.view.getLayoutParams().height;
                     if (row.kind == Row.CONTINUE) continuing = false;
                 }
             }
-            // Fit whole shelves on short TVs. The focused row scrolls into this viewport.
-            int available = host.getResources().getDisplayMetrics().heightPixels - host.ui.dp(405);
-            int rowHeight = count == 0 ? 1 : height / count;
-            view.getLayoutParams().height = rowHeight * Math.min(count, Math.max(1, available / rowHeight));
+            view.getLayoutParams().height = height;
         }
         view.setVisibility(count == 0 ? View.GONE : View.VISIBLE);
         return count;

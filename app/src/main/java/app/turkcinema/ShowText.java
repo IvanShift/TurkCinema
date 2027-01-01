@@ -58,17 +58,29 @@ final class ShowText {
     }
 
     /** Continue names the playable target. History still describes what was actually watched. */
-    static String continuation(Context context, Library.Record record, ContinueProgress progress, boolean compact) {
-        if (record.completed) {
-            if (record.nextEpisode == 0) return context.getString(R.string.continue_check);
-            int format = compact ? R.string.short_episode : R.string.player_season;
-            return context.getString(R.string.continue_next,
-                    context.getString(format, record.season, record.nextEpisode));
-        }
-        String label = compact ? cardProgress(context, record) : progress(context, record);
-        if (progress != null) return label + "  ·  " + context.getString(R.string.continue_remaining,
+    static String continuation(Context context, Library.Record record) {
+        if (record.completed) return upcoming(context, record, R.string.player_season);
+        String label = progress(context, record);
+        ContinueProgress progress = ContinueProgress.of(record);
+        return progress == null ? label : label + "  ·  " + context.getString(R.string.continue_remaining,
                 progress.percentLabel(), progress.minutes);
-        return compact && record.position > 0 ? label + "  ·  " + PlayerRules.time(record.position) : label;
+    }
+
+    /** The same target on a card, which shows the remaining time on its own line. */
+    static String target(Context context, Library.Record record) {
+        return record.completed ? upcoming(context, record, R.string.short_episode)
+                : context.getString(R.string.player_season, record.season, record.number);
+    }
+
+    private static String upcoming(Context context, Library.Record record, int format) {
+        return record.nextEpisode == 0 ? context.getString(R.string.continue_check)
+                : context.getString(R.string.continue_next,
+                        context.getString(format, record.season, record.nextEpisode));
+    }
+
+    static String left(Context context, long position, ContinueProgress progress) {
+        return progress == null ? PlayerRules.time(position)
+                : context.getString(R.string.episode_left, progress.minutes);
     }
 
     private static String episodeLabel(Context context, Library.Record record, int format) {

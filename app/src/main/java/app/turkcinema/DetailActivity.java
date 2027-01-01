@@ -8,7 +8,6 @@ import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
-import android.view.ViewGroup;
 import android.widget.*;
 import app.turkcinema.Models.Details;
 import app.turkcinema.Models.Episode;
@@ -22,20 +21,21 @@ import static app.turkcinema.TvUi.*;
 
 /** Displays a single source's series and keeps the episode selection when returning from playback. */
 public final class DetailActivity extends TvActivity {
+    private static final int HEADER = 214;
     private Show item;
     private final DetailPlaylist playlist = new DetailPlaylist();
     private final DetailLoader loader = new DetailLoader(this);
     private DetailActions commands;
     private String continuation;
     private boolean focusLatest, replayRequested;
+    private Show listed;
     private List<Show> others;
-    private NewEpisodes fresh;
     private boolean refreshOnResume = true, initialFocus = true;
     private final RefreshClock clock = new RefreshClock(this, this::refreshWhenDue);
     private TextView title, meta, plot, play, star, season, synopsis, message, elsewhere;
     private GridView grid;
     private TextView back;
-    private final Episodes episodes = new Episodes();
+    private EpisodeTiles episodes;
 
     static Intent intent(Context host, Show item) {
         return withItem(new Intent(host, DetailActivity.class), item);
@@ -60,8 +60,10 @@ public final class DetailActivity extends TvActivity {
         item = readItem(request);
         if (item == null) { finish(); return; }
         commands = new DetailActions(this, playlist);
+        episodes = new EpisodeTiles(this, playlist);
         EpisodeNotifications.dismiss(this, item);
         // The alert may have come from another site that lists the same show.
+        listed = item;
         others = ShowVariants.read(request, item, app.sources, library.enabledSources().keySet());
         for (Show other : others) EpisodeNotifications.dismiss(this, other);
         focusLatest = request.getBooleanExtra("latest", false);
@@ -84,15 +86,19 @@ public final class DetailActivity extends TvActivity {
         // A wide poster fills a lower frame instead of floating between two empty bands.
         boolean wide = app.posters.wide(item);
         if (wide) poster.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        top.addView(poster, ui.dp(171), ui.dp(wide ? 114 : 249));
+        top.addView(poster, ui.dp(wide ? 189 : 147), ui.dp(wide ? 126 : HEADER));
         ui.gap(top,26);
         LinearLayout copy = ui.column();
         meta = ui.line("", 15, MINT, true);
         title = ui.line(item.title, 30, TEXT, true);
         plot = ui.text("", 16, MUTED, false);
         plot.setLineSpacing(0,1.14f);
-        plot.setMaxLines(5);
         plot.setEllipsize(TextUtils.TruncateAt.END);
+        // Touch buttons and simple mode leave less room. Show whole lines only.
+        plot.addOnLayoutChangeListener((v, x1, y1, x2, y2, oldX1, oldY1, oldX2, oldY2) -> {
+            int lines = Math.max(1, (y2 - y1) / plot.getLineHeight());
+            if (lines != plot.getMaxLines()) plot.post(() -> plot.setMaxLines(lines));
+        });
         LinearLayout caption = ui.row();
         caption.addView(meta, ui.weight());
         back = ui.button(getString(R.string.touch_player_back), this::finish);
@@ -103,6 +109,7 @@ public final class DetailActivity extends TvActivity {
         copy.addView(title);
         ui.gap(copy,10);
         copy.addView(plot,new LinearLayout.LayoutParams(FILL,0,1));
+        ui.gap(copy,6);
         LinearLayout actions = ui.row();
         play = ui.button("", this::primaryAction);
         actions.addView(play);
@@ -116,8 +123,8 @@ public final class DetailActivity extends TvActivity {
         actions.addView(synopsis);
         copy.addView(actions);
         top.addView(copy, new LinearLayout.LayoutParams(0,FILL,1));
-        screen.addView(top,FILL,ui.dp(249));
-        ui.gap(screen,18);
+        screen.addView(top,FILL,ui.dp(HEADER));
+        ui.gap(screen,16);
         LinearLayout toolbar = ui.row();
         season = ui.button("", this::chooseSeason);
         toolbar.addView(season);
@@ -128,13 +135,8 @@ public final class DetailActivity extends TvActivity {
         ui.gap(toolbar, 12);
         message = ui.line("",15,MUTED,false);
         toolbar.addView(message,ui.weight());
-        elsewhere = ui.button(getString(R.string.other_sites), () -> {
-            Intent query = new Intent(this, MainActivity.class).putExtra(MainActivity.SEARCH, item.title);
-            setResult(RESULT_OK, query);
-            // Opened from a notification or the TV home screen, there is no catalogue waiting underneath.
-            if (getCallingActivity() == null) startActivity(query.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP));
-            finish();
-        });
+        elsewhere = ui.button(others.isEmpty() ? getString(R.string.other_sites)
+                : getString(R.string.variant_count, others.size() + 1), this::chooseSite);
         toolbar.addView(elsewhere);
         screen.addView(toolbar);
         ui.gap(screen,10);
@@ -160,6 +162,32 @@ public final class DetailActivity extends TvActivity {
         setContentView(screen);
     }
 
+    private void chooseSite() {
+        if (others.isEmpty()) {
+            search();
+            return;
+        }
+        // The page may report another year than the catalogue that grouped these sites.
+        List<Show> sites = new ArrayList<>(others);
+        sites.add(0, listed);
+        ShowGroups known = ShowGroups.of(sites, library.history(), library.favorites(), listed);
+        GroupChooser.choose(this, listed, known, chosen -> {
+            if (chosen.id().equals(item.id())) return;
+            // The catalogue underneath still waits for the result of the page it opened.
+            startActivity(ShowVariants.put(intent(this, chosen), chosen, known)
+                    .addFlags(Intent.FLAG_ACTIVITY_FORWARD_RESULT));
+            finish();
+        }, this::search);
+    }
+
+    private void search() {
+        Intent query = new Intent(this, MainActivity.class).putExtra(MainActivity.SEARCH, item.title);
+        setResult(RESULT_OK, query);
+        // Opened from a notification or the TV home screen, there is no catalogue waiting underneath.
+        if (getCallingActivity() == null) startActivity(query.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP));
+        finish();
+    }
+
     void watched() {
         playlist.remember(null);
         restoreCurrent();
@@ -183,11 +211,11 @@ public final class DetailActivity extends TvActivity {
         item = saved.show;
         updateHeader();
         if (saved.episodes.isEmpty()) return;
-        playlist.preview(saved, library.last(item));
-        fresh = library.newEpisodes(item, others);
+        Library.Record record = library.last(item);
+        playlist.preview(saved, record);
         grid.setEnabled(false);
         grid.setFocusable(false);
-        episodes.notifyDataSetChanged();
+        episodes.update(item, record, library.newEpisodes(item, others));
         message.setText(getString(R.string.pref_value, getString(R.string.season, playlist.rows().season),
                 getString(R.string.cached)));
     }
@@ -280,24 +308,26 @@ public final class DetailActivity extends TvActivity {
     private void showSeason(Details details, int selected, Episode focus) {
         int offset = selected != 0 && focus != null ? TvUi.offset(grid) : 0;
         Library.Record record = library.last(item);
-        fresh = library.newEpisodes(item, others);
+        NewEpisodes fresh = library.newEpisodes(item, others);
         DetailSelection selection = playlist.select(details, record, selected, focus);
         season.setVisibility(View.VISIBLE);
         String name = getString(R.string.season, selection.season);
         season.setText(selection.seasons.size() > 1 ? getString(R.string.dropdown, name) : name);
         int start = playlist.primary(touchMode());
         Episode episode = details.episodes.get(start);
-        boolean resume = playlist.resuming(start) || library.position(item,episode) > 0;
+        boolean started = library.position(item, episode) > 0;
         String action = getString(playlist.replaying(start) ? R.string.player_replay
-                : resume ? R.string.resume : R.string.player_play);
+                : !started && fresh != null && fresh.contains(episode) ? R.string.play_new
+                : started || playlist.resuming(start) ? R.string.resume : R.string.player_play);
         play.setText(getString(R.string.play_label, action, episode.number));
         String info = record == null ? getString(R.string.episode_count, details.episodes.size())
                 : ShowText.progress(this,record);
         if (details.episodes.stream().anyMatch(e -> Episode.PROVISIONAL.equals(e.label))) {
             info += "   ·   " + getString(R.string.provisional);
         }
+        if (fresh != null) info = ShowText.badge(this, fresh.count()) + "   ·   " + info;
         message.setText(info);
-        episodes.notifyDataSetChanged();
+        episodes.update(item, record, fresh);
         TvUi.restore(grid, selection.position, offset);
     }
 
@@ -368,36 +398,5 @@ public final class DetailActivity extends TvActivity {
         clock.pause();
         if (loader.cancel()) refreshOnResume = true;
         super.onPause();
-    }
-
-    private final class Episodes extends BaseAdapter {
-        @Override public int getCount() { return playlist.rows() == null ? 0 : playlist.rows().visible.size(); }
-        @Override public Episode getItem(int position) { return playlist.rows().episodeAt(position); }
-        @Override public long getItemId(int position) { return playlist.rows().visible.get(position); }
-        @Override public View getView(int position, View recycled, ViewGroup parent) {
-            TextView label = (TextView) recycled;
-            if (label == null) {
-                label = ui.line("",15,TEXT,true);
-                label.setGravity(Gravity.CENTER);
-                label.setLayoutParams(new AbsListView.LayoutParams(FILL, ui.dp(touchMode() ? 49 : 43)));
-            }
-            Episode episode = getItem(position);
-            boolean marked = touchMode() && playlist.marked(episode);
-            boolean released = fresh != null && fresh.contains(episode);
-            label.setBackground(ui.box(marked || released ? 0xFF213B39 : PANEL, 10, marked ? MINT : 0));
-            long resume = library.position(item,episode);
-            boolean watched = library.watched(item, episode), tentative = resume == 0 && !episode.label.isEmpty();
-            // Unwatched episodes stand out. Finished and unverified ones step back without disappearing.
-            label.setTextColor(resume > 0 ? MINT : ui.contrast(watched || tentative ? MUTED : TEXT));
-            String name = getString(R.string.episode,episode.number);
-            String text = name;
-            if (watched) text += "  ✓";
-            else if (tentative) text += "  " + episode.label;
-            else if (released) text = "●  " + name;
-            label.setText(resume > 0 ? getString(R.string.watched_time,name,PlayerRules.time(resume)) : text);
-            label.setContentDescription(released && resume == 0
-                    ? name + ", " + getString(R.string.episode_badge) : null);
-            return label;
-        }
     }
 }

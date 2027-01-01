@@ -16,8 +16,7 @@ final class PlaybackMenu {
         this.prefs = prefs;
     }
 
-    void show(int focused) {
-        TvUi.Menu menu = host.ui.new Menu();
+    void fill(TvUi.Menu menu) {
         add(menu, R.string.playback_quality, Arrays.asList(PlaybackPolicy.values()),
                 prefs.quality(), this::qualityName, prefs::quality);
         add(menu, R.string.playback_timeout, PlaybackPolicy.TIMEOUTS,
@@ -26,7 +25,6 @@ final class PlaybackMenu {
                 prefs.speed(), PlaybackMenu::rate, prefs::speed);
         add(menu, R.string.playback_step, PlaybackTiming.STEPS,
                 prefs.step(), this::seconds, prefs::step);
-        menu.show(host.getString(R.string.playback_defaults), focused);
     }
 
     static String rate(int speed) {
@@ -48,13 +46,10 @@ final class PlaybackMenu {
     private <T> void add(TvUi.Menu menu, int title, List<T> values, T current,
                          Function<T,String> format, Consumer<T> save) {
         String name = host.getString(title);
-        menu.add(host.getString(R.string.pref_value, name, format.apply(current)), index -> {
+        menu.add(name, format.apply(current), index -> {
             List<String> labels = new ArrayList<>();
             for (T value : values) labels.add(format.apply(value));
-            host.ui.choose(name, labels, values.indexOf(current), selection -> {
-                save.accept(values.get(selection));
-                show(index);
-            });
+            host.ui.choose(name, labels, values.indexOf(current), selection -> save.accept(values.get(selection)));
         });
     }
 }

@@ -44,6 +44,17 @@ final class EpisodeAlerts {
         return !saved.isEmpty();
     }
 
+    /** One entry per show with all its saved sites, so that a single choice covers them again. */
+    List<List<Show>> silent(List<Show> saved) {
+        ShowGroups groups = ShowGroups.of(saved, List.of(), saved, null);
+        List<List<Show>> silent = new ArrayList<>();
+        for (Show card : groups.posters()) {
+            List<Show> sites = groups.variants(card);
+            if (sites.stream().anyMatch(this::muted)) silent.add(sites);
+        }
+        return silent;
+    }
+
     /** Apply a single choice to all saved matches, including previously mixed selections. */
     void mute(List<Show> saved, boolean muted) {
         SharedPreferences.Editor edit = store.edit();

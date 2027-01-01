@@ -146,7 +146,6 @@ final class Spotlight extends FrameLayout {
         if (item != null && description.isEmpty())
             description = host.getString(host.touchMode() ? R.string.touch_details_hint : R.string.details_hint);
         if (record == null) label(summary, description);
-        else label(summary, continuing ? ShowText.continuation(host, record, ContinueProgress.of(record), false)
-                : ShowText.progress(host, record));
+        else label(summary, continuing ? ShowText.continuation(host, record) : ShowText.progress(host, record));
     }
 }

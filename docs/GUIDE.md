@@ -1,10 +1,10 @@
-# Turk Cinema 1.10 user guide
+# Turk Cinema 2.0 user guide
 
 **English** · [Русский](GUIDE.ru.md) · [Download the latest APK](https://github.com/IvanShift/TurkCinema/releases/latest) · [Release notes](releases/)
 
 Use the same APK on an Android TV, TV box, phone or tablet running Android 9 or later. The app uses landscape orientation. A remote with arrows, OK and Back is enough. Touch controls are also available.
 
-**The interface starts in Russian.** Choose **Настройки → Язык → English**. If you see only four settings, open **Все настройки** first. The language setting changes the interface and release notes. Sites supply the titles, descriptions, soundtracks and subtitles.
+**The interface starts in Russian.** Choose **Настройки → Вид и управление → Язык → English**. The language setting changes the interface and release notes. Sites supply the titles, descriptions, soundtracks and subtitles.
 
 ## Contents
 
@@ -29,7 +29,7 @@ An internet connection is required for video. Embedded players and some episode 
 
 ## Remote and touch
 
-**Settings → Control mode** starts in **Auto**. It follows the device type and switches the on-screen controls when you use the remote or touchscreen. **Remote** and **Touch** keep the chosen presentation. You can still use both input methods. **Settings → Help** displays the current shortcuts.
+**Settings → Look and controls → Control mode** starts in **Auto**. It follows the device type and switches the on-screen controls when you use the remote or touchscreen. **Remote** and **Touch** keep the chosen presentation. You can still use both input methods. **Settings → About and updates → Help** displays the current shortcuts.
 
 | Action | Remote | Touch |
 | --- | --- | --- |
@@ -39,6 +39,7 @@ An internet connection is required for video. Embedded players and some episode 
 | Play or pause | Press OK during playback. | Tap the picture to show controls, then tap Play or Pause. |
 | Seek | Press ← or →. Hold to jump farther. | Tap a skip button or drag the timeline when available. |
 | Media keys | Play, Pause, Stop, Rewind, Fast forward, Next and Previous work. Previous first returns to the start of the episode, and from there opens the previous one. | |
+| App settings | Sections are on the left, their settings on the right. Press → or OK to enter a section, ← or Back to return to the list. | Tap a section, then a setting. |
 | Player options | Press ↑ or ↓, then ← or → and OK. Back closes the menu. | Tap the video, then **Playback options**. |
 
 A web player with its own controls may use the arrows and OK directly. Try ↑ for the app menu when the hint is visible. An external app controls its own shortcuts.
@@ -54,13 +55,13 @@ Open **Settings → Home screen** to customize the rows and choose where to star
 - **Open on launch** can focus the first available row (default), last watched show, catalogue, favorites or history. Last watched may open History if the show is outside Continue. Launch focus does not start video.
 - **Continue watching on the TV home screen** controls the cards of started shows in the system **Play Next** row. It is on by default and appears only on devices with that row.
 
-**Settings → Simple mode** is off by default. It enlarges small text, increases contrast and strengthens the focus outline. The tabs become **Home**, **Favorites**, **Search** and **Settings**. Open **Favorites → History** to view your history. Select **Favorites** to return. Home uses the default rows. If only Continue appears, check that you have favorites and that newer episodes have been found.
+**Settings → Look and controls → Simple mode** is off by default. It enlarges small text, increases contrast and strengthens the focus outline. The tabs become **Home**, **Favorites**, **Search** and **Settings**. Open **Favorites → History** to view your history. Select **Favorites** to return. Home uses the default rows. If only Continue appears, check that you have favorites and that newer episodes have been found.
 
-Simple mode hides the genre and year filters, source status counter and list sorting. For a clear match with a known year it can open the last watched or saved site directly. Back on the Home navigation asks before exiting. Use **Settings → All settings** for the full menu. Turning Simple mode off brings back the regular layout.
+Simple mode hides the genre and year filters, source status counter and list sorting. For a clear match with a known year it can open the last watched or saved site directly. Back on the Home navigation asks before exiting. Settings start with a **Basics** section that holds the most useful ones, and the other sections stay in place. Turning Simple mode off brings back the regular layout.
 
 ### Performance
 
-Open **Settings → Performance**. **Auto** is the default. The name in parentheses shows which mode is active, for example **Auto (Standard)**. One mode applies to the whole catalogue.
+Open **Settings → Look and controls → Performance**. **Auto** is the default. The name in parentheses shows which mode is active, for example **Auto (Standard)**. One mode applies to the whole catalogue.
 
 At startup, **Auto** selects **Lightweight** when Android classifies the device as low on RAM or gives the app a memory limit of 128 MB or less. Other devices start in **Standard**. If Android reports low memory while the app is running, Auto switches to Lightweight until the app process restarts. Returning from the TV home screen can reuse the same process.
 
@@ -76,7 +77,7 @@ A manual selection takes effect immediately, stays on this device and is include
 
 ## Catalogue and search
 
-**Catalogue** lists the shows returned by the selected sites, including older series. Choose **All sources** above the grid or **Settings → Select sources** to change the saved selection. Check at least one site, choose **Apply** or press Back to discard. The selection affects Home, Search and episode checks. Disabling a site leaves its history and saved shows on the device.
+**Catalogue** lists the shows returned by the selected sites, including older series. Choose **All sources** above the grid or **Settings → Sites and network → Select sources** to change the saved selection. Check at least one site, choose **Apply** or press Back to discard. The selection affects Home, Search and episode checks. Disabling a site leaves its history and saved shows on the device.
 
 | Source | Default domain | How to find shows |
 | --- | --- | --- |
@@ -98,7 +99,7 @@ Open **Search** and type with the on-screen keyboard. Switch between Russian and
 
 ## Poster layouts
 
-**Settings → Catalogue layout** applies to the grids in Home, Search, Favorites and History. Cards always use the large size.
+**Settings → Look and controls → Catalogue layout** applies to the grids in Home, Search, Favorites and History. Cards always use the large size.
 
 | Layout | Effect |
 | --- | --- |
@@ -113,9 +114,11 @@ The layout uses known poster dimensions, recent measurements from the same site 
 
 Choose a site on a grouped poster to see its episodes. **Synopsis** opens the full description when available. Select a season, then an episode. Sites with a single numbered sequence can appear as Season 1. A question mark means the link will be checked when opened. Use **Refresh** to fetch the current list. If the check fails, the previous list can remain visible.
 
-- **Play**, **Continue** or **Replay** shows which episode the main button will open.
+- **Play**, **Watch new**, **Continue** or **Replay** shows which episode the main button will open.
+- A started episode shows a progress bar and the minutes left. The others say **Watched** or **New**. Episodes started before version 2.0 can show the stop time instead until you play them again.
+- **Sites · …** tells how many sites list the show and opens it on another one. It also offers a search. With a single known site, **Find on other sites** takes its place.
 - Hold OK on a confirmed episode, or open **More → Mark an episode as watched**. **Mark this season as watched** covers the currently available numbered episodes of that season. Confirmation clears the selected playback positions.
-- **Find on other sites** searches by title. If **More → Resume from …** appears, confirm to use the saved position of the matching episode on another site. Check the timing because edits, dubbing and episode numbering can differ.
+- If **More → Resume from …** appears, confirm to use the saved position of the matching episode on another site. Check the timing because edits, dubbing and episode numbering can differ.
 
 ## Favorites
 
@@ -136,7 +139,7 @@ The first successful check records the highest confirmed season and episode numb
 
 Open **New episodes of your shows** on Home to focus the new episode. Selecting an Android alert opens the corresponding show. For matching sites, the app tries to send a single notification for the same season and episode. You can also use **Favorites → Lists and sorting → Shows with new episodes** when available. The poster and the shelf show how many episodes are new, as counted on the site that is furthest ahead. The **Favorites** tab shows how many shows have new episodes. The badge clears once you watch that episode or a later one. One site is enough when the others use the same season number. The show page highlights new episodes and opens at the earliest one. Removing a site from favorites clears its episode tracking.
 
-When you save your first show, the app offers once to turn on alerts with an hourly check. You can always turn them on, change or turn them off: choose an interval in **Settings → New episode notifications** and grant permission if asked. While alerts are enabled, **More → Mute notifications for this show** mutes the linked favorites, including matches added later. Select **Notify me about this show** to resume. Muting leaves in-app badges available. Android can delay checks.
+When you save your first show, the app offers once to turn on alerts with an hourly check. You can always turn them on, change or turn them off: choose an interval in **Settings → New episodes → New episode notifications** and grant permission if asked. While alerts are enabled, **More → Mute notifications for this show** mutes the linked favorites, including matches added later. Select **Notify me about this show** to resume, or find it under **Settings → New episodes → Muted shows**. Muting leaves in-app badges available. Android can delay checks.
 
 Android TV usually hides app notifications. While alerts are enabled, new episodes therefore also appear on the TV home screen in the **Play Next** row. A card opens the show and disappears after you watch it. A card that you remove returns only with the next episode. If the row is missing, check the home screen settings of your TV.
 
@@ -153,7 +156,7 @@ The app loads the catalogue when you open Home. Foreground timers pause while wa
 
 ## Continue watching and History
 
-Select a **Continue watching** card to resume after the app checks the episode. When the duration is known, the card shows progress and minutes left. After completion it can point to the next confirmed episode. If the match is uncertain, choose an episode on the show page.
+Select a **Continue watching** card to resume after the app checks the episode. When the duration is known, the card shows the minutes left and a progress bar. After completion it can point to the next confirmed episode. If the match is uncertain, choose an episode on the show page.
 
 Hold OK or long-press a Continue card for **Show details**, **Restart episode**, **Choose source** or **Hide from Continue watching**. A hidden show returns when you play it again. Its history, bookmarks and favorites remain intact.
 
@@ -163,7 +166,7 @@ To erase saved positions, hold OK or long-press the poster in **History**, then 
 
 ## Players and quality
 
-**Settings → Default player** sets the first choice for new playback sessions.
+**Settings → Playback → Default player** sets the first choice for new playback sessions.
 
 | Player | What to expect |
 | --- | --- |
@@ -173,7 +176,7 @@ To erase saved positions, hold OK or long-press the poster in **History**, then 
 
 **While a video starts**, the countdown identifies the current attempt. Use ← or → and OK to switch to a lower quality or WebView early if offered. A tap selects the button directly. Pressing OK repeatedly without highlighting an option keeps the current attempt. A playback error can advance to the next attempt immediately.
 
-Open **Settings → Playback settings → Preferred quality**.
+Open **Settings → Playback → Preferred quality**.
 
 | Choice | How it starts |
 | --- | --- |
@@ -189,7 +192,7 @@ With Media3 as the default, the app can look for a direct stream on another enab
 
 Some sites first open a web player to find a stream. For TurkishTV with Kodik, wait for the play button or the Media3 hint and press OK once. A compatible stream may then open in Media3. Other videos, including some VK Video embeds, can remain in the web player.
 
-**Settings → Ad blocking** is on by default. In compatible web players the app filters known ad requests and presses enabled skip buttons. Recognized ads do not update the episode bookmark. While the app looks for a player on a site's page, it does not load the banners and counters of that page. Unrecognized ads and ads edited into the video may still play. Media3 never shows web player ads. If the web player fails to start, try disabling this option temporarily.
+**Settings → Playback → Ad blocking** is on by default. In compatible web players the app filters known ad requests and presses enabled skip buttons. Recognized ads do not update the episode bookmark. While the app looks for a player on a site's page, it does not load the banners and counters of that page. Unrecognized ads and ads edited into the video may still play. Media3 never shows web player ads. If the web player fails to start, try disabling this option temporarily.
 
 ## Playback options
 
@@ -208,7 +211,7 @@ Open the player menu with ↑ or ↓. The available items depend on the player a
 | **Intro** | Save or adjust the point for skipping opening credits in later episodes. |
 | **Next episode** | Advance within the current season. A manual jump keeps your current position. |
 
-**Settings → Playback settings** also sets the default **Speed** and **Seek step**. Choose 5, 10 (default), 15, 30 or 60 seconds. The playback bar estimates the finish time from the speed and known duration.
+**Settings → Playback** also sets the default **Speed** and **Seek step**. Choose 5, 10 (default), 15, 30 or 60 seconds. The playback bar estimates the finish time from the speed and known duration.
 
 ## Intros and autoplay
 
@@ -221,7 +224,7 @@ To teach Media3 where an intro ends, use a numbered episode with a known duratio
 
 Each marker records the time from the start of the episode. It does not recognize opening credits by sound or picture. Resuming a bookmark skips the prompt. If the opening changes, save a new marker. Intro controls are unavailable for an automatic fallback to a different site.
 
-**Settings → Autoplay next episode** is on by default. When timing is available the last ten seconds can show a countdown. Press ↓ then OK to cancel for this episode, or ↓, ← and OK for **Watch now**. Touch users can tap the action. Without a manual choice, automatic advance requires the player to confirm the end. A sleep timer due by then takes priority.
+**Settings → Playback → Autoplay next episode** is on by default. When timing is available the last ten seconds can show a countdown. Press ↓ then OK to cancel for this episode, or ↓, ← and OK for **Watch now**. Touch users can tap the action. Without a manual choice, automatic advance requires the player to confirm the end. A sleep timer due by then takes priority.
 
 At the last available episode the app returns to the show page. Choose another season yourself. If the site publishes another episode later, refresh the list.
 
@@ -229,13 +232,13 @@ At the last available episode the app returns to the show page. Choose another s
 
 ### When a site moves
 
-Open **Settings → Source addresses**, select the site and choose **Edit**. Enter a trusted replacement domain for the same service or its HTTPS root address. Omit the article path, credentials and query string. Each site needs a distinct domain. Choose **Save** or **Reset** to return to the built-in domain. History and favorites use a stable site identity.
+Open **Settings → Sites and network → Source addresses**, select the site and choose **Edit**. Enter a trusted replacement domain for the same service or its HTTPS root address. Omit the article path, credentials and query string. Each site needs a distinct domain. Choose **Save** or **Reset** to return to the built-in domain. History and favorites use a stable site identity.
 
 A replacement address redirects future site requests. Check who operates it before saving. The app cannot establish ownership or adapt to a completely different site design through this setting.
 
 ### Optional proxy
 
-**Settings → Proxy** starts off. To configure it, choose **Proxy type** (HTTP CONNECT, HTTPS with TLS, or SOCKS5) and **Address and port**. Enter a host and port such as `proxy.example:8080`. A full proxy URL can set the type. Username, password and paths are unsupported.
+**Settings → Sites and network → Proxy** starts off. To configure it, choose **Proxy type** (HTTP CONNECT, HTTPS with TLS, or SOCKS5) and **Address and port**. Enter a host and port such as `proxy.example:8080`. A full proxy URL can set the type. Username, password and paths are unsupported.
 
 **Test connection** tries GitHub through the proposed proxy without saving changes. A successful test confirms GitHub access only. Choose **Save and enable** to apply or **Disable proxy** to return to direct connections.
 
@@ -243,7 +246,7 @@ The proxy handles catalogue pages, artwork, episode requests, Media3 and app upd
 
 ## Storage and cache
 
-**Settings → Storage and cache** shows local usage. **Cache posters** and **Preload the next row** are on by default. The poster limit starts at 100 MB. Choose 50, 100, 200 or 500 MB. Disabling poster caching also stops preloading. Clear existing files explicitly to reclaim space.
+**Settings → Storage and backup → Storage and cache** shows local usage. **Cache posters** and **Preload the next row** are on by default. The poster limit starts at 100 MB. Choose 50, 100, 200 or 500 MB. Disabling poster caching also stops preloading. Clear existing files explicitly to reclaim space.
 
 In Lightweight mode, **Preload in Standard mode** saves your preference for later. Next row downloads resume in Standard mode if caching and preloading are both enabled.
 
@@ -253,7 +256,7 @@ Choose **Clear poster cache**, **Clear catalogue cache** or **Clear both caches*
 
 ## Backup and restore
 
-**Settings → Backup and restore → Save a backup** creates an unencrypted JSON file. Keep it private. It can include show titles and links, favorites, site exclusions, viewing history, playback positions, common preferences, Simple mode, the performance mode, update checks and custom site addresses. Video files, direct stream links, cache, proxy, external player selection, intro markers and notification preferences are excluded.
+**Settings → Storage and backup → Backup and restore → Save a backup** creates an unencrypted JSON file. Keep it private. It can include show titles and links, favorites, site exclusions, viewing history, playback positions, common preferences, Simple mode, the performance mode, update checks and custom site addresses. Video files, direct stream links, cache, proxy, external player selection, intro markers and notification preferences are excluded.
 
 1. Choose a private destination. If the TV has no system file picker, or the picker closes at once, choose **App folder**. The path is shown on screen. Copy the file elsewhere before uninstalling. Other apps with storage access on older devices may be able to read that folder.
 2. On the destination device choose **Restore from a file**. Without a file picker, choose **App folder**, put `TurkCinema.json` in the displayed folder or select a dated backup created on that TV.
@@ -264,7 +267,7 @@ Import limits are 2 MiB, 1,000 favorite entries, 1,000 history entries and 10,00
 
 ## App updates
 
-Release builds check GitHub when you open the app or return from the launcher. The automatic offer waits for Home so it does not interrupt a show. Disable **Settings → Check for updates on launch** to stop automatic checks. **Check for updates** still works in either menu. **Changelog** shows the installed release notes offline.
+Release builds check GitHub when you open the app or return from the launcher. The automatic offer waits for Home so it does not interrupt a show. Disable **Settings → About and updates → Check for updates on launch** to stop automatic checks. **Check for updates** works either way. **Changelog** shows the installed release notes offline.
 
 - Read **What’s new** in the selected language. Use ↑ and ↓ to scroll and ← and → to choose an action.
 - **In 24 hours** defers the offer for this version. A newer version can still appear. A manual check ignores the delay.
@@ -274,7 +277,7 @@ The updater verifies the checksum, package and signing certificate and requires 
 
 ## Diagnostics
 
-**Settings → Diagnostics** shows the device network, proxy status, playback components and latest site results. **Refresh** checks enabled sites immediately. Each sample follows the catalogue to a show page and looks for a confirmed numbered episode. It does not play the video.
+**Settings → Sites and network → Diagnostics** shows the device network, proxy status, playback components and latest site results. **Refresh** checks enabled sites immediately. Each sample follows the catalogue to a show page and looks for a confirmed numbered episode. It does not play the video.
 
 **Daily check on Home** checks one site at a time while Home is active. It can be disabled here. A sample allows up to two shows, six requests and 15 seconds. Results at 2.5 seconds or more can show as slow. An offline device keeps previous results. Check their timestamps.
 

@@ -16,7 +16,7 @@ final class Library extends LibrarySettings {
     static final String SETTINGS = "settings", WATCH = "watch", FAVORITES = "favorites";
     static final String EXCLUDED = "excludedSources";
     static final String BASELINE = "baseline:", LATEST = "latest:";
-    static final String PLAYED = "played:", POSITION = "pos:";
+    static final String PLAYED = "played:", POSITION = "pos:", LENGTH = "length:";
     private static final long WATCHED = -1L;
 
     private final SharedPreferences progress;
@@ -154,10 +154,10 @@ final class Library extends LibrarySettings {
         } catch (JSONException e) { throw new IllegalStateException(e); }
     }
 
-    private static String positionPrefix(String id) { return POSITION + id + ":"; }
+    private static String episodeKey(String id, Episode episode) { return episodeKey(POSITION, id, episode); }
 
-    private static String episodeKey(String id, Episode episode) {
-        return positionPrefix(id) + episode.season + ":" + episode.number;
+    private static String episodeKey(String kind, String id, Episode episode) {
+        return kind + id + ":" + episode.season + ":" + episode.number;
     }
 
     /** A history card represents all episodes of one show on one provider. */
@@ -172,10 +172,12 @@ final class Library extends LibrarySettings {
             if (reached >>> 32 == seen >>> 32) stars.acknowledge(variant, seen);
         }
         SharedPreferences.Editor edit = progress.edit().remove(id).remove(PLAYED + id);
-        String prefix = positionPrefix(id);
         for (String name : progress.getAll().keySet()) {
-            if (name.startsWith(prefix) && name.substring(prefix.length()).matches("[0-9]+:[0-9]+"))
-                edit.remove(name);
+            for (String kind : new String[]{POSITION, LENGTH}) {
+                String prefix = kind + id + ":";
+                if (name.startsWith(prefix) && name.substring(prefix.length()).matches("[0-9]+:[0-9]+"))
+                    edit.remove(name);
+            }
         }
         edit.apply();
     }
@@ -230,6 +232,7 @@ final class Library extends LibrarySettings {
             long highest = played(id);
             if (started(positionMs, completed) && episode.confirmed())
                 highest = Math.max(highest, order(episode.season, episode.number));
+            if (durationMs > 0) edit.putLong(episodeKey(LENGTH, id, episode), durationMs);
             edit.putString(id, value.toString()).putLong(PLAYED + id, highest)
                     .putLong(episodeKey(id, episode), completed ? WATCHED : position).apply();
         } catch (JSONException e) { throw new IllegalStateException(e); }
@@ -237,6 +240,13 @@ final class Library extends LibrarySettings {
 
     long position(Show show, Episode episode) {
         return Math.max(0, progress.getLong(episodeKey(key(progress, show), episode), 0));
+    }
+
+    /** Earlier versions and backups know only the length of the last episode. */
+    long length(Show show, Episode episode, Record last) {
+        long saved = progress.getLong(episodeKey(LENGTH, key(progress, show), episode), 0);
+        return saved > 0 || last == null || last.season != episode.season || last.number != episode.number
+                ? saved : last.duration;
     }
 
     boolean watched(Show show, Episode episode) {

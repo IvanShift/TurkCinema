@@ -24,7 +24,7 @@ final class EpisodeAlertMenu {
         int status = minutes == 0 ? R.string.off_label : R.string.alert_blocked;
         String label = minutes > 0 && visible(host)
                 ? intervalLabel.apply(minutes) : host.getString(status);
-        menu.add(host.getString(R.string.pref_value, host.getString(R.string.alert_settings), label), ignored -> {
+        menu.add(host.getString(R.string.alert_settings), label, ignored -> {
             List<String> labels = new ArrayList<>();
             for (int value : EpisodeAlerts.OPTIONS) labels.add(value == 0
                     ? host.getString(R.string.alert_off) : intervalLabel.apply(value));
@@ -32,6 +32,15 @@ final class EpisodeAlertMenu {
                     EpisodeAlerts.OPTIONS.indexOf(minutes),
                     selected -> choose(host, EpisodeAlerts.OPTIONS.get(selected)));
         });
+        List<List<Show>> silent = minutes > 0 ? prefs.silent(host.library.favorites()) : List.of();
+        if (!silent.isEmpty())
+            menu.add(host.getString(R.string.alert_muted), Integer.toString(silent.size()), ignored -> {
+                TvUi.Menu shows = host.ui.new Menu();
+                for (List<Show> sites : silent)
+                    shows.add(sites.get(0).title, sites.size() == 1 ? ShowText.source(sites.get(0))
+                            : host.getString(R.string.variant_count, sites.size()), index -> mute(host, sites, false));
+                shows.show(host.getString(R.string.alert_muted_prompt), 0);
+            });
     }
 
     private static void choose(TvActivity host, int minutes) {
@@ -100,12 +109,13 @@ final class EpisodeAlertMenu {
         boolean mute = !prefs.allMuted(saved);
         String label = host.getString(mute ? R.string.alert_mute : R.string.alert_unmute);
         if (saved.size() > 1) label += " (" + saved.size() + ")";
-        menu.add(label, ignored -> {
-            prefs.mute(saved, mute);
-            if (mute) for (Show item : saved) EpisodeNotifications.dismiss(host, item);
-            Toast.makeText(host, host.getString(R.string.pref_value, host.getString(R.string.alert_channel),
-                    host.getString(mute ? R.string.off_label : R.string.on_label)),
-                    Toast.LENGTH_SHORT).show();
-        });
+        menu.add(label, ignored -> mute(host, saved, mute));
+    }
+
+    private static void mute(TvActivity host, List<Show> saved, boolean mute) {
+        new EpisodeAlerts(host).mute(saved, mute);
+        if (mute) for (Show item : saved) EpisodeNotifications.dismiss(host, item);
+        Toast.makeText(host, host.getString(R.string.pref_value, host.getString(R.string.alert_channel),
+                host.getString(mute ? R.string.off_label : R.string.on_label)), Toast.LENGTH_SHORT).show();
     }
 }

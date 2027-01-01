@@ -11,7 +11,6 @@ final class CacheMenu {
     private final MainActivity host;
     private final CinemaApp app;
     private final Runnable refresh;
-    private Runnable back;
 
     CacheMenu(MainActivity host, Runnable refresh) {
         this.host = host;
@@ -19,32 +18,21 @@ final class CacheMenu {
         this.refresh = refresh;
     }
 
-    void open(Runnable back) {
-        this.back = back;
-        show(0);
-    }
-
-    private String label(int key, boolean value) {
-        return host.getString(R.string.pref_value, host.getString(key),
-                host.getString(value ? R.string.on_label : R.string.off_label));
-    }
-
-    private void show(int focus) {
+    void show(int focus) {
         if (host.isFinishing() || host.isDestroyed()) return;
         CacheOptions options = CacheOptions.read(host);
         TvUi.Menu menu = host.ui.new Menu();
         menu.add(host.getString(R.string.storage_limit, options.megabytes), row -> chooseLimit(row, options));
-        menu.add(label(R.string.storage_images, options.images), row -> save(row, options.toggleImages()));
+        menu.toggle(R.string.storage_images, options.images, () -> save(1, options.toggleImages()));
         if (options.images) {
             int title = app.lightweight() ? R.string.prefetch_standard : R.string.storage_prefetch;
-            menu.add(label(title, options.prefetch), row -> save(row, options.togglePrefetch()));
+            menu.toggle(title, options.prefetch, () -> save(2, options.togglePrefetch()));
         }
         for (int action : new int[]{R.string.storage_clear_images, R.string.storage_clear_catalogue,
                 R.string.storage_clear_all}) {
             menu.add(host.getString(action), row -> confirm(row, action));
         }
         AlertDialog dialog = menu.show(host.getString(R.string.storage_title), focus);
-        dialog.setOnCancelListener(d -> back.run());
         app.io.execute(() -> {
             long pictures = app.posters.diskBytes();
             long catalogue = CatalogCache.bytes(app);
