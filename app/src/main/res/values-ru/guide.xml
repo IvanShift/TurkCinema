@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="guide">Руководство</string>
+    <string name="guide_hint">Откройте его здесь или наведите камеру телефона на код.</string>
+    <string name="guide_code">QR-код с адресом руководства</string>
+    <string name="guide_open">Открыть</string>
+    <string name="guide_close">Закрыть</string>
+    <string name="guide_failed">Руководство не открылось. Проверьте интернет и прокси или наберите на телефоне адрес\n%1$s</string>
+    <string name="guide_no_browser">Для этой ссылки нужен браузер</string>
+</resources>

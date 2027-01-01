@@ -1,5 +1,6 @@
 package app.turkcinema;
 
+import android.app.AlertDialog;
 import android.content.Context;
 import android.content.SharedPreferences;
 import java.util.ArrayList;
@@ -50,8 +51,25 @@ final class HomeSettings {
         changed.run();
     }
 
-    /** A moved row takes the highlight along. */
     void fill(TvUi.Menu menu, IntConsumer follow) {
+        if (host.ui.simple) addSimple(menu);
+        else arrange(menu, follow);
+        if (PlayNext.supported(host)) menu.toggle(R.string.home_tv_continue, host.library.tvContinue(), () -> {
+            host.library.toggleTvContinue();
+            PlayNext.sync(host.app);
+        });
+    }
+
+    /** Simple mode has one arrangement. Without this line the saved choice would look ignored. */
+    private void addSimple(TvUi.Menu menu) {
+        menu.add(host.getString(R.string.home_appearance), host.getString(R.string.home_rows),
+                ignored -> new AlertDialog.Builder(host).setTitle(R.string.simple_mode)
+                        .setMessage(R.string.home_simple)
+                        .setPositiveButton(android.R.string.ok, null).show());
+    }
+
+    /** A moved row takes the highlight along. */
+    private void arrange(TvUi.Menu menu, IntConsumer follow) {
         menu.add(host.getString(R.string.home_appearance),
                 host.getString(layout.classic ? R.string.home_classic : R.string.home_rows), ignored -> {
                     layout.classic = !layout.classic;
@@ -65,17 +83,12 @@ final class HomeSettings {
                 apply();
             });
         });
-        if (!layout.classic) {
-            for (Row row : layout.order) {
-                boolean shown = layout.visible().contains(row);
-                menu.add(name(row), host.getString(shown ? R.string.on_label : R.string.off_label),
-                        index -> customize(row, shown, step -> follow.accept(index + step)));
-            }
+        if (layout.classic) return;
+        for (Row row : layout.order) {
+            boolean shown = layout.visible().contains(row);
+            menu.add(name(row), host.getString(shown ? R.string.on_label : R.string.off_label),
+                    index -> customize(row, shown, step -> follow.accept(index + step)));
         }
-        if (PlayNext.supported(host)) menu.toggle(R.string.home_tv_continue, host.library.tvContinue(), () -> {
-            host.library.toggleTvContinue();
-            PlayNext.sync(host.app);
-        });
     }
 
     private void customize(Row row, boolean visible, IntConsumer moved) {

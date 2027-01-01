@@ -16,5 +16,5 @@
     <string name="input_remote">Пульт</string>
     <string name="input_touch">Сенсорный экран</string>
     <string name="control_mode">Тип управления</string>
-    <string name="control_help">Помощь</string>
+    <string name="control_help">Кнопки и жесты</string>
 </resources>

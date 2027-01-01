@@ -16,5 +16,5 @@
     <string name="input_remote">Remote</string>
     <string name="input_touch">Touch</string>
     <string name="control_mode">Control mode</string>
-    <string name="control_help">Help</string>
+    <string name="control_help">Buttons and gestures</string>
 </resources>

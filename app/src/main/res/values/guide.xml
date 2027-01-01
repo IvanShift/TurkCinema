@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="guide">Guide</string>
+    <string name="guide_hint">Open it here or point a phone camera at the code.</string>
+    <string name="guide_code">QR code with the address of the guide</string>
+    <string name="guide_open">Open</string>
+    <string name="guide_close">Close</string>
+    <string name="guide_failed">The guide did not open. Check the internet connection and proxy, or type this address on a phone\n%1$s</string>
+    <string name="guide_no_browser">This link needs a browser</string>
+</resources>

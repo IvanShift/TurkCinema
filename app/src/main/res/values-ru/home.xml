@@ -13,4 +13,5 @@
     <string name="home_show">Показать ряд</string>
     <string name="home_hide">Скрыть ряд</string>
     <string name="home_tv_continue">«Продолжить» на главном экране ТВ</string>
+    <string name="home_simple">В упрощённом режиме главная всегда показывается рядами в стандартном порядке.\n\nВаш вид, порядок рядов и выбор «При запуске» сохранены. Они вернутся, когда вы выключите этот режим.</string>
 </resources>

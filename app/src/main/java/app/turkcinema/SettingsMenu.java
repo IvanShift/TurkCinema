@@ -32,6 +32,7 @@ final class SettingsMenu {
         if (ui.simple) panel.section(R.string.settings_basic, menu -> {
             addSimpleMode(menu);
             addPerformance(menu);
+            addGuide(menu);
             addUpdates(menu);
         });
         panel.section(R.string.settings_playback, this::playback);
@@ -52,12 +53,13 @@ final class SettingsMenu {
             menu.add(host.getString(R.string.backup_title), ignored -> new BackupMenu(host).show());
         });
         panel.section(R.string.settings_about, menu -> {
-            addUpdates(menu);
-            menu.add(host.getString(R.string.change_log), ignored -> updates.showInstalledNotes());
+            addGuide(menu);
             menu.add(host.getString(R.string.control_help), ignored -> new AlertDialog.Builder(host)
                     .setTitle(R.string.control_help)
                     .setMessage(host.touchMode() ? R.string.touch_help : R.string.help_text)
                     .setPositiveButton(android.R.string.ok, null).show());
+            addUpdates(menu);
+            menu.add(host.getString(R.string.change_log), ignored -> updates.showInstalledNotes());
         });
         panel.show(section);
     }
@@ -91,6 +93,10 @@ final class SettingsMenu {
             library.simpleMode(!ui.simple);
             host.recreate();
         });
+    }
+
+    private void addGuide(TvUi.Menu menu) {
+        menu.add(host.getString(R.string.guide), ignored -> Guide.show(host));
     }
 
     private void addUpdates(TvUi.Menu menu) {

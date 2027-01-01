@@ -17,16 +17,18 @@ public class Probe {
         for (String js : new String[] {
             PlayerWebScript.snapshot(false, false), PlayerWebScript.snapshot(true, false),
             PlayerWebScript.snapshot(false, true), PlayerWebScript.snapshot(true, true),
-            PlayerWebScript.video("v.currentTime=42;")
+            PlayerWebScript.video("v.currentTime=42;"), GuideScript.KEYS
         }) System.out.println(Base64.getEncoder().encodeToString(js.getBytes(StandardCharsets.UTF_8)));
     }
 }
 `);
 execFileSync('javac', ['-encoding', 'UTF-8', '-d', tmp, probe,
-    'app/src/main/java/app/turkcinema/PlayerWebScript.java']);
-const scripts = execFileSync('java', ['-cp', tmp, 'app.turkcinema.Probe'], { encoding: 'utf8' })
-    .trim().split(/\r?\n/).map(line => new Function('document', 'getComputedStyle', 'innerWidth', 'innerHeight',
-        'return ' + Buffer.from(line, 'base64').toString('utf8')));
+    'app/src/main/java/app/turkcinema/PlayerWebScript.java', 'app/src/main/java/app/turkcinema/GuideScript.java']);
+const sources = execFileSync('java', ['-cp', tmp, 'app.turkcinema.Probe'], { encoding: 'utf8' })
+    .trim().split(/\r?\n/).map(line => Buffer.from(line, 'base64').toString('utf8'));
+const guideKeys = sources.pop();
+const scripts = sources.map(source => new Function('document', 'getComputedStyle', 'innerWidth', 'innerHeight',
+    'return ' + source));
 const [poll, skip, start, both, seek] = scripts;
 
 // Each fixture declares which selectors it matches. No external pages or scripts are loaded.
@@ -183,3 +185,48 @@ const link = node('.jwplayer.jw-state-idle .jw-icon-display,a');
 run(start, link);
 assert.equal(link.clicks, 0);
 console.log('PlayerWebScript DOM fixtures passed.');
+
+// The guide page: links of the article are 20 px high, the screen shows 64 to 600 of a longer page.
+function guide(linkTops, { scrolled = 0, height = 2000 } = {}) {
+    const body = {};
+    let listener, scroll = 0;
+    const links = linkTops.map(([left, top]) => ({
+        closest: () => true, focus() { page.activeElement = this; },
+        getBoundingClientRect: () => ({ left, top, width: 50, bottom: top + 20 }),
+    }));
+    const page = {
+        body, activeElement: body, links,
+        scrollingElement: { scrollHeight: height, scrollTop: scrolled },
+        querySelector: () => ({ getBoundingClientRect: () => ({ bottom: 64 }) }),
+        querySelectorAll: () => links,
+    };
+    const window = {};
+    const install = () => new Function('window', 'document', 'addEventListener', 'innerHeight', 'scrollBy', guideKeys)(
+        window, page, (name, added) => { assert.equal(listener, undefined); listener = added; }, 600,
+        options => { scroll += options.top; });
+    install();
+    install(); // A page can become visible twice.
+    return {
+        page,
+        press(key) {
+            let handled = false;
+            scroll = 0;
+            listener({ key, repeat: false, preventDefault() { handled = true; } });
+            return [handled, page.links.indexOf(page.activeElement), Math.round(scroll)];
+        },
+    };
+}
+let help = guide([[0, 30], [0, 100], [200, 100], [0, 140], [200, 140], [0, 900]]);
+assert.deepEqual(help.press('ArrowDown'), [true, 1, 0]); // The first link is behind the header.
+assert.deepEqual(help.press('ArrowDown'), [true, 3, 0]);
+assert.deepEqual(help.press('ArrowDown'), [true, 3, 198]); // Nothing else is visible yet.
+assert.deepEqual(help.press('ArrowRight'), [false, 3, 0]);
+help.page.activeElement = help.page.links[4];
+assert.deepEqual(help.press('ArrowUp'), [true, 2, 0]);
+assert.deepEqual(help.press('ArrowUp'), [false, 2, 0]); // The top of the page leads to the header.
+help.page.activeElement = { closest: () => null };
+assert.deepEqual(help.press('ArrowDown'), [false, -1, 0]); // Side menus keep their own order.
+help = guide([], { scrolled: 1400 });
+assert.deepEqual(help.press('ArrowDown'), [false, -1, 0]);
+assert.deepEqual(help.press('ArrowUp'), [true, -1, -198]);
+console.log('GuideScript DOM fixtures passed.');

@@ -13,4 +13,5 @@
     <string name="home_show">Show row</string>
     <string name="home_hide">Hide row</string>
     <string name="home_tv_continue">Continue watching on the TV home screen</string>
+    <string name="home_simple">In Simple mode Home always shows rows in the default order.\n\nYour layout, row order and Open on launch choice are kept. They return when you turn this mode off.</string>
 </resources>

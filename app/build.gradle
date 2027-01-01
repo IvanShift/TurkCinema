@@ -19,8 +19,8 @@ android {
         applicationId = 'app.turkcinema'
         minSdk = 28
         targetSdk = 35
-        versionCode = 35
-        versionName = '2.1'
+        versionCode = 36
+        versionName = '2.2'
     }
     buildTypes {
         release {
@@ -49,6 +49,7 @@ tasks.named('preBuild').configure { dependsOn stageReleaseNotes }
 tasks.withType(Test).configureEach {
     inputs.files(fileTree('src/main/res') { include 'values/*.xml', 'values-ru/*.xml' })
             .withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.file('src/main/res/drawable-nodpi/help_qr.png').withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.file(rootProject.file('lists/sites.json')).withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
@@ -66,4 +67,5 @@ dependencies {
     implementation 'org.jsoup:jsoup:1.24.1'
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.json:json:20261213'
+    testImplementation 'com.google.zxing:core:3.6.0'
 }

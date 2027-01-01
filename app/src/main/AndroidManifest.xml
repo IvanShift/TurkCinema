@@ -59,8 +59,8 @@
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/update_paths" />
         </provider>
-        <!-- All three screens share a landscape TV layout and horizontal D-pad focus map.
-             Keep the same orientation while switching between catalogue, details and playback. -->
+        <!-- All screens share a landscape TV layout and horizontal D-pad focus map.
+             Keep the same orientation while switching between them. -->
         <activity android:name=".MainActivity" android:exported="true"
             tools:ignore="DiscouragedApi"
             android:screenOrientation="landscape"
@@ -79,6 +79,10 @@
             tools:ignore="DiscouragedApi"
             android:screenOrientation="landscape" />
         <activity android:name=".PlayerActivity" android:exported="false"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize"
+            tools:ignore="DiscouragedApi"
+            android:screenOrientation="landscape" />
+        <activity android:name=".GuideActivity" android:exported="false"
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize"
             tools:ignore="DiscouragedApi"
             android:screenOrientation="landscape" />

@@ -1,10 +1,12 @@
-# Turk Cinema 2.1 user guide
+# Turk Cinema 2.2 user guide
 
 **English** · [Русский](GUIDE.ru.md) · [Download the latest APK](https://github.com/IvanShift/TurkCinema/releases/latest) · [Release notes](releases/)
 
 Use the same APK on an Android TV, TV box, phone or tablet running Android 9 or later. The app uses landscape orientation. A remote with arrows, OK and Back is enough. Touch controls are also available.
 
 **The interface starts in Russian.** Choose **Настройки → Вид и управление → Язык → English**. The language setting changes the interface and release notes. Sites supply the titles, descriptions, soundtracks and subtitles.
+
+The guide also opens inside the app, even on a TV without a browser. Choose **Settings → About and updates → Guide → Open**. A QR code there lets you read on a phone.
 
 ## Contents
 
@@ -31,7 +33,7 @@ An internet connection is required for video. Embedded players and some episode 
 
 ## Remote and touch
 
-**Settings → Look and controls → Control mode** starts in **Auto**. It follows the device type and switches the on-screen controls when you use the remote or touchscreen. **Remote** and **Touch** keep the chosen presentation. You can still use both input methods. **Settings → About and updates → Help** displays the current shortcuts.
+**Settings → Look and controls → Control mode** starts in **Auto**. It follows the device type and switches the on-screen controls when you use the remote or touchscreen. **Remote** and **Touch** keep the chosen presentation. You can still use both input methods. **Settings → About and updates → Buttons and gestures** displays the current shortcuts.
 
 | Action | Remote | Touch |
 | --- | --- | --- |
@@ -64,7 +66,7 @@ Open **Settings → Home screen** to customize the rows and choose where to star
 It enlarges small text, increases contrast, strengthens the focus outline and removes extra buttons. Turn it on in **Settings → Look and controls → Simple mode**. It is off by default.
 
 - **Top bar.** It keeps **Home**, **Favorites**, **Search** and **Settings**. A button on the **Favorites** tab opens History, and a similar button brings you back.
-- **Home always shows rows** in the default order: **Continue watching**, **New episodes of your shows**, **Favorites**. This applies even if you have chosen the **Classic** layout. Your layout, row order and **Open on launch** choice are kept and return when you turn Simple mode off.
+- **Home always shows rows** in the default order: **Continue watching**, **New episodes of your shows**, **Favorites**. This applies even if you have chosen the **Classic** layout. Your layout, row order and **Open on launch** choice are kept and return when you turn Simple mode off. **Settings → Home screen → Layout** says so too.
 - **Hidden** are the genre and year filters, the source counter, and the lists and sorting of favorites.
 - **The site is chosen for you** if every site gives the same year. The app opens the site you watched last or, if you have not watched yet, the one in favorites. If the year is missing or differs, it asks you to choose.
 - **Exit needs a confirmation.** Pressing Back while the top bar of Home is selected asks before exiting.
@@ -99,7 +101,7 @@ Open **Settings** in the top bar. Sections are on the left, their settings with 
 | **Look and controls** | Simple mode, catalogue layout, performance, language, control mode. |
 | **Sites and network** | Sources, site addresses, proxy, diagnostics. |
 | **Storage and backup** | Poster and catalogue cache, backup and restore. |
-| **About and updates** | Update checks, change log, help with the controls. |
+| **About and updates** | Guide, buttons and gestures, update checks, change log. |
 
 Three settings are worth a look after installation:
 
