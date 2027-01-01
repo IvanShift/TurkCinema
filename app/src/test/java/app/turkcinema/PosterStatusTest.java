@@ -11,14 +11,14 @@ import static org.junit.Assert.*;
 public class PosterStatusTest {
     private final Library library = new Library(LibraryTest.preferences(), LibraryTest.preferences(),
             LibraryTest.preferences());
-    private final Show card = ModelTest.show("one.test", "1-show.html");
-    private final Show other = ModelTest.show("two.test", "2-show.html");
+    private final Show card = ModelTest.show("turserial.ru", "1-show.html");
+    private final Show other = ModelTest.show("turoktv.com", "2-show.html");
     private final Episode one = new Episode(1, 1, "", "", Collections.emptyList());
     private final Episode two = new Episode(1, 2, "", "", Collections.emptyList());
 
     private PosterStatus status(boolean history, Show... sites) {
         ShowGroups groups = ShowGroups.of(Arrays.asList(sites), library.history(), library.favorites(), card);
-        return new PosterStatus(card, history, groups, library);
+        return new PosterStatus(card, history, groups, ShowGroups.arrivals(library), library);
     }
 
     @Test public void siteCountAndBadgesCanChangeWithoutReplacingTheSelectedPoster() {

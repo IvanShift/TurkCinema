@@ -32,9 +32,9 @@ public final class PlayerActivity extends TvActivity {
     private PlayerAlternatives alternatives;
     private PlayerConnection connection;
     private PlayerRecovery recovery = new PlayerRecovery();
-    private PlayerPlan originalWeb;
+    private PlayerPlan original = plan, originalWeb;
     private int index, restoreVariant, size, failureMessage;
-    private boolean started, failed;
+    private boolean started, failed, refreshing;
     private PlayerOutput output;
     private final PlaybackTiming sleep = new PlaybackTiming();
     private int step, cancelledFor = -1;
@@ -105,7 +105,8 @@ public final class PlayerActivity extends TvActivity {
         out.putLong("position", progress.completed() ? 0 : progress.position());
         out.putBoolean("play", progress.playing());
         out.putInt("size", size);
-        out.putInt("variant", alternate() ? 0 : plan.size() == 0 ? restoreVariant : plan.index());
+        // Android calls this after onStop, when the alternative site has already been released.
+        out.putInt("variant", !started || plan.size() == 0 ? restoreVariant : alternate() ? 0 : plan.index());
     }
 
     @Override protected void onStop() {
@@ -131,7 +132,7 @@ public final class PlayerActivity extends TvActivity {
                 PlayerPreferences.MEDIA3.equals(preferences.preferred()) && restoreVariant == 0);
         originalWeb = null;
         release();
-        plan = new PlayerPlan(Collections.emptyList(), false);
+        plan = original = new PlayerPlan(Collections.emptyList(), false);
         failed = false;
         screen.status.setVisibility(View.VISIBLE);
         screen.status.setText(R.string.player_loading);
@@ -140,6 +141,7 @@ public final class PlayerActivity extends TvActivity {
     }
 
     private void resolve(Stream frame, boolean refresh) {
+        refreshing = refresh;
         Episode episode = alternatives.selectedEpisode();
         Models.Show show = alternatives.selectedShow();
         Sources sources = app.sources;
@@ -205,7 +207,10 @@ public final class PlayerActivity extends TvActivity {
 
     private void tryAlternative(int reason) {
         if (waitForNetwork(false)) return;
-        if (!alternate() && plan.size() > 0 && plan.web()) originalWeb = plan;
+        if (!alternate()) {
+            original = plan;
+            if (plan.size() > 0 && plan.web()) originalWeb = plan;
+        }
         release();
         alternatives.next(name -> {
             screen.status.setVisibility(View.VISIBLE);
@@ -216,6 +221,8 @@ public final class PlayerActivity extends TvActivity {
             startPlayer(plan.stream(), false);
         }, () -> {
             if (originalWeb == null) {
+                // The failure screen must offer this site's streams, not those of the last alternative.
+                plan = original;
                 error(reason);
                 return;
             }
@@ -274,7 +281,8 @@ public final class PlayerActivity extends TvActivity {
     void resolveFrame(Stream frame) {
         release();
         screen.status.setText(R.string.player_resolving);
-        resolve(frame, false);
+        // A page that only locates the player is still part of the same reconnect.
+        resolve(frame, refreshing);
     }
 
     boolean useDirect(Stream media) {
@@ -590,6 +598,7 @@ public final class PlayerActivity extends TvActivity {
             if (screen.controls.getVisibility() == View.VISIBLE) screen.controls.dismiss();
             else showControls();
         } else if (output.webPoster()) {
+            progress.play(true);
             output.requestPlay();
             updateTouch();
         } else if (!progress.playing() && output.media() != null) setPlaying(true);
@@ -625,7 +634,7 @@ public final class PlayerActivity extends TvActivity {
     }
 
     void seek(long target) {
-        if (!progress.confirmed() || progress.completed() || target < 0) return;
+        if (!progress.seekable() || target < 0) return;
         screen.intro.dismiss();
         progress.seek(target);
         output.seek(target);

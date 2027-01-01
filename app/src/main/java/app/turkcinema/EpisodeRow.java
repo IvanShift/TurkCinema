@@ -10,7 +10,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 
-import app.turkcinema.Models.Episode;
 import app.turkcinema.Models.Show;
 
 import static app.turkcinema.TvUi.*;
@@ -93,7 +92,11 @@ final class EpisodeRow {
         if (signature.equals(keys)) {
             // The compact percentage may not have changed since leaving the player.
             if (restore && kind == HomeLayout.Row.CONTINUE && !shows.isEmpty()) highlight.accept(shows.get(cursor));
-            if (!shows.isEmpty()) view.post(this::bindVisible);
+            if (!shows.isEmpty()) view.post(() -> {
+                bindVisible();
+                for (int i = first; i < end; i++)
+                    if (host.app.posters.missing(posters.get(i))) bindPoster(i);
+            });
             return;
         }
         Show previous = selected();
@@ -118,10 +121,8 @@ final class EpisodeRow {
         String source = kind == HomeLayout.Row.FAVORITES
                 ? ShowText.providers(host, show, groups) : ShowText.source(show);
         if (kind == HomeLayout.Row.NEW) {
-            Episode episode = host.library.newEpisode(show);
-            if (episode != null)
-                return new Caption(host.getString(R.string.short_episode, episode.season, episode.number)
-                        + "  ·  " + source, null);
+            NewEpisodes fresh = host.library.newEpisodes(show, groups.variants(show));
+            if (fresh != null) return new Caption(ShowText.shortArrivals(host, fresh) + "  ·  " + source, null);
         }
         Library.Record last = host.library.last(show);
         if (last == null) return new Caption(source, null);
@@ -139,11 +140,16 @@ final class EpisodeRow {
         for (int i = first; i < end; i++)
             if (i < left || i >= right) host.app.posters.bind(posters.get(i), null);
         for (int i = left; i < right; i++)
-            if (i < first || i >= end) host.app.posters.bind(posters.get(i),
-                    groups.artwork((Show) cards.getChildAt(i).getTag()));
+            if (i < first || i >= end) bindPoster(i);
         first = left;
         end = right;
     }
+
+    private void bindPoster(int index) {
+        host.app.posters.bind(posters.get(index), groups.artwork((Show) cards.getChildAt(index).getTag()));
+    }
+
+    boolean atEnd() { return view.hasFocus() && cursor == cards.getChildCount() - 1; }
 
     boolean isVisible() { return view.getVisibility() == View.VISIBLE && cards.getChildCount() > 0; }
 
@@ -162,6 +168,8 @@ final class EpisodeRow {
         row.setTag(show);
         row.setPadding(ui.dp(5), 0, ui.dp(9), 0);
         ImageView poster = ui.poster(BG, 5, null);
+        // A wide poster would shrink to a strip in this small frame.
+        poster.setScaleType(ImageView.ScaleType.CENTER_CROP);
         posters.add(poster);
         row.addView(poster, ui.dp(34), ui.dp(48));
         ui.gap(row, 10);

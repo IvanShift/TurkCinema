@@ -40,13 +40,13 @@ final class ShowNavigation {
     }
 
     /** Source selection can use known alternatives. Hiding always targets just the visible card. */
-    void menu(Show show, ShowGroups shelf, List<Show> catalogue) {
+    void menu(Show show, ShowGroups shelf) {
         Library library = host.library;
         Library.Record last = library.last(show);
         if (last == null || shelf == null) return;
         Set<String> enabled = library.enabledSources().keySet();
         List<Show> variants = shelf.variants(show);
-        ShowGroups options = sources(show, catalogue, library.history(), library.favorites(), enabled);
+        ShowGroups options = sources(show, feed.known(enabled), library.history(), library.favorites(), enabled);
         TvUi.Menu menu = host.ui.new Menu();
         menu.add(host.getString(R.string.continue_details), ignored -> details(null, show, options));
         menu.add(host.getString(R.string.continue_replay, last.number),

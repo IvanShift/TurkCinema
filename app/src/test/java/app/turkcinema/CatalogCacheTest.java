@@ -46,6 +46,20 @@ public class CatalogCacheTest {
         return new Details(enriched, Arrays.asList(one, guess, Episode.standalone(stream.url, one.streams)));
     }
 
+    @Test public void anOutageThatLeavesOnlyAPlayerKeepsTheSavedEpisodeList() {
+        CatalogCache cache = cache();
+        Details outage = new Details(enriched, Collections.singletonList(
+                Episode.standalone("https://secret.test/player", Collections.emptyList())));
+        cache.storeDetails(source, outage);
+        assertTrue(cache.details(source, show, 15).episodes.isEmpty());
+        cache.storeDetails(source, details());
+        cache.storeDetails(source, outage);
+        assertEquals(2, cache.details(source, show, 15).episodes.get(0).number);
+        // A page without any player is a real answer, for example after a show has been withdrawn.
+        cache.storeDetails(source, new Details(enriched, Collections.emptyList()));
+        assertTrue(cache.details(source, show, 15).episodes.isEmpty());
+    }
+
     @Test public void previewContainsOnlyConfirmedCoordinatesAndNeverSavesMedia() throws IOException {
         CatalogCache cache = cache();
         cache.storeDetails(source, details());

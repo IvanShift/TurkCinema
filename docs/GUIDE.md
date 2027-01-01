@@ -1,4 +1,4 @@
-# Turk Cinema 1.8 user guide
+# Turk Cinema 1.9 user guide
 
 **English** · [Русский](GUIDE.ru.md) · [Download the latest APK](https://github.com/IvanShift/TurkCinema/releases/latest) · [Release notes](releases/)
 
@@ -132,9 +132,11 @@ Select the heart to save the show across matching enabled sites. Each site keeps
 
 The first successful check records the highest confirmed season and episode number on each saved site, taking account of already played episodes. If the first check finds season 2 episode 7, episode 8 or a later season can trigger a badge. Adding an older episode such as episode 5 will not. A new site establishes its own starting point.
 
-Open **New episodes of your shows** on Home to focus the new episode. Selecting an Android alert opens the corresponding show. For matching sites, the app tries to send a single notification for the same season and episode. You can also use **Favorites → Lists and sorting → Shows with new episodes** when available. A badge clears for that site once the app records playback of the episode or a later one. Removing a site from favorites clears its episode tracking.
+Open **New episodes of your shows** on Home to focus the new episode. Selecting an Android alert opens the corresponding show. For matching sites, the app tries to send a single notification for the same season and episode. You can also use **Favorites → Lists and sorting → Shows with new episodes** when available. The poster and the shelf show how many episodes are new, as counted on the site that is furthest ahead. The **Favorites** tab shows how many shows have new episodes. The badge clears once you watch that episode or a later one. One site is enough when the others use the same season number. The show page highlights new episodes and opens at the earliest one. Removing a site from favorites clears its episode tracking.
 
-To receive Android alerts, choose an interval in **Settings → New episode notifications** and grant permission if asked. While alerts are enabled, **More → Mute notifications for this show** mutes the linked favorites, including matches added later. Select **Notify me about this show** to resume. Muting leaves in-app badges available. Android can delay checks or hide notifications on some TVs.
+To receive Android alerts, choose an interval in **Settings → New episode notifications** and grant permission if asked. While alerts are enabled, **More → Mute notifications for this show** mutes the linked favorites, including matches added later. Select **Notify me about this show** to resume. Muting leaves in-app badges available. Android can delay checks.
+
+Android TV usually hides app notifications. While alerts are enabled, new episodes therefore also appear on the TV home screen in the **Play Next** row. A card opens the show and disappears after you watch it. A card that you remove returns only with the next episode. If the row is missing, check the home screen settings of your TV.
 
 ## Check intervals
 
@@ -249,8 +251,8 @@ Choose **Clear poster cache**, **Clear catalogue cache** or **Clear both caches*
 
 **Settings → Backup and restore → Save a backup** creates an unencrypted JSON file. Keep it private. It can include show titles and links, favorites, site exclusions, viewing history, playback positions, common preferences and custom site addresses. Video files, direct stream links, cache, proxy, external player selection, intro markers and notification preferences are excluded.
 
-1. Choose a private destination. On a TV without a system file picker, confirm the app folder shown on screen. Copy the file elsewhere before uninstalling. Other apps with storage access on older devices may be able to read that folder.
-2. On the destination device choose **Restore from a file**. Without a file picker, put `TurkCinema.json` in the displayed folder or select a dated backup created on that TV.
+1. Choose a private destination. If the TV has no system file picker, or the picker closes at once, choose **App folder**. The path is shown on screen. Copy the file elsewhere before uninstalling. Other apps with storage access on older devices may be able to read that folder.
+2. On the destination device choose **Restore from a file**. Without a file picker, choose **App folder**, put `TurkCinema.json` in the displayed folder or select a dated backup created on that TV.
 3. Review the counts. **Merge** keeps existing local records and settings when there is a conflict. To include custom domains choose **With sites**, check each address and confirm **Add and merge**.
 4. Check your proxy, notification preferences and external player on the destination device.
 
@@ -280,7 +282,7 @@ The updater verifies the checksum, package and signing certificate and requires 
 | --- | --- |
 | No posters or missing titles | Check the saved source selection, reset genre and year, load more pages and open the source counter. Check Diagnostics for an access error or outdated result. |
 | A favorite is missing | Choose **All favorites**, check the sites saved for the show and refresh. A newly discovered match needs a clear identity. |
-| No notifications | Check the background interval and Android permission. Verify that the site is enabled and the show is unmuted. The first check records a starting point. |
+| No notifications | On a TV, look at the **Play Next** row of the home screen. Check the background interval and Android permission. Verify that the site is enabled and the show is unmuted. The first check records a starting point. |
 | No internet during playback | Leave the player open. The app keeps the last confirmed position, requests a fresh link on reconnect and preserves a manual pause. OK retries and Back returns to the series. |
 | Web player stalls or shows ads | Check Android System WebView, proxy support and whether the site needs an explicit play action. Try another player or site. |
 | Playback failed | Follow the available hints. OK retries, Back returns, ← switches player, → tries the next episode and ↑ can open an external player when available. |

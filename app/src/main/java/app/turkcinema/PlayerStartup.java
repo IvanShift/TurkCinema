@@ -91,7 +91,7 @@ final class PlayerStartup extends FrameLayout {
         ui.buttonColors(button, 0xFF303C50);
         button.setFocusableInTouchMode(true);
         button.setMinHeight(ui.dp(48));
-        button.setTextSize(16);
+        button.setTextSize(ui.font(16));
         return button;
     }
 

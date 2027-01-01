@@ -154,6 +154,14 @@ public class ReleaseClientTest {
         }
     }
 
+    @Test public void anyAnswerFromGitHubProvesThatAProxyWorks() {
+        for (int code : new int[]{200, 403, 429, 503}) assertTrue(new ReleaseClient(new OkHttpClient.Builder()
+                .addInterceptor(chain -> reply(chain, "").newBuilder().code(code).build()).build()).reachable());
+        assertFalse(new ReleaseClient(new OkHttpClient.Builder().addInterceptor(chain -> {
+            throw new IOException("Proxy refused");
+        }).build()).reachable());
+    }
+
     @Test public void cancellationIsStickyAndNeverCancelsAnUnrelatedRequest() throws Exception {
         ReleaseClient stopped = client(DATA, CDN, "abc", null);
         stopped.cancel();

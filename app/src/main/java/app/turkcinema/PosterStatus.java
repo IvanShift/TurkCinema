@@ -8,20 +8,19 @@ import java.util.List;
 final class PosterStatus {
     final boolean marked, pending;
     final Library.Record episode;
-    final int progress;
+    final int progress, arrivals;
     private final int sites;
 
-    PosterStatus(Show item, boolean history, ShowGroups groups, Library library) {
+    PosterStatus(Show item, boolean history, ShowGroups groups, ShowGroups releases, Library library) {
         List<Show> variants = groups == null ? Collections.singletonList(item) : groups.variants(item);
         sites = variants.size();
-        boolean saved = false, badge = false;
-        for (Show variant : variants) {
-            saved = saved || library.favorite(variant);
-            badge = badge || library.newEpisode(variant) != null;
-            if (saved && badge) break;
-        }
-        marked = saved;
-        pending = badge;
+        marked = variants.stream().anyMatch(library::favorite);
+        // A filter can hide the site where an episode was watched. Count over every saved site instead.
+        Show newest = null;
+        for (Show variant : variants) if (newest == null) newest = releases.lead(variant);
+        NewEpisodes fresh = newest == null ? null : library.newEpisodes(newest, releases.variants(newest));
+        arrivals = fresh == null ? 0 : fresh.count();
+        pending = fresh != null;
         Show latest = groups == null ? null : groups.latest(item);
         Library.Record last = library.last(latest == null ? item : latest);
         episode = history ? last : null;
@@ -31,7 +30,7 @@ final class PosterStatus {
 
     boolean sameAs(PosterStatus previous) {
         if (previous == null || sites != previous.sites || marked != previous.marked
-                || pending != previous.pending || progress != previous.progress) return false;
+                || arrivals != previous.arrivals || progress != previous.progress) return false;
         if (episode == null || previous.episode == null) return episode == previous.episode;
         return episode.season == previous.episode.season && episode.number == previous.episode.number
                 && episode.completed == previous.episode.completed;

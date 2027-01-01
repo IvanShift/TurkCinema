@@ -21,6 +21,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 import okhttp3.Call;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
@@ -85,6 +86,7 @@ final class Posters {
     private final PosterDisk disk;
     private volatile CacheOptions options;
     private volatile int generation;
+    private static final int ICON_EDGE = 256;
     private static final long HEAP = Runtime.getRuntime().maxMemory();
     private final LruCache<String, Image> images = new LruCache<String, Image>(PosterDecode.cacheBytes(HEAP, false)) {
         @Override protected int sizeOf(String key, Image value) { return value.bitmap.getByteCount(); }
@@ -161,6 +163,34 @@ final class Posters {
 
     boolean wide(Show show) { return sizes.wide(app.sources, show); }
 
+    /** Worker-only encoded image for a system screen, which cannot use the app's proxy or cache. */
+    byte[] original(Show show) {
+        String url = app.sources.posterUrl(show);
+        if (!PlayerRules.https(url)) return null;
+        PosterDisk.Entry saved = options.images ? disk.get(url, System.currentTimeMillis()) : null;
+        if (saved != null) return saved.bytes;
+        try {
+            PosterDisk.Entry loaded = fetch(url, app.sources.address(show.source), call -> {});
+            if (loaded == null) return null;
+            synchronized (disk) {
+                if (options.images) disk.put(url, loaded.bytes, loaded.expires, System.currentTimeMillis());
+            }
+            return loaded.bytes;
+        } catch (IOException | IllegalArgumentException unavailable) { return null; }
+    }
+
+    /** A notification must not wait for the network. Saved shows keep their posters on disk the longest. */
+    Bitmap icon(Show show) {
+        PosterDisk.Entry saved = disk.get(app.sources.posterUrl(show), System.currentTimeMillis());
+        if (saved == null) return null;
+        BitmapFactory.Options size = new BitmapFactory.Options();
+        size.inJustDecodeBounds = true;
+        BitmapFactory.decodeByteArray(saved.bytes, 0, saved.bytes.length, size);
+        size.inSampleSize = PosterDecode.sample(Math.max(size.outWidth, size.outHeight), ICON_EDGE);
+        size.inJustDecodeBounds = false;
+        return BitmapFactory.decodeByteArray(saved.bytes, 0, saved.bytes.length, size);
+    }
+
     private void measured(String host, String url, int width, int height, int request) {
         measurements.execute(() -> {
             synchronized (measurements) {
@@ -192,6 +222,11 @@ final class Posters {
         }
         target.paused = false;
         load(view, target);
+    }
+
+    /** A failed download leaves the view empty. Binding the same show again retries it. */
+    boolean missing(ImageView view) {
+        return view.getTag() instanceof Target target && target.displayed == 0 && !target.url.isEmpty();
     }
 
     /** Keep the last artwork on screen until the next preview settles. */
@@ -260,7 +295,7 @@ final class Posters {
                 }
                 if (image == null && !job.cancelled) {
                     boolean download = original == null;
-                    if (download) bytes = fetch(job);
+                    if (download) bytes = fetch(job.url, job.source, call -> job.onCancel(() -> Calls.cancel(call)));
                     if (bytes != null && !job.cancelled) image = decode(job, bytes);
                     if (download && image != null) {
                         synchronized (disk) {
@@ -298,11 +333,11 @@ final class Posters {
         drain();
     }
 
-    private PosterDisk.Entry fetch(PosterQueue.Job<ImageView> job) throws IOException {
-        Request request = new Request.Builder().url(job.url).header("Accept", "image/*")
-                .header("Referer", "https://" + job.source + "/").build();
+    private PosterDisk.Entry fetch(String url, String source, Consumer<Call> started) throws IOException {
+        Request request = new Request.Builder().url(url).header("Accept", "image/*")
+                .header("Referer", "https://" + source + "/").build();
         Call call = client.newCall(request);
-        job.onCancel(call::cancel);
+        started.accept(call);
         try (Response response = call.execute()) {
             if (response.code() != 200) return null;
             byte[] bytes = response.peekBody(PosterDisk.MAX_IMAGE + 1).bytes();

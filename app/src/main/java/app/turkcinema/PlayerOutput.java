@@ -119,14 +119,27 @@ final class PlayerOutput implements PlayerWeb.Listener {
     boolean play(boolean active) {
         progress.play(active);
         screen.surface.setKeepScreenOn(active);
-        if (embed != null) embed.setPlaying(active);
+        if (embed != null) {
+            embed.setPlaying(active);
+            if (active) awaitWebVideo();
+        }
         if (nativeVideo == null) return false;
         nativeVideo.setPlaying(active);
         wake();
         return !progress.confirmed() || active && nativeVideo.waitingForFrame();
     }
 
-    boolean requestPlay() { return embed == null || embed.resolving() || embed.requestPlay(); }
+    boolean requestPlay() {
+        awaitWebVideo();
+        return embed == null || embed.resolving() || embed.requestPlay();
+    }
+
+    /** Count the wait for a first frame from the viewer's decision to play, not from page load. */
+    private void awaitWebVideo() {
+        if (webReady && embed != null && !embed.nestedControls() && !progress.confirmed() && !progress.inAd())
+            armTimeout(FIRST_VIDEO_MS);
+    }
+
     void key(KeyEvent event) { if (embed != null) embed.key(event); }
 
     void clearTimeout() { main.removeCallbacks(timeout); }
@@ -140,6 +153,8 @@ final class PlayerOutput implements PlayerWeb.Listener {
         if (!active()) return;
         // A frame can arrive between the last poll and the deadline.
         if (nativeVideo != null && (!progress.playing() || nativeVideo.ready() || nativeVideo.ended())) return;
+        // A loaded page that the viewer paused is waiting for them, not failing.
+        if (webReady && !progress.playing() && !progress.inAd()) return;
         host.fallback(R.string.player_failed);
     }
 

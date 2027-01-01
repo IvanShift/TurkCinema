@@ -66,13 +66,22 @@ final class PosterQueue<T> {
     void request(String url, String source, int generation, int edge, T view, boolean focused) {
         if (edge <= 0 || view == null && !prefetchEnabled) return;
         Job<T> job = jobs.get(url);
+        Job<T> previous = null;
         if (job != null && job.generation != generation) {
+            previous = job;
             cancel(job);
             job = null;
         }
         if (job == null) {
-            if (size() >= (view == null ? PREFETCH_LIMIT : LIMIT)) return;
+            boolean waiting = previous != null && !previous.views.isEmpty();
+            if (size() >= (view == null && !waiting ? PREFETCH_LIMIT : LIMIT)) return;
             job = new Job<>(url, source, generation, view == null);
+            if (waiting) {
+                // Other cards still wait for the same artwork after the cache has been cleared.
+                job.views.addAll(previous.views);
+                job.edge = previous.edge;
+                job.prefetch = false;
+            }
             jobs.put(url, job);
         }
         job.edge = Math.max(job.edge, edge);

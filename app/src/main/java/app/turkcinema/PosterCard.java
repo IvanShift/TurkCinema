@@ -90,7 +90,7 @@ final class PosterCard extends LinearLayout {
         host.ui.framePoster(image, BG, reduced ? 0 : 7);
     }
 
-    void bind(Show item, boolean history, boolean wideInfo, int artHeightPx, ShowGroups groups) {
+    void bind(Show item, boolean history, boolean wideInfo, int artHeightPx, ShowGroups groups, ShowGroups arrivals) {
         refreshPerformance();
         int height = wideInfo ? artHeightPx + cover.getPaddingTop() : 0;
         boolean resize = coverHeight != height;
@@ -99,9 +99,9 @@ final class PosterCard extends LinearLayout {
         Show coverSource = groups.artwork(item);
         boolean reload = changed || !ShowGroups.sameArtwork(artwork, coverSource);
         if (reload) highlight(false);
-        if (reload || image.getDrawable() == null) host.app.posters.bind(image, coverSource);
+        if (reload || host.app.posters.missing(image)) host.app.posters.bind(image, coverSource);
         artwork = coverSource;
-        PosterStatus next = new PosterStatus(item, history, groups, host.library);
+        PosterStatus next = new PosterStatus(item, history, groups, arrivals, host.library);
         boolean sameLabels = !changed && !resize && item.title.equals(bound.title) && item.year.equals(bound.year);
         bound = item;
         if (sameLabels && next.sameAs(status)) return;
@@ -114,6 +114,10 @@ final class PosterCard extends LinearLayout {
         year.setVisibility(showYear ? VISIBLE : GONE);
         star.setVisibility(status.marked ? VISIBLE : GONE);
         fresh.setVisibility(status.pending ? VISIBLE : GONE);
+        // Large text leaves room for the number only with a shorter label.
+        if (status.pending) label(fresh, host.ui.simple && status.arrivals > 1
+                ? host.getString(R.string.episode_badge_short, status.arrivals)
+                : ShowText.badge(host, status.arrivals));
         label(subtitle, status.episode == null ? ShowText.providers(host, item, groups)
                 : ShowText.cardProgress(host, status.episode));
         setContentDescription(item.title + (showYear ? ", " + item.year : "") + ", " + subtitle.getText()

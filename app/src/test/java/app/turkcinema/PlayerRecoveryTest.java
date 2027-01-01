@@ -41,6 +41,25 @@ public class PlayerRecoveryTest {
         assertTrue(recovery.waiting());
     }
 
+    @Test public void aDeadProviderOnAnUnverifiedRouteReachesTheFallbackAfterOneManualRetry() {
+        assertEquals(WAIT, recovery.signal(UNVERIFIED, true));
+        assertEquals(REOPEN, recovery.retry(UNVERIFIED));
+        assertEquals(NONE, recovery.signal(UNVERIFIED, true));
+        assertFalse(recovery.waiting());
+        // A real outage still waits, and a later route gets its own manual retry.
+        assertEquals(WAIT, recovery.signal(OFFLINE, false));
+        assertEquals(REOPEN, recovery.signal(UNVERIFIED, false));
+        assertEquals(WAIT, recovery.signal(UNVERIFIED, true));
+    }
+
+    @Test public void stablePlaybackRestoresTheManualRetryOnAnUnverifiedRoute() {
+        recovery.signal(UNVERIFIED, true);
+        recovery.retry(UNVERIFIED);
+        recovery.sample(1000, 5000, true);
+        recovery.sample(40000, 44000, true);
+        assertEquals(WAIT, recovery.signal(UNVERIFIED, true));
+    }
+
     @Test public void refreshingAnExpiredLinkCannotLoopBeforeStablePlayback() {
         assertTrue(recovery.renew());
         assertFalse(recovery.renew());

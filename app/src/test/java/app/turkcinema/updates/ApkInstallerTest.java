@@ -3,11 +3,14 @@ package app.turkcinema.updates;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 
+import org.junit.Rule;
 import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
 
 import java.io.File;
 import java.util.Arrays;
 import java.util.HashSet;
+import java.util.concurrent.TimeUnit;
 
 import app.turkcinema.updates.ApkInstaller.Identity;
 
@@ -19,6 +22,23 @@ public class ApkInstallerTest {
     @Test public void systemInstallerLivesOutsideTheReplacedTaskAndOnlyReadsTheApk() {
         assertEquals(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_GRANT_READ_URI_PERMISSION,
                 ApkInstaller.INSTALL_FLAGS);
+    }
+
+    @Rule public final TemporaryFolder folder = new TemporaryFolder();
+
+    @Test public void oldDownloadsAreRemovedButNotAnUpdateBeingInstalled() throws Exception {
+        long now = 1_800_000_000_000L;
+        File old = folder.newFile("TurkCinema.apk"), part = folder.newFile("turkcinema-1.part");
+        File recent = folder.newFile("turkcinema-2.part"), other = folder.newFile("notes.txt");
+        for (File file : new File[]{old, part, other})
+            assertTrue(file.setLastModified(now - TimeUnit.DAYS.toMillis(2)));
+        assertTrue(recent.setLastModified(now - TimeUnit.HOURS.toMillis(1)));
+        ApkInstaller.cleanUp(folder.getRoot(), now);
+        assertFalse(old.exists());
+        assertFalse(part.exists());
+        assertTrue(recent.exists());
+        assertTrue(other.exists());
+        ApkInstaller.cleanUp(new File(folder.getRoot(), "missing"), now);
     }
 
     private static Identity release(String name, String version, long code, boolean debug, String... signers) {

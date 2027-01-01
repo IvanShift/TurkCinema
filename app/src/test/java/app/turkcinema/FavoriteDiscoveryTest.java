@@ -34,7 +34,7 @@ public class FavoriteDiscoveryTest {
         assertEquals(40000, library.position(a, episode));
         assertNull(library.last(b));
         assertFalse(library.observe(new Details(b, List.of(episode))));
-        assertNull(library.newEpisode(b));
+        assertNull(library.newEpisodes(b));
     }
 
     @Test public void selectionSurvivesReopenLaterDiscoveryBackupAndExplicitOptIn() throws Exception {
@@ -42,7 +42,7 @@ public class FavoriteDiscoveryTest {
         Library reopened = new Library(LibraryTest.preferences(), LibraryTest.preferences(), stars);
         assertEquals(List.of(c), discover(reopened, all, sites));
         assertFalse(reopened.favorite(b));
-        String data = BackupData.export(Map.of(), stars.getAll(), Map.of());
+        String data = BackupData.export(Map.of(), stars.getAll(), Map.of()).text;
         BackupData copy = BackupData.parse(data);
         SharedPreferences restored = LibraryTest.preferences();
         copy.missing(copy.stars, Map.of()).forEach((key, value) -> restored.edit().putString(key,(String)value).apply());

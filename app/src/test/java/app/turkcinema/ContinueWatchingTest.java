@@ -51,7 +51,7 @@ public class ContinueWatchingTest {
         assertEquals(12000, after.position(show, one));
         assertEquals(21000, after.position(show, two));
         assertTrue(after.favorite(show));
-        assertEquals(3, after.newEpisode(show).number);
+        assertEquals(3, after.newEpisodes(show).last);
         assertEquals(1, after.continuing().size());
         assertEquals(other.id(), after.continuing().get(0).id());
 
@@ -141,7 +141,7 @@ public class ContinueWatchingTest {
     @Test public void portableCopyKeepsHiddenStateAndNextHintButRejectsInventedNumbers() throws Exception {
         library.saveProgress(details, 0, 60000, 60000, true);
         library.hideContinuing(Collections.singletonList(show));
-        String backup = BackupData.export(Collections.emptyMap(), stars.getAll(), watch.getAll());
+        String backup = BackupData.export(Collections.emptyMap(), stars.getAll(), watch.getAll()).text;
         BackupData data = BackupData.parse(backup);
         Library.Record imported = Library.Record.read((String) data.history.get(show.id()).get(show.id()));
         assertTrue(imported.hidden);

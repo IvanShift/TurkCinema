@@ -104,6 +104,20 @@ public class ShowGroupsTest {
         assertSame(a, filtered.artwork(a));
     }
 
+    @Test public void aSecondOffPageListingDoesNotSplitCardsAlreadyOnThePage() {
+        Show duplicate = item("b.test", 9, a.title, "2024");
+        Show first = item("c.test", 7, a.title, "2024"), second = item("c.test", 8, a.title, "2024");
+        java.util.Set<String> enabled = java.util.Set.of("a.test", "b.test", "c.test");
+        ShowGroups result = ShowGroups.catalogue(Arrays.asList(a, b), Arrays.asList(duplicate, first, second),
+                NONE, NONE, null, enabled, "", "", "");
+        assertEquals(Collections.singletonList(a), result.posters());
+        assertEquals(Arrays.asList(a, b), result.variants(a));
+        assertEquals(Collections.singletonList(duplicate), result.variants(duplicate));
+        // Two listings on the page itself stay separate, because neither can be preferred.
+        assertEquals(Arrays.asList(a, b, duplicate), ShowGroups.catalogue(Arrays.asList(a, b, duplicate), NONE,
+                NONE, NONE, null, enabled, "", "", "").posters());
+    }
+
     @Test public void hiddenSitesNeverReappearFromHistoryOrFavorites() {
         ShowGroups result = ShowGroups.of(Arrays.asList(a, b), Collections.singletonList(c),
                 Collections.singletonList(c), c);

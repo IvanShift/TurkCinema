@@ -5,7 +5,7 @@
     <string name="backup_import">Восстановить из файла</string>
     <string name="backup_private">В обычный JSON-файл попадут названия и адреса сериалов, избранное, история, настройки и адреса источников. Файл не зашифрован. Сохраните его в личной папке. Прокси, сторонние плееры и кэш не переносятся.</string>
     <string name="backup_pick">Выбрать файл</string>
-    <string name="backup_no_picker">На устройстве нет системного выбора файлов. Сохранить копию в папке приложения? Другие приложения с доступом к файлам могут её прочитать. Перед удалением Turk Cinema перенесите копию в другое место.\n\n%1$s</string>
+    <string name="backup_no_picker">Сохранить копию в папке приложения? Другие приложения с доступом к файлам могут её прочитать. Перед удалением Turk Cinema перенесите копию в другое место.\n\n%1$s</string>
     <string name="backup_empty_folder">Поместите файл TurkCinema.json в папку\n\n%1$s</string>
     <string name="backup_invalid">Не удалось открыть копию. Проверьте формат и размер файла (до 2 МБ).</string>
     <string name="backup_busy">Обрабатываем файл…</string>
@@ -18,4 +18,6 @@
     <string name="backup_merge">Объединить</string>
     <string name="backup_domains">С адресами</string>
     <string name="backup_allow">Добавить и объединить</string>
+    <string name="backup_folder">Папка приложения</string>
+    <string name="backup_skipped">Не вошло записей · %1$d. Их данные повреждены или превышают размер копии.</string>
 </resources>

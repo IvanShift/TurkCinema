@@ -17,7 +17,7 @@ final class PlayerRecovery {
 
     private static final long STABLE_MS = 30_000;
     private Link blocked;
-    private boolean renewed;
+    private boolean renewed, retried;
     private long startTime = -1, startPosition;
 
     boolean waiting() { return blocked != null; }
@@ -28,16 +28,24 @@ final class PlayerRecovery {
     }
 
     Action signal(Link link, boolean transportFailed) {
-        // Some TVs cannot reach Android's validation service even while video works.
-        if (link == Link.OFFLINE || link == Link.UNVERIFIED && transportFailed) {
+        if (link != Link.UNVERIFIED) retried = false;
+        // Some TVs cannot reach Android's validation service even while video works. After one
+        // manual retry on such a route, a further failure belongs to the provider, not to the link.
+        if (link == Link.OFFLINE || link == Link.UNVERIFIED && transportFailed && !retried) {
             boolean first = !waiting();
             blocked = link;
             return first ? Action.WAIT : Action.NONE;
         }
-        return link == blocked ? Action.NONE : retry(link);
+        return link == blocked ? Action.NONE : reopen(link);
     }
 
     Action retry(Link link) {
+        Action action = reopen(link);
+        retried = action == Action.REOPEN && link == Link.UNVERIFIED;
+        return action;
+    }
+
+    private Action reopen(Link link) {
         if (!waiting() || link == Link.OFFLINE) return Action.NONE;
         blocked = null;
         renewed = true;
@@ -61,7 +69,7 @@ final class PlayerRecovery {
             startPosition = position;
         } else if (now - startTime >= STABLE_MS && position - startPosition >= STABLE_MS / 2) {
             // The slowest supported speed is 0.5x. Buffering alone never earns a retry.
-            renewed = false;
+            renewed = retried = false;
         }
     }
 

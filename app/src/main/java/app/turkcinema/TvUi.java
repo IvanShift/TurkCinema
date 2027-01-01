@@ -195,20 +195,26 @@ final class TvUi {
             actions.add(action);
         }
 
+        /** Actions are not alternatives, so they carry no radio marks. */
         AlertDialog show(String title, int focused) {
-            return choose(title, labels, focused, index -> actions.get(index).accept(index));
+            AlertDialog dialog = new AlertDialog.Builder(host).setTitle(title)
+                    .setItems(labels.toArray(new String[0]), (d, index) -> actions.get(index).accept(index)).create();
+            return focus(dialog, focused);
         }
     }
 
-    AlertDialog choose(String title, List<String> labels, int position, IntConsumer selected) {
-        AlertDialog dialog = new AlertDialog.Builder(host).setTitle(title)
-                .setSingleChoiceItems(labels.toArray(new String[0]), position, (d, index) -> {
-                    d.dismiss();
-                    selected.accept(index);
-                }).create();
+    private static AlertDialog focus(AlertDialog dialog, int position) {
         dialog.show();
         dialog.getListView().requestFocus();
         dialog.getListView().setSelection(Math.max(0, position));
         return dialog;
+    }
+
+    AlertDialog choose(String title, List<String> labels, int position, IntConsumer selected) {
+        return focus(new AlertDialog.Builder(host).setTitle(title)
+                .setSingleChoiceItems(labels.toArray(new String[0]), position, (d, index) -> {
+                    d.dismiss();
+                    selected.accept(index);
+                }).create(), position);
     }
 }

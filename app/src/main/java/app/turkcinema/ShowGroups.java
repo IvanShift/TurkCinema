@@ -29,6 +29,7 @@ final class ShowGroups {
     }
 
     private boolean scoped;
+    private final Set<String> page = new HashSet<>();
 
     boolean catalogueCard(Show show) {
         Group group = byId.get(show.id());
@@ -39,12 +40,34 @@ final class ShowGroups {
         return build(visible, history, favorites, focused, null);
     }
 
+    /** Stories with new episodes. Each card opens the site that is furthest ahead, as counted on its badge. */
+    static ShowGroups arrivals(Library library) {
+        List<Show> favorites = library.favorites(), history = library.history(), saved = new ArrayList<>(favorites);
+        saved.addAll(history);
+        ShowGroups index = of(saved, history, favorites, null);
+        List<Show> stories = new ArrayList<>(index.cards);
+        index.cards.clear();
+        for (Show story : stories) {
+            Show lead = library.newest(index.variants(story));
+            index.byId.get(story.id()).preferred = lead;
+            if (lead != null) index.cards.add(lead);
+        }
+        return index;
+    }
+
+    /** The card that represents this show, or null for a story without new episodes in an arrivals index. */
+    Show lead(Show show) {
+        Group group = byId.get(show.id());
+        return group == null ? null : group.preferred;
+    }
+
     private static ShowGroups build(List<Show> visible, List<Show> history, List<Show> favorites,
                                     Show focused, List<Show> extras) {
         ShowGroups index = new ShowGroups();
         index.scoped = extras != null;
         Map<String, Show> unique = new LinkedHashMap<>();
         for (Show show : visible) unique.putIfAbsent(show.id(), show);
+        index.page.addAll(unique.keySet());
         if (extras != null) for (Show show : extras) unique.putIfAbsent(show.id(), show);
         Map<String, List<ShowIdentity>> titles = new LinkedHashMap<>();
         Map<String, String> originals = new HashMap<>();
@@ -130,7 +153,21 @@ final class ShowGroups {
         for (List<ShowIdentity> row : years.values()) combine(row);
     }
 
+    /** A second off-page listing of a site is ambiguous. It must not split cards already on this page. */
+    private List<ShowIdentity> withoutDuplicates(List<ShowIdentity> candidates) {
+        Map<String, Integer> counts = new HashMap<>();
+        for (ShowIdentity title : candidates) counts.merge(title.show.source, 1, Integer::sum);
+        List<ShowIdentity> kept = new ArrayList<>();
+        for (ShowIdentity title : candidates) {
+            if (page.contains(title.show.id()) || counts.get(title.show.source) == 1) kept.add(title);
+            else single(title.show);
+        }
+        return kept;
+    }
+
     private void combine(List<ShowIdentity> candidates) {
+        if (scoped) candidates = withoutDuplicates(candidates);
+        if (candidates.isEmpty()) return;
         Set<String> sites = new HashSet<>(), originals = new HashSet<>();
         List<Show> variants = new ArrayList<>();
         for (ShowIdentity title : candidates) {

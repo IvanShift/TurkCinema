@@ -12,7 +12,9 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
@@ -31,11 +33,12 @@ final class BackupData {
             "skipAds", "homeLayout", "posterLimit", "posterCache", "preload",
             "startQuality", "startTimeout", "playbackSpeed", "seekStep");
     private static final String FORMAT = "TurkCinema/1";
+    private static final String EPISODE_KEY = "[1-9][0-9]{0,3}:([1-9][0-9]{0,5}|1000000)";
 
     final Map<String,Object> settings = new HashMap<>();
     final Map<String,String> addresses = new LinkedHashMap<>();
     final Map<String,Map<String,Object>> stars = new LinkedHashMap<>(), history = new LinkedHashMap<>();
-    private int positions;
+    private int positions, skipped;
 
     static String read(InputStream stream) throws IOException {
         if (stream == null) throw new IOException();
@@ -48,30 +51,80 @@ final class BackupData {
         return StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(buffer.toByteArray())).toString();
     }
 
-    static String export(Map<String,?> prefs, Map<String,?> stars, Map<String,?> watch) throws JSONException {
+    /** One unreadable entry must not cost the viewer the whole backup. Report what could not be included. */
+    static final class Export {
+        final String text;
+        final int skipped;
+
+        private Export(String text, int skipped) {
+            this.text = text;
+            this.skipped = skipped;
+        }
+    }
+
+    private interface Check { void run() throws JSONException; }
+
+    private boolean accepts(Check check) {
+        int before = positions;
+        try {
+            check.run();
+            return true;
+        } catch (JSONException | RuntimeException invalid) {
+            positions = before;
+            skipped++;
+            return false;
+        }
+    }
+
+    static Export export(Map<String,?> prefs, Map<String,?> stars, Map<String,?> watch) throws JSONException {
+        BackupData draft = new BackupData();
         JSONObject settings = new JSONObject(), addresses = new JSONObject();
         for (String key : KEYS) {
             Object value = prefs.get(key);
             if (value == null) continue;
             if ("defaultPlayer".equals(key) && !"media3".equals(value) && !"web".equals(value)) continue;
-            settings.put(key, value instanceof Set<?> set ? new JSONArray(set) : value);
+            Object stored = value instanceof Set<?> set ? new JSONArray(set) : value;
+            if (draft.accepts(() -> preference(key, stored))) settings.put(key, stored);
         }
-        for (String site : Sources.sites().keySet()) addresses.put(site, prefs.get("address:" + site));
+        for (String site : Sources.sites().keySet()) {
+            if (prefs.get("address:" + site) instanceof String host && draft.accepts(() -> draft.address(site, host)))
+                addresses.put(site, host);
+        }
         String text = new JSONObject().put("format", FORMAT).put("settings", settings).put("addresses", addresses)
-                .put("favorites", rows(stars, false)).put("history", rows(watch, true)).toString();
+                .put("favorites", draft.rows(stars, false)).put("history", draft.rows(watch, true)).toString();
         parse(text); // Refuse an export that this version could not read back.
-        return text;
+        return new Export(text, draft.skipped);
     }
 
-    private static JSONArray rows(Map<String,?> data, boolean progress) throws JSONException {
-        JSONArray rows = new JSONArray();
+    private static String category(JSONObject stored) {
+        String value = stored.optString("category");
+        for (FavoriteLists.Group group : FavoriteLists.Group.values())
+            if (group != FavoriteLists.Group.ALL && group.name().equals(value)) return value;
+        return FavoriteLists.Group.DEFAULT.name();
+    }
+
+    private JSONArray rows(Map<String,?> data, boolean progress) throws JSONException {
         Map<String,JSONObject> positions = new HashMap<>();
-        for (Map.Entry<String,?> entry : data.entrySet()) {
-            if (!(entry.getValue() instanceof String text)) continue;
-            String id = entry.getKey();
+        if (progress) for (String key : data.keySet()) {
+            if (!key.startsWith(Library.POSITION)) continue;
+            int end = key.lastIndexOf(':', key.lastIndexOf(':') - 1);
+            if (end <= Library.POSITION.length() || !key.substring(end + 1).matches(EPISODE_KEY)) continue;
+            positions.computeIfAbsent(key.substring(Library.POSITION.length(), end), id -> new JSONObject())
+                    .put(key.substring(end + 1), data.get(key));
+        }
+        Map<String,Library.Record> records = new HashMap<>();
+        data.forEach((key, value) -> {
+            if (!(value instanceof String text)) return;
             Library.Record record = Library.Record.read(text);
-            if (record == null) continue;
-            require(rows.length() < MAX_TITLES);
+            if (record != null) records.put(key, record);
+            else skipped++;
+        });
+        // The newest entries take precedence when the library exceeds the portable limits.
+        List<String> order = new ArrayList<>(records.keySet());
+        order.sort(Comparator.comparingLong((String key) -> records.get(key).time).reversed());
+        JSONArray rows = new JSONArray();
+        for (String id : order) {
+            Library.Record record = records.get(id);
             Show show = record.show;
             JSONObject title = new JSONObject().put("source", show.source).put("url", StoredShow.clean(show.url))
                     .put("title", show.title).put("poster", StoredShow.poster(show)).put("year", show.year);
@@ -79,31 +132,23 @@ final class BackupData {
             if (!show.originalTitle.isEmpty()) title.put("originalTitle", show.originalTitle);
             JSONObject row = new JSONObject().put("show", title).put("time", record.time);
             if (progress) {
-                JSONObject values = new JSONObject();
-                positions.put(id, values);
+                JSONObject values = positions.getOrDefault(id, new JSONObject());
                 row.put("season", record.season).put("number", record.number).put("position", record.position)
                         .put("duration", Math.max(0, record.duration)).put("completed", record.completed)
                         .put("hasNext", record.hasNext).put("positions", values).put("played", data.get(Library.PLAYED + id));
                 if (record.hidden) row.put("hidden", true);
                 if (record.nextEpisode > 0) row.put("nextEpisode", record.nextEpisode);
             } else {
-                JSONObject stored = new JSONObject(text);
+                JSONObject stored = new JSONObject((String) data.get(id));
                 row.put(Library.EXCLUDED, stored.optJSONArray(Library.EXCLUDED));
-                row.put("category", stored.optString("category", "DEFAULT"))
+                row.put("category", category(stored))
                         .put("baseline", data.get(Library.BASELINE + id)).put("latest", data.get(Library.LATEST + id));
             }
-            rows.put(row);
-        }
-        int count = 0;
-        for (String key : data.keySet()) {
-            if (!progress || !key.startsWith(Library.POSITION)) continue;
-            int end = key.lastIndexOf(':', key.lastIndexOf(':') - 1);
-            if (end <= Library.POSITION.length()) continue;
-            JSONObject values = positions.get(key.substring(Library.POSITION.length(), end));
-            if (values != null) {
-                require(++count <= MAX_POSITIONS);
-                values.put(key.substring(end + 1), data.get(key));
-            }
+            // Validate a copy exactly as a later restore will.
+            if (accepts(() -> {
+                require(rows.length() < MAX_TITLES);
+                collect(new JSONObject(row.toString()), progress);
+            })) rows.put(row);
         }
         return rows;
     }
@@ -146,14 +191,21 @@ final class BackupData {
             else copy.settings.put(key, preference(key, value));
         }
         for (Iterator<String> it = addresses.keys(); it.hasNext();) {
-            String site = it.next(), host = string(addresses, site, 253);
-            require(Sources.sites().containsKey(site) && host.equals(Sources.normalizeAddress(host))
-                    && !Sources.sites().containsKey(host) && !copy.addresses.containsValue(host));
-            copy.addresses.put(site, host);
+            String site = it.next();
+            copy.address(site, string(addresses, site, 253));
         }
-        copy.collect(root.getJSONArray("favorites"), false);
-        copy.collect(root.getJSONArray("history"), true);
+        for (boolean progress : new boolean[]{false, true}) {
+            JSONArray rows = root.getJSONArray(progress ? "history" : "favorites");
+            require(rows.length() <= MAX_TITLES);
+            for (int i = 0; i < rows.length(); i++) copy.collect(rows.getJSONObject(i), progress);
+        }
         return copy;
+    }
+
+    private void address(String site, String host) {
+        require(Sources.sites().containsKey(site) && host.equals(Sources.normalizeAddress(host))
+                && !Sources.sites().containsKey(host) && !addresses.containsValue(host));
+        addresses.put(site, host);
     }
 
     private static Object preference(String key, Object value) throws JSONException {
@@ -200,71 +252,67 @@ final class BackupData {
         return n;
     }
 
-    private void collect(JSONArray rows, boolean progress) throws JSONException {
-        require(rows.length() <= MAX_TITLES);
+    private void collect(JSONObject row, boolean progress) throws JSONException {
         Map<String,Map<String,Object>> target = progress ? history : stars;
-        for (int i = 0; i < rows.length(); i++) {
-            JSONObject row = rows.getJSONObject(i);
-            JSONObject title = row.getJSONObject("show");
-            String site = string(title, "source", 253);
-            if (title.has("originalTitle")) string(title, "originalTitle", StoredShow.MAX_TITLE);
-            require(title.length() == (title.has("originalTitle") ? 6 : 5));
-            require(Sources.known(site));
-            require(StoredShow.allowed(string(title, "url", StoredShow.MAX_URL), site, false));
-            String poster = string(title, "poster", StoredShow.MAX_URL);
-            require(poster.isEmpty() || StoredShow.allowed(poster, site, true));
-            require(!string(title, "title", StoredShow.MAX_TITLE).trim().isEmpty());
-            string(title, "year", StoredShow.MAX_YEAR);
-            String id = Show.fromJson(title).id();
-            Map<String,Object> group = new HashMap<>();
-            require(target.put(id, group) == null);
-            number(row, "time", 0, 32503680000000L);
-            for (String key : progress ? new String[]{"played"} : new String[]{"baseline", "latest"}) {
-                if (!row.has(key)) continue;
-                long mark = number(row, key, 0, Long.MAX_VALUE);
-                require(mark == 0 || (mark >>> 32) > 0 && (mark >>> 32) <= 9999
-                        && (int) mark >= 1 && (int) mark <= 1000000);
-                group.put(key + ":" + id, mark);
-                row.remove(key);
-            }
-            if (progress) {
-                int fields = 9;
-                if (row.has("hidden")) {
-                    fields++;
-                    require(row.get("hidden") instanceof Boolean);
-                }
-                if (row.has("nextEpisode")) {
-                    fields++;
-                    require(Boolean.TRUE.equals(row.get("completed")) && Boolean.TRUE.equals(row.get("hasNext"))
-                            && number(row, "nextEpisode", 2, 1000000) == number(row, "number", 1, 999999) + 1);
-                }
-                require(row.length() == fields && row.get("completed") instanceof Boolean && row.get("hasNext") instanceof Boolean);
-                number(row, "season", 1, 9999);
-                number(row, "number", 1, 1000000);
-                number(row, "duration", 0, MAX_DURATION);
-                number(row, "position", 0, MAX_DURATION);
-                JSONObject saved = row.getJSONObject("positions");
-                for (Iterator<String> it = saved.keys(); it.hasNext();) {
-                    String key = it.next();
-                    require(++positions <= MAX_POSITIONS && key.matches("[1-9][0-9]{0,3}:([1-9][0-9]{0,5}|1000000)"));
-                    group.put(Library.POSITION + id + ":" + key, number(saved, key, -1, MAX_DURATION));
-                }
-                row.remove("positions");
-            } else {
-                if (row.has(Library.EXCLUDED)) {
-                    JSONArray skip = row.getJSONArray(Library.EXCLUDED);
-                    Set<String> unique = new HashSet<>();
-                    for (int n = 0; n < skip.length(); n++) {
-                        String source = (String) skip.get(n);
-                        require(!site.equals(source) && Sources.known(source) && unique.add(source));
-                    }
-                }
-                require(row.length() == (row.has(Library.EXCLUDED) ? 4 : 3)
-                        && FavoriteLists.Group.valueOf(string(row, "category", 16))
-                        != FavoriteLists.Group.ALL);
-            }
-            group.put(id, row.toString());
+        JSONObject title = row.getJSONObject("show");
+        String site = string(title, "source", 253);
+        if (title.has("originalTitle")) string(title, "originalTitle", StoredShow.MAX_TITLE);
+        require(title.length() == (title.has("originalTitle") ? 6 : 5));
+        require(Sources.known(site));
+        require(StoredShow.allowed(string(title, "url", StoredShow.MAX_URL), site, false));
+        String poster = string(title, "poster", StoredShow.MAX_URL);
+        require(poster.isEmpty() || StoredShow.allowed(poster, site, true));
+        require(!string(title, "title", StoredShow.MAX_TITLE).trim().isEmpty());
+        string(title, "year", StoredShow.MAX_YEAR);
+        String id = Show.fromJson(title).id();
+        Map<String,Object> group = new HashMap<>();
+        require(target.put(id, group) == null);
+        number(row, "time", 0, 32503680000000L);
+        for (String key : progress ? new String[]{"played"} : new String[]{"baseline", "latest"}) {
+            if (!row.has(key)) continue;
+            long mark = number(row, key, 0, Long.MAX_VALUE);
+            require(mark == 0 || (mark >>> 32) > 0 && (mark >>> 32) <= 9999
+                    && (int) mark >= 1 && (int) mark <= 1000000);
+            group.put(key + ":" + id, mark);
+            row.remove(key);
         }
+        if (progress) {
+            int fields = 9;
+            if (row.has("hidden")) {
+                fields++;
+                require(row.get("hidden") instanceof Boolean);
+            }
+            if (row.has("nextEpisode")) {
+                fields++;
+                require(Boolean.TRUE.equals(row.get("completed")) && Boolean.TRUE.equals(row.get("hasNext"))
+                        && number(row, "nextEpisode", 2, 1000000) == number(row, "number", 1, 999999) + 1);
+            }
+            require(row.length() == fields && row.get("completed") instanceof Boolean && row.get("hasNext") instanceof Boolean);
+            number(row, "season", 1, 9999);
+            number(row, "number", 1, 1000000);
+            number(row, "duration", 0, MAX_DURATION);
+            number(row, "position", 0, MAX_DURATION);
+            JSONObject saved = row.getJSONObject("positions");
+            for (Iterator<String> it = saved.keys(); it.hasNext();) {
+                String key = it.next();
+                require(++positions <= MAX_POSITIONS && key.matches(EPISODE_KEY));
+                group.put(Library.POSITION + id + ":" + key, number(saved, key, -1, MAX_DURATION));
+            }
+            row.remove("positions");
+        } else {
+            if (row.has(Library.EXCLUDED)) {
+                JSONArray skip = row.getJSONArray(Library.EXCLUDED);
+                Set<String> unique = new HashSet<>();
+                for (int n = 0; n < skip.length(); n++) {
+                    String source = (String) skip.get(n);
+                    require(!site.equals(source) && Sources.known(source) && unique.add(source));
+                }
+            }
+            require(row.length() == (row.has(Library.EXCLUDED) ? 4 : 3)
+                    && FavoriteLists.Group.valueOf(string(row, "category", 16))
+                    != FavoriteLists.Group.ALL);
+        }
+        group.put(id, row.toString());
     }
 
     /** A local show wins as one unit, including all child positions and notification state. */

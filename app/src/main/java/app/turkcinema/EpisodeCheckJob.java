@@ -10,7 +10,6 @@ import android.content.Context;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
-import app.turkcinema.Models.Episode;
 import app.turkcinema.Models.Show;
 
 /** A cancellable periodic scan. JobScheduler owns power and connectivity constraints. */
@@ -45,21 +44,23 @@ public final class EpisodeCheckJob extends JobService {
         CinemaApp app = (CinemaApp) getApplication();
         EpisodeAlerts prefs = new EpisodeAlerts(this);
         int interval = prefs.minutes();
-        if (interval == 0 || app.updateSchedule.foreground() || !EpisodeNotifications.allowed(this)) return false;
+        if (interval == 0 || app.updateSchedule.foreground()
+                || !EpisodeNotifications.allowed(this) && !PlayNext.supported(this)) return false;
         Library library = new Library(this);
         List<Show> favorites = library.favorites();
         if (favorites.isEmpty()) return false;
-        ShowGroups groups = ShowGroups.of(favorites, library.history(), favorites, null);
+        ShowGroups groups = ShowGroups.arrivals(library);
         checks = new FavoriteChecks(app, library, this::finishIfIdle,
                 show -> !app.updateSchedule.foreground() && prefs.minutes() == interval && prefs.include(show),
+                prefs::visited,
                 show -> {
-                    Episode release = library.newEpisode(show);
-                    if (prefs.shouldNotify(show, release, groups)
-                            && EpisodeNotifications.post(this, show, release, groups)) prefs.sent(show, release);
+                    NewEpisodes release = library.newEpisodes(show, groups.variants(show));
+                    if (prefs.shouldNotify(show, release, groups) && EpisodeNotifications.post(this, show, release,
+                            groups, app.posters.icon(show))) prefs.sent(show, release);
                 });
         // No results can arrive synchronously. Empty queues return false without calling jobFinished.
         checks.resume();
-        checks.refresh();
+        checks.enqueue(prefs.rotate(favorites));
         if (!checks.busy()) {
             checks = null;
             return false;
@@ -73,13 +74,15 @@ public final class EpisodeCheckJob extends JobService {
         JobParameters finished = running;
         running = null;
         checks = null;
-        jobFinished(finished, false);
+        // Android can end the process as soon as the job is reported as finished.
+        PlayNext.sync((CinemaApp) getApplication(), () -> jobFinished(finished, false));
     }
 
     @Override public boolean onStopJob(JobParameters params) {
         if (checks != null) checks.clear();
         checks = null;
         running = null;
+        PlayNext.sync((CinemaApp) getApplication());
         // A periodic job remains scheduled. Avoid an immediate retry on a metered device.
         return false;
     }

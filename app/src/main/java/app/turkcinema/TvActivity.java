@@ -38,6 +38,8 @@ abstract class TvActivity extends Activity {
     @Override protected void onStop() {
         app.updateSchedule.stopped(isChangingConfigurations());
         super.onStop();
+        // Watching, unstarring or muting a show here can outdate its card on the TV home screen.
+        PlayNext.sync(app);
     }
 
     protected void onInputModeChanged() {}

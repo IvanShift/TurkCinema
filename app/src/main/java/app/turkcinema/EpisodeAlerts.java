@@ -2,15 +2,15 @@ package app.turkcinema;
 
 import android.content.Context;
 import android.content.SharedPreferences;
-import app.turkcinema.Models.Episode;
 import app.turkcinema.Models.Show;
+import java.util.ArrayList;
 import java.util.List;
 
 /** Device-only opt-in. Foreground badges and watch progress are independent from system alerts. */
 final class EpisodeAlerts {
     static final List<Integer> OPTIONS = RefreshSchedule.intervals(12 * 60, 24 * 60);
-    private static final String INTERVAL = "minutes", MUTED = "mute:", SENT = "sent:";
-    private final SharedPreferences store;
+    private static final String INTERVAL = "minutes", MUTED = "mute:", SENT = "sent:", CHECKED = "checked";
+    final SharedPreferences store;
 
     EpisodeAlerts(Context context) {
         this(context.getSharedPreferences("episodeAlerts", Context.MODE_PRIVATE));
@@ -55,18 +55,33 @@ final class EpisodeAlerts {
         if (!saved.isEmpty() && !added.isEmpty()) mute(added, allMuted(saved));
     }
 
-    boolean shouldNotify(Show show, Episode release, ShowGroups groups) {
-        if (!include(show) || release == null || !release.confirmed()) return false;
-        long order = Library.order(release.season, release.number);
+    boolean shouldNotify(Show show, NewEpisodes release, ShowGroups groups) {
+        if (!include(show) || release == null) return false;
+        long order = release.order();
         // Grouping is only for matching alerts. Never copy watch positions across providers.
         for (Show item : groups.variants(show)) {
             long sent = store.getLong(SENT + item.id(), 0);
-            if (sent == order || item.id().equals(show.id()) && sent > order) return false;
+            // A slower site reaches the same season later. Another season can be numbered differently there.
+            if (sent >= order && (item.id().equals(show.id()) || (int) (sent >>> 32) == release.season)) return false;
         }
         return true;
     }
 
-    void sent(Show show, Episode release) {
-        store.edit().putLong(SENT + show.id(), Library.order(release.season, release.number)).apply();
+    void sent(Show show, NewEpisodes release) {
+        store.edit().putLong(SENT + show.id(), release.order()).apply();
     }
+
+    /** Android can stop a long scan. Continue after the last visited show instead of restarting the list. */
+    List<Show> rotate(List<Show> favorites) {
+        String last = store.getString(CHECKED, "");
+        for (int i = 0; i < favorites.size(); i++) {
+            if (!favorites.get(i).id().equals(last)) continue;
+            List<Show> order = new ArrayList<>(favorites.subList(i + 1, favorites.size()));
+            order.addAll(favorites.subList(0, i + 1));
+            return order;
+        }
+        return favorites;
+    }
+
+    void visited(Show show) { store.edit().putString(CHECKED, show.id()).apply(); }
 }

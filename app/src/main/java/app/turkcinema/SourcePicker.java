@@ -67,7 +67,7 @@ final class SourcePicker {
             dialog.dismiss();
             apply.accept(new LinkedHashSet<>(draft));
         });
-        confirm.setTextSize(17);
+        confirm.setTextSize(ui.font(17));
         confirm.setMinHeight(ui.dp(46));
         ui.gap(card, 14);
         card.addView(confirm);
@@ -123,7 +123,7 @@ final class SourcePicker {
         TvUi ui = host.ui;
         CheckBox item = new CheckBox(host);
         item.setText(name);
-        item.setTextSize(17);
+        item.setTextSize(ui.font(17));
         item.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
         item.setPadding(ui.dp(10), 0, ui.dp(12), 0);
         item.setFocusable(true);

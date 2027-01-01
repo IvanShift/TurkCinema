@@ -125,7 +125,8 @@ final class Feed {
         if (catalogOwner != app.sources) return Collections::emptyList;
         checkCache();
         List<Show> extra = new ArrayList<>(opened.values());
-        if (!query().isEmpty()) extra.addAll(catalog);
+        // Favorites and History have no page of their own, but still need the last home catalogue.
+        if (page.isEmpty() || !query().isEmpty()) extra.addAll(catalog);
         for (List<Show> site : remembered.values()) extra.addAll(site);
         SiteLinks snapshot = links;
         return () -> {

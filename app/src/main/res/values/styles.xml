@@ -8,6 +8,11 @@
         <item name="android:colorBackground">#0D1017</item>
         <item name="android:navigationBarColor">#0D1017</item>
         <item name="android:windowActionModeOverlay">true</item>
+        <!-- Menus and dialogs use the same panel color and corners as the rest of the screen. -->
+        <item name="android:colorBackgroundFloating">#1B2230</item>
+        <item name="android:dialogCornerRadius">14dp</item>
+        <!-- The focused row of a menu must be visible from across the room. -->
+        <item name="android:colorControlHighlight">#8C6CF0C2</item>
     </style>
     <string name="app_name" translatable="false">Turk Cinema</string>
 </resources>

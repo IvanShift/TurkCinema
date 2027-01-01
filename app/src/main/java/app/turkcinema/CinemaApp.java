@@ -6,6 +6,7 @@ import android.content.pm.PackageManager;
 import android.os.Handler;
 import android.os.Looper;
 import app.turkcinema.sources.Sources;
+import app.turkcinema.updates.ApkInstaller;
 import app.turkcinema.updates.ReleaseClient;
 import java.io.File;
 import java.io.IOException;
@@ -59,6 +60,7 @@ public final class CinemaApp extends Application {
         Library library = new Library(this);
         applyPerformance(library.performance());
         configureNetwork(library.proxy());
+        io.execute(() -> ApkInstaller.cleanUp(ApkInstaller.directory(this), System.currentTimeMillis()));
     }
 
     private void configureNetwork(ProxySettings settings) {
@@ -86,14 +88,7 @@ public final class CinemaApp extends Application {
     /** Test the draft without changing the active route or fetching an APK. */
     Future<?> checkProxy(ProxySettings selected, Consumer<Boolean> result) {
         return io.submit(() -> {
-            boolean ok;
-            try {
-                new ReleaseClient(ProxyClient.apply(base, selected)).latest(BuildConfig.VERSION_NAME);
-                ok = true;
-            } catch (IOException | RuntimeException unavailable) {
-                ok = false;
-            }
-            boolean success = ok;
+            boolean success = new ReleaseClient(ProxyClient.apply(base, selected)).reachable();
             if (!Thread.currentThread().isInterrupted()) main.post(() -> result.accept(success));
         });
     }

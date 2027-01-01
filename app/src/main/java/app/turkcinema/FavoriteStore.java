@@ -121,6 +121,7 @@ final class FavoriteStore {
     }
 
     long latest(Show show) { return stars.getLong(LATEST + Library.key(stars, show), 0); }
+    long baseline(Show show) { return stars.getLong(BASELINE + Library.key(stars, show), 0); }
 
     /** Consult pre-0.6 watch records only when creating the first baseline. */
     boolean observe(Details details, long seen, LongSupplier legacyPlayed) {

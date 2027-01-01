@@ -37,7 +37,7 @@ final class SourceProbe {
     synchronized void cancel() {
         cancelled = true;
         Call call = active;
-        if (call != null) call.cancel();
+        if (call != null) Calls.cancel(call);
     }
 
     synchronized HealthReport timeout() {

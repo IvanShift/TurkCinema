@@ -23,6 +23,7 @@ import java.nio.file.LinkOption;
 import java.util.HashSet;
 import java.util.Locale;
 import java.util.Set;
+import java.util.concurrent.TimeUnit;
 
 /** The OS owns permission changes, update confirmation and final package verification. */
 public final class ApkInstaller {
@@ -44,6 +45,13 @@ public final class ApkInstaller {
 
     public static File directory(Context context) {
         return new File(context.getCacheDir(), "updates");
+    }
+
+    /** Installed or abandoned downloads are no longer needed. Android's installer may still read a recent one. */
+    public static void cleanUp(File directory, long now) {
+        File[] files = directory.listFiles((dir, name) -> name.endsWith(".apk") || name.endsWith(".part"));
+        for (File file : files == null ? new File[0] : files)
+            if (now - file.lastModified() > TimeUnit.DAYS.toMillis(1)) file.delete();
     }
 
     static boolean directApk(File root, File apk) {

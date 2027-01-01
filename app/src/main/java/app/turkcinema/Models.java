@@ -147,6 +147,7 @@ public final class Models {
             return new Episode(1, 1, "", url, streams, false);
         }
 
+        public boolean standalone() { return !numbered; }
         public boolean confirmed() { return numbered && !PROVISIONAL.equals(label) && season > 0 && number > 0; }
 
         private JSONObject toJson() throws JSONException {

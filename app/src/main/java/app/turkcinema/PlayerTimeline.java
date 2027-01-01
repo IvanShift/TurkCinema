@@ -36,6 +36,9 @@ final class PlayerTimeline {
         return nativePlayer && confirmed && !playing ? 2_000 : 500;
     }
 
+    /** During a mid-roll the clock belongs to the episode, but the picture belongs to the ad. */
+    boolean seekable() { return confirmed && !completed && !inAd(); }
+
     void play(boolean active) { playing = active; }
     void seek(long target) { position = target; }
     void saved(long now) { savedAt = now; }

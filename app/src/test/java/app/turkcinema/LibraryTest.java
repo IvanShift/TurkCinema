@@ -49,12 +49,32 @@ public class LibraryTest {
     }
 
     private void assertPending(int season, int number) {
-        Episode pending = library.newEpisode(show);
+        NewEpisodes pending = library.newEpisodes(show);
         assertNotNull(pending);
         assertEquals(season, pending.season);
-        assertEquals(number, pending.number);
-        assertEquals("", pending.url);
-        assertTrue(pending.streams.isEmpty());
+        assertEquals(number, pending.last);
+    }
+
+    @Test public void anUnnumberedFallbackPlayerCannotReplaceTheSavedEpisode() {
+        Episode fallback = Episode.standalone(show.url, Collections.emptyList());
+        library.saveProgress(show, fallback, 10000, 100000, false, false);
+        library.saveProgress(show, fallback, 20000, 100000, false, false);
+        assertEquals(20000, library.last(show).position);
+        library.saveProgress(show, third, 45000, 100000, false, true);
+        library.saveProgress(show, fallback, 30000, 100000, false, false);
+        assertEquals(3, library.last(show).number);
+        assertEquals(45000, library.last(show).position);
+        assertEquals(20000, library.position(show, first));
+    }
+
+    @Test public void markingEpisodesDoesNotBringAHiddenShowBack() {
+        library.saveProgress(show, first, 45000, 100000, false, true);
+        library.hideContinuing(Collections.singletonList(show));
+        library.markWatched(new Details(show, Arrays.asList(first, second)), first, false);
+        assertTrue(library.watched(show, first));
+        assertTrue(library.continuing().isEmpty());
+        library.saveProgress(show, second, 5000, 100000, false, false);
+        assertEquals(1, library.continuing().size());
     }
 
     @Test public void legacyWwwFavoritesAndProgressMatchFreshCatalogueLinks() throws Exception {
@@ -73,10 +93,10 @@ public class LibraryTest {
         assertEquals(15000, library.last(old).position);
         assertFalse(library.observe(new Details(fresh, Arrays.asList(first))));
         assertTrue(library.observe(new Details(fresh, Arrays.asList(first, second))));
-        assertEquals(2, library.newEpisode(old).number);
+        assertEquals(2, library.newEpisodes(old).last);
         library.removeHistory(fresh);
         assertTrue(progress.getAll().isEmpty());
-        assertEquals(2, library.newEpisode(old).number);
+        assertEquals(2, library.newEpisodes(old).last);
         library.toggle(fresh);
         assertTrue(library.favorites().isEmpty());
     }
@@ -102,7 +122,7 @@ public class LibraryTest {
         assertEquals(0, reopened.position(show, first));
         assertEquals(0, reopened.position(show, second));
         assertTrue(reopened.favorite(show));
-        assertNull(reopened.newEpisode(show));
+        assertNull(reopened.newEpisodes(show));
         assertFalse(observe(second));
         assertTrue(observe(third));
         assertPending(1, 3);
@@ -211,7 +231,7 @@ public class LibraryTest {
         assertFalse(observe(Episode.standalone(show.url, Collections.emptyList())));
         assertFalse(observe(tentative, episode(0, 5), episode(1, 0)));
         assertFalse(observe(second, first, tentative));
-        assertNull(library.newEpisode(show));
+        assertNull(library.newEpisodes(show));
         assertTrue(observe(third, first, tentative, third));
         assertPending(1, 3);
     }
@@ -241,9 +261,9 @@ public class LibraryTest {
         library.saveProgress(show, third, 0, 60000, false, false);
         assertPending(1, 3);
         library.saveProgress(show, third, 1, 60000, false, false);
-        assertNull(library.newEpisode(show));
+        assertNull(library.newEpisodes(show));
         assertFalse(observe(third));
-        assertNull(library.newEpisode(show));
+        assertNull(library.newEpisodes(show));
     }
 
     @Test public void playbackAheadOfRefreshSurvivesARewatchAndRestart() {
@@ -251,14 +271,14 @@ public class LibraryTest {
         observe(first);
         assertTrue(observe(second));
         library.saveProgress(show, episode(2, 1), 0, 60000, true, false);
-        assertNull(library.newEpisode(show));
+        assertNull(library.newEpisodes(show));
         library.saveProgress(show, first, 700, 60000, false, true);
         assertFalse(observe(third));
         assertFalse(observe(episode(2, 1)));
         assertTrue(observe(episode(2, 2)));
         Library reopened = new Library(settings, progress, stars);
-        assertEquals(2, reopened.newEpisode(show).season);
-        assertEquals(2, reopened.newEpisode(show).number);
+        assertEquals(2, reopened.newEpisodes(show).season);
+        assertEquals(2, reopened.newEpisodes(show).last);
         assertEquals(1, reopened.last(show).season);
         assertEquals(700, reopened.position(show, first));
         assertEquals(1, reopened.favorites().size());
@@ -270,13 +290,13 @@ public class LibraryTest {
         observe(first);
         assertTrue(observe(second));
         library.toggle(show);
-        assertNull(library.newEpisode(show));
+        assertNull(library.newEpisodes(show));
         assertFalse(observe(third));
         assertTrue(library.favorites().isEmpty());
         library.toggle(show);
-        assertNull(library.newEpisode(show));
+        assertNull(library.newEpisodes(show));
         assertFalse(observe(third));
-        assertNull(library.newEpisode(show));
+        assertNull(library.newEpisodes(show));
         assertTrue(observe(episode(1, 4)));
     }
 
@@ -289,7 +309,7 @@ public class LibraryTest {
         assertTrue(library.observe(new Details(moved, Collections.singletonList(second))));
         assertPending(1, 2);
         library.saveProgress(other, second, 5000, 60000, false, false);
-        assertNull(library.newEpisode(other));
+        assertNull(library.newEpisodes(other));
         assertPending(1, 2);
     }
 
@@ -300,7 +320,7 @@ public class LibraryTest {
         progress.edit().putString(show.id(), old.toString()).apply();
         assertFalse(observe(first));
         assertFalse(observe(second, third));
-        assertNull(library.newEpisode(show));
+        assertNull(library.newEpisodes(show));
         assertEquals(2500, library.last(show).position);
         assertTrue(observe(episode(1, 4)));
     }
@@ -338,8 +358,8 @@ public class LibraryTest {
     }
 
     @Test public void favoritesAreOrderedWithoutChangingTheUnderlyingLibrary() throws Exception {
-        Show a = new Show(show.source, show.url, "A", "", "", "2001", "");
-        Show b = new Show(show.source, "https://one.test/43-b.html", "B", "", "", "2023–2024", "");
+        Show a = new Show("turserial.ru", "https://turserial.ru/42-a.html", "A", "", "", "2001", "");
+        Show b = new Show("turserial.ru", "https://turserial.ru/43-b.html", "B", "", "", "2023–2024", "");
         stars.edit().putString(a.id(), new JSONObject().put("show", a.toJson()).put("time", 2).toString())
                 .putString(b.id(), new JSONObject().put("show", b.toJson()).put("time", 1).toString()).apply();
         library.saveProgress(b, first, 40000, 50000, false, false);
@@ -371,7 +391,7 @@ public class LibraryTest {
         library.markWatched(data, tentative, false);
         assertPending(2, 1);
         library.markWatched(data, nextSeason, false);
-        assertNull(library.newEpisode(show));
+        assertNull(library.newEpisodes(show));
         library.removeHistory(show);
         assertFalse(library.watched(show, first));
     }
@@ -394,11 +414,11 @@ public class LibraryTest {
                     switch (method.getName()) {
                         case "contains": return values.containsKey(args[0]);
                         case "getAll": return new HashMap<>(values);
-                        case "getLong": case "getString": case "getBoolean":
+                        case "getLong": case "getString": case "getBoolean": case "getStringSet":
                             return values.getOrDefault(args[0], args[1]);
                         case "edit": return proxy;
                         case "remove": edits.put((String) args[0], null); return proxy;
-                        case "putLong": case "putString": case "putBoolean":
+                        case "putLong": case "putString": case "putBoolean": case "putStringSet":
                             edits.put((String) args[0], args[1]); return proxy;
                         case "apply":
                             edits.forEach((key, value) -> {

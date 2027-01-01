@@ -312,6 +312,11 @@ final class PlayerControls extends LinearLayout {
     void dismiss() {
         removeCallbacks(hide);
         scrub.cancel();
+        if (menu) {
+            // A hidden menu would still swallow the first Back and the arrow keys.
+            menu = false;
+            render();
+        }
         setVisibility(GONE);
         host.updateTouch();
     }

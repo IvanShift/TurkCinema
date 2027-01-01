@@ -7,4 +7,9 @@
     <string name="refresh_minutes">%1$d мин</string>
     <string name="refresh_hours">%1$d ч</string>
     <string name="checking_favorites">Проверяем серии…</string>
+    <string name="episode_badge_count">Новые серии · %1$d</string>
+    <string name="episode_badge_short">Новых · %1$d</string>
+    <string name="episode_range">%1$d сезон  ·  серии %2$d–%3$d</string>
+    <string name="short_range">Сез. %1$d · Сер. %2$d–%3$d</string>
+    <string name="tab_count">%1$s · %2$d</string>
 </resources>

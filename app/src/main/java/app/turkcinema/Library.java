@@ -96,10 +96,43 @@ final class Library extends LibrarySettings {
         return stars.observe(details, progress.getLong(PLAYED + history, 0), () -> played(history));
     }
 
-    Episode newEpisode(Show show) {
-        long latest = stars.latest(show);
-        if (latest == 0 || latest <= progress.getLong(PLAYED + key(progress, show), 0)) return null;
-        return new Episode((int) (latest >>> 32), (int) latest, "", "", Collections.emptyList());
+    /** Everything after the starting point of a favorite and the furthest episode watched on this site. */
+    NewEpisodes newEpisodes(Show show) { return newEpisodes(show, Collections.emptyList()); }
+
+    /**
+     * Matching sites share the earliest starting point and the furthest watched episode, so that each of them
+     * names the same range. A site that numbers its seasons differently cannot be compared.
+     */
+    NewEpisodes newEpisodes(Show show, List<Show> variants) {
+        long latest = stars.latest(show), start = stars.baseline(show);
+        long played = progress.getLong(PLAYED + key(progress, show), 0);
+        for (Show variant : variants) {
+            long from = stars.baseline(variant), watched = progress.getLong(PLAYED + key(progress, variant), 0);
+            if (from >>> 32 == latest >>> 32) start = Math.min(start, from);
+            if (watched >>> 32 == latest >>> 32) played = Math.max(played, watched);
+        }
+        return NewEpisodes.between(Math.max(start, played), latest);
+    }
+
+    /** Sites list the same episodes. Count them on the one that is furthest ahead instead of adding them up. */
+    Show newest(List<Show> variants) {
+        Set<String> enabled = enabledSources().keySet();
+        Show lead = null;
+        NewEpisodes best = null;
+        long watched = 0;
+        for (Show show : variants) {
+            NewEpisodes fresh = enabled.contains(show.source) ? newEpisodes(show, variants) : null;
+            if (fresh == null || best != null && fresh.order() < best.order()) continue;
+            Record last = last(show);
+            long time = last == null ? 0 : last.time;
+            // Of equally complete sites, stay with the one used last.
+            if (best == null || fresh.order() > best.order() || time > watched) {
+                lead = show;
+                best = fresh;
+                watched = time;
+            }
+        }
+        return lead;
     }
 
     private static boolean started(long position, boolean completed) {
@@ -131,7 +164,13 @@ final class Library extends LibrarySettings {
     void removeHistory(Show show) {
         String id = key(progress, show);
         if (!progress.contains(id)) return;
-        stars.acknowledge(show, played(id));
+        long seen = played(id);
+        stars.acknowledge(show, seen);
+        // The erased record also settled the same season on matching sites.
+        for (Show variant : ShowGroups.arrivals(this).variants(show)) {
+            long reached = Math.max(stars.baseline(variant), stars.latest(variant));
+            if (reached >>> 32 == seen >>> 32) stars.acknowledge(variant, seen);
+        }
         SharedPreferences.Editor edit = progress.edit().remove(id).remove(PLAYED + id);
         String prefix = positionPrefix(id);
         for (String name : progress.getAll().keySet()) {
@@ -157,32 +196,37 @@ final class Library extends LibrarySettings {
 
     void saveProgress(Details details, int index, long position, long duration, boolean completed) {
         Episode episode = details.episodes.get(index);
-        if (completed) saveCompleted(details, episode, duration, progress.edit());
+        if (completed) saveCompleted(details, episode, duration, false, progress.edit());
         else saveProgress(details.show, episode, position, duration, false, details.nextIndex(index) >= 0);
     }
 
     /** The old hasNext flag also includes gaps and unverified pages. Only name an exact successor. */
-    private void saveCompleted(Details details, Episode episode, long duration, SharedPreferences.Editor edit) {
+    private void saveCompleted(Details details, Episode episode, long duration, boolean hidden,
+                               SharedPreferences.Editor edit) {
         int next = DetailSelection.shortcut(details, details.show.id(), episode.season, episode.number, true, 0);
         boolean more = details.resumeIndex(episode.season, episode.number, true) >= 0;
         saveProgress(details.show, episode, 0, duration, true, more,
-                next >= 0 ? details.episodes.get(next).number : 0, edit);
+                next >= 0 ? details.episodes.get(next).number : 0, hidden, edit);
     }
 
     void saveProgress(Show show, Episode episode, long positionMs, long durationMs,
                       boolean completed, boolean hasNext) {
-        saveProgress(show, episode, positionMs, durationMs, completed, hasNext, 0, progress.edit());
+        saveProgress(show, episode, positionMs, durationMs, completed, hasNext, 0, false, progress.edit());
     }
 
     private void saveProgress(Show show, Episode episode, long positionMs, long durationMs,
-                              boolean completed, boolean hasNext, int nextEpisode, SharedPreferences.Editor edit) {
+                              boolean completed, boolean hasNext, int nextEpisode, boolean hidden,
+                              SharedPreferences.Editor edit) {
+        String id = key(progress, show);
+        // A site's fallback player carries no episode number. Keep the numbered bookmark instead.
+        if (episode.standalone() && played(id) > order(episode.season, episode.number)) return;
         try {
             long position = completed ? 0 : PlayerRules.resume(positionMs, durationMs);
             JSONObject value = entry(show).put("season", episode.season).put("number", episode.number)
                     .put("position", position).put("duration", durationMs).put("completed", completed)
                     .put("hasNext", hasNext);
             if (nextEpisode > 0) value.put("nextEpisode", nextEpisode);
-            String id = key(progress, show);
+            if (hidden) value.put("hidden", true);
             long highest = played(id);
             if (started(positionMs, completed) && episode.confirmed())
                 highest = Math.max(highest, order(episode.season, episode.number));
@@ -219,7 +263,8 @@ final class Library extends LibrarySettings {
             edit.putLong(PLAYED + id, Math.max(played(id), highest)).apply();
             return;
         }
-        saveCompleted(details, lastMarked, 0, edit);
+        // Only playback returns a hidden show to the Continue shelf.
+        saveCompleted(details, lastMarked, 0, last != null && last.hidden, edit);
     }
 
     static final class Record {

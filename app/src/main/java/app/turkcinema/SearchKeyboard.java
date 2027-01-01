@@ -74,7 +74,7 @@ final class SearchKeyboard {
         boolean touch = activity instanceof TvActivity && ((TvActivity) activity).touchMode();
         query.setFocusable(touch);
         query.setCursorVisible(touch);
-        query.setTextSize(20);
+        query.setTextSize(ui.font(20));
         query.setHint(hint);
         query.setHintTextColor(TvUi.MUTED);
         query.setTextColor(TvUi.TEXT);
@@ -160,7 +160,7 @@ final class SearchKeyboard {
         if (row.getChildCount() == 0) row.setGravity(Gravity.TOP | Gravity.START);
         else ui.gap(row, 7);
         TextView key = ui.button(label, action);
-        key.setTextSize(17);
+        key.setTextSize(ui.font(17));
         key.setPadding(0, 0, 0, 0);
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, keyHeight, 1);
         params.topMargin = keyGap;

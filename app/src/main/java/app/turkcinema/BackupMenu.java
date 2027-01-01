@@ -42,8 +42,16 @@ final class BackupMenu {
         menu.add(host.getString(R.string.backup_export), i -> new AlertDialog.Builder(host)
                 .setTitle(R.string.backup_export).setMessage(R.string.backup_private)
                 .setNegativeButton(R.string.input_cancel, null)
-                .setPositiveButton(R.string.backup_pick, (d, which) -> pick(CREATE)).show());
-        menu.add(host.getString(R.string.backup_import), i -> pick(OPEN));
+                .setNeutralButton(R.string.backup_folder, (d, which) -> localPicker(true))
+                .setPositiveButton(R.string.backup_pick, (d, which) -> pick(CREATE)).show()
+                .getButton(AlertDialog.BUTTON_POSITIVE).requestFocus());
+        menu.add(host.getString(R.string.backup_import), i -> {
+            // Some TVs answer a picker request with a stub that closes at once. Always offer both ways.
+            TvUi.Menu sources = host.ui.new Menu();
+            sources.add(host.getString(R.string.backup_pick), choice -> pick(OPEN));
+            sources.add(host.getString(R.string.backup_folder), choice -> localPicker(false));
+            sources.show(host.getString(R.string.backup_import), 0);
+        });
         menu.show(host.getString(R.string.backup_title), 0);
     }
 
@@ -103,21 +111,25 @@ final class BackupMenu {
     private void process(Uri uri, File local, boolean create) {
         AlertDialog busy = new AlertDialog.Builder(host).setMessage(R.string.backup_busy).show();
         Future<?> job = host.app.io.submit(() -> {
+            File created = null;
             try {
                 if (create) {
-                    String text = BackupData.export(prefs.getAll(), stars.getAll(), history.getAll());
+                    BackupData.Export copy = BackupData.export(prefs.getAll(), stars.getAll(), history.getAll());
                     if (Thread.currentThread().isInterrupted()) return;
-                    File saved = local == null ? null : BackupFolder.create(local, System.currentTimeMillis());
+                    File saved = created = local == null ? null : BackupFolder.create(local, System.currentTimeMillis());
                     try (OutputStream output = saved == null ? host.getContentResolver().openOutputStream(uri, "wt")
                             : Files.newOutputStream(saved.toPath(), LinkOption.NOFOLLOW_LINKS,
                                     java.nio.file.StandardOpenOption.WRITE)) {
                         if (output == null) throw new IOException();
-                        output.write(text.getBytes(StandardCharsets.UTF_8));
+                        output.write(copy.text.getBytes(StandardCharsets.UTF_8));
                     }
+                    String missed = copy.skipped == 0 ? "" : host.getString(R.string.backup_skipped, copy.skipped);
                     done(busy, () -> {
-                        if (saved == null) toast(R.string.backup_saved);
+                        if (saved == null && missed.isEmpty()) toast(R.string.backup_saved);
                         else new AlertDialog.Builder(host).setTitle(R.string.backup_saved)
-                                .setMessage(saved.getPath()).setPositiveButton(android.R.string.ok, null).show();
+                                .setMessage(saved == null ? missed : missed.isEmpty() ? saved.getPath()
+                                        : saved.getPath() + "\n\n" + missed)
+                                .setPositiveButton(android.R.string.ok, null).show();
                     });
                 } else {
                     BackupData copy;
@@ -130,6 +142,8 @@ final class BackupMenu {
                     done(busy, () -> preview(copy, newStars, newHistory));
                 }
             } catch (Exception invalid) {
+                // Do not leave a truncated copy in the list of files to restore.
+                if (created != null) created.delete();
                 done(busy, () -> toast(create ? R.string.backup_failed : R.string.backup_invalid));
             }
         });

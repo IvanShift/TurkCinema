@@ -24,6 +24,7 @@ class DleSite implements SourceAdapter {
     private static final Pattern SUFFIX = Pattern.compile(
             "(?iu)\\s*(?:\\[\\d+\\s*[-–—]\\s*\\d+\\s*сер[^]]*]|\\d+ сезон \\d+ серия(?: на русском)?)\\s*$");
 
+    private static final int MAX_LABEL = 512;
     private final SiteAddress address;
 
     DleSite(SiteAddress address) {
@@ -69,8 +70,11 @@ class DleSite implements SourceAdapter {
             Element card = link.closest(".short-item, .poster, .th-item, a.th-in, article, .shortstory, .carousel_news");
             if (card == null) card = link.parent() != null ? link.parent().parent() : null;
             if (card == null) card = link;
-            String title = SUFFIX.matcher(first(text(link, ".th-title, .poster__title"),
-                    link.text(), link.attr("title"), attr(card, "img", "alt"))).replaceFirst("").trim();
+            String label = first(text(link, ".th-title, .poster__title"),
+                    link.text(), link.attr("title"), attr(card, "img", "alt"));
+            // The suffix pattern takes quadratic time on a long run of digits or spaces.
+            if (label.length() > MAX_LABEL) label = label.substring(0, MAX_LABEL);
+            String title = SUFFIX.matcher(label).replaceFirst("").trim();
             if (title.isEmpty()) continue;
             String href = address.storePage(url);
             result.putIfAbsent(href, new Show(address.source, href, title, poster(card),

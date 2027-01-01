@@ -1,0 +1,159 @@
+package app.turkcinema;
+
+import android.content.ContentResolver;
+import android.content.ContentUris;
+import android.content.ContentValues;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.media.tv.TvContract.WatchNextPrograms;
+import android.net.Uri;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+import app.turkcinema.Models.Show;
+
+/** Mirror new episodes into the TV home screen. Android TV keeps ordinary app notifications out of sight. */
+final class PlayNext {
+    private static final String ROW = "row:";
+    private static final int LIMIT = 10;
+    private static final Object LOCK = new Object();
+
+    private PlayNext() {}
+
+    static boolean supported(Context context) {
+        return context.getPackageManager().hasSystemFeature(PackageManager.FEATURE_LEANBACK);
+    }
+
+    /** The launcher's row ID and the episodes it shows. A card the viewer removed keeps its record. */
+    static final class Row {
+        final long program, order;
+        final int first;
+
+        Row(long program, NewEpisodes shown) { this(program, shown.order(), shown.first); }
+
+        private Row(long program, long order, int first) {
+            this.program = program;
+            this.order = order;
+            this.first = first;
+        }
+
+        static Row read(Object saved) {
+            if (!(saved instanceof String text) || !text.matches("[0-9]{1,18}:[0-9]{1,18}:[0-9]{1,9}")) return null;
+            String[] parts = text.split(":");
+            return new Row(Long.parseLong(parts[0]), Long.parseLong(parts[1]), Integer.parseInt(parts[2]));
+        }
+
+        @Override public String toString() { return program + ":" + order + ":" + first; }
+    }
+
+    /** One card per show. Published releases stay untouched, so a dismissed card never comes back. */
+    static final class Plan {
+        final List<Show> publish = new ArrayList<>();
+        /** Cards whose viewer has watched a part of the release. */
+        final Map<Show, Row> shorten = new HashMap<>();
+        final Map<String, Row> remove;
+        final ShowGroups arrivals;
+
+        Plan(Library library, EpisodeAlerts alerts, Map<String, Row> published) {
+            remove = new HashMap<>(published);
+            arrivals = ShowGroups.arrivals(library);
+            int cards = 0;
+            for (Show show : arrivals.posters()) {
+                if (cards == LIMIT) break;
+                if (!alerts.include(show)) continue;
+                cards++;
+                NewEpisodes fresh = library.newEpisodes(show, arrivals.variants(show));
+                boolean shown = false;
+                // Another site can take the lead with the same episode. That is not a new release.
+                for (Show variant : arrivals.variants(show)) {
+                    Row row = published.get(variant.id());
+                    // The card of a site that was unstarred cannot be opened any more.
+                    if (shown || row == null || row.order != fresh.order() || !library.favorite(variant)) continue;
+                    remove.remove(variant.id());
+                    shown = true;
+                    // Its own site keeps the count, so the card still opens the page it describes.
+                    NewEpisodes left = library.newEpisodes(variant, arrivals.variants(show));
+                    if (left != null && left.first != row.first) shorten.put(variant, row);
+                }
+                if (!shown) publish.add(show);
+            }
+        }
+    }
+
+    /** Call after any library change. The worker compares both sides, so repeated calls do nothing. */
+    static void sync(CinemaApp app, Runnable done) {
+        app.io.execute(() -> {
+            try {
+                if (supported(app)) synchronized (LOCK) { apply(app); }
+            } catch (RuntimeException unavailable) {
+                // Some firmware has no home channel database or blocks access to it.
+            } finally {
+                done.run();
+            }
+        });
+    }
+
+    static void sync(CinemaApp app) { sync(app, () -> {}); }
+
+    private static void apply(CinemaApp app) {
+        EpisodeAlerts alerts = new EpisodeAlerts(app);
+        SharedPreferences store = alerts.store;
+        Map<String, Row> published = new HashMap<>();
+        store.getAll().forEach((key, value) -> {
+            if (key.startsWith(ROW) && Row.read(value) != null)
+                published.put(key.substring(ROW.length()), Row.read(value));
+        });
+        if (alerts.minutes() == 0 && published.isEmpty()) return;
+        Library library = new Library(app);
+        Plan plan = new Plan(library, alerts, published);
+        ContentResolver resolver = app.getContentResolver();
+        // Without records, any remaining rows belong to data that has since been cleared.
+        if (published.isEmpty() && !plan.publish.isEmpty()) resolver.delete(WatchNextPrograms.CONTENT_URI, null, null);
+        plan.remove.forEach((id, row) -> {
+            resolver.delete(ContentUris.withAppendedId(WatchNextPrograms.CONTENT_URI, row.program), null, null);
+            store.edit().remove(ROW + id).apply();
+        });
+        plan.shorten.forEach((show, row) -> {
+            NewEpisodes left = library.newEpisodes(show, plan.arrivals.variants(show));
+            if (left == null) return;
+            // An update never returns a card that the viewer has removed.
+            resolver.update(ContentUris.withAppendedId(WatchNextPrograms.CONTENT_URI, row.program),
+                    values(app, show, left), null, null);
+            store.edit().putString(ROW + show.id(), new Row(row.program, left).toString()).apply();
+        });
+        for (Show show : plan.publish) {
+            NewEpisodes fresh = library.newEpisodes(show, plan.arrivals.variants(show));
+            Uri saved = fresh == null ? null : resolver.insert(WatchNextPrograms.CONTENT_URI, values(app, show, fresh));
+            if (saved != null) store.edit().putString(ROW + show.id(),
+                    new Row(ContentUris.parseId(saved), fresh).toString()).apply();
+        }
+    }
+
+    private static ContentValues values(CinemaApp app, Show show, NewEpisodes fresh) {
+        Context text = Library.localized(app);
+        String tag = EpisodeNotifications.tag(show);
+        Intent open = new Intent(app, OpenEpisode.class).setAction(app.getPackageName() + ".episode." + tag)
+                .putExtra(OpenEpisode.SHOW, tag);
+        ContentValues row = new ContentValues();
+        row.put(WatchNextPrograms.COLUMN_TYPE, WatchNextPrograms.TYPE_TV_EPISODE);
+        row.put(WatchNextPrograms.COLUMN_WATCH_NEXT_TYPE, WatchNextPrograms.WATCH_NEXT_TYPE_NEW);
+        row.put(WatchNextPrograms.COLUMN_LAST_ENGAGEMENT_TIME_UTC_MILLIS, System.currentTimeMillis());
+        row.put(WatchNextPrograms.COLUMN_TITLE, show.title);
+        row.put(WatchNextPrograms.COLUMN_SEASON_DISPLAY_NUMBER, Integer.toString(fresh.season));
+        row.put(WatchNextPrograms.COLUMN_EPISODE_DISPLAY_NUMBER, fresh.count() == 1
+                ? Integer.toString(fresh.last) : fresh.first + "–" + fresh.last);
+        row.put(WatchNextPrograms.COLUMN_EPISODE_TITLE, ShowText.badge(text, fresh.count()));
+        row.put(WatchNextPrograms.COLUMN_SHORT_DESCRIPTION, ShowText.arrivals(text, fresh));
+        row.put(WatchNextPrograms.COLUMN_POSTER_ART_URI, Artwork.uri(app, show).toString());
+        row.put(WatchNextPrograms.COLUMN_POSTER_ART_ASPECT_RATIO, app.posters.wide(show)
+                ? WatchNextPrograms.ASPECT_RATIO_16_9 : WatchNextPrograms.ASPECT_RATIO_2_3);
+        row.put(WatchNextPrograms.COLUMN_INTENT_URI, open.toUri(Intent.URI_INTENT_SCHEME));
+        row.put(WatchNextPrograms.COLUMN_INTERNAL_PROVIDER_ID, tag);
+        return row;
+    }
+}

@@ -22,7 +22,7 @@ final class FavoriteChecks {
     private final Library library;
     private final Runnable changed;
     private final Predicate<Show> include;
-    private final Consumer<Show> onRelease;
+    private final Consumer<Show> visited, onRelease;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ArrayDeque<Show> queue = new ArrayDeque<>();
     private Future<?> job;
@@ -30,15 +30,16 @@ final class FavoriteChecks {
     private boolean resumed;
 
     FavoriteChecks(TvActivity host, Runnable changed) {
-        this(host.app, host.library, changed, show -> true, show -> {});
+        this(host.app, host.library, changed, show -> true, show -> {}, show -> {});
     }
 
     FavoriteChecks(CinemaApp app, Library library, Runnable changed,
-                   Predicate<Show> include, Consumer<Show> onRelease) {
+                   Predicate<Show> include, Consumer<Show> visited, Consumer<Show> onRelease) {
         this.app = app;
         this.library = library;
         this.changed = changed;
         this.include = include;
+        this.visited = visited;
         this.onRelease = onRelease;
     }
 
@@ -91,6 +92,7 @@ final class FavoriteChecks {
         while (!queue.isEmpty() && !eligible(queue.peek())) queue.remove();
         if (queue.isEmpty()) return;
         Show show = queue.peek();
+        visited.accept(show);
         int request = generation;
         Sources route = app.sources;
         job = app.io.submit(() -> {

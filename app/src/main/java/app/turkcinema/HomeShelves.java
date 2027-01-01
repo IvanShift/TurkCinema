@@ -57,7 +57,7 @@ final class HomeShelves {
         invalidate();
     }
 
-    int update(boolean home) {
+    int update(boolean home, ShowGroups arrivals) {
         if (!home) {
             view.setVisibility(View.GONE);
             return 0;
@@ -66,21 +66,16 @@ final class HomeShelves {
             dirty = false;
             List<Show> watching = host.library.continuing();
             List<Show> favorites = host.library.favorites();
-            List<Show> arrivals = FavoriteLists.arrivals(host.library, favorites,
-                    host.library.enabledSources().keySet());
             count = 0;
             continuing = !watching.isEmpty();
             int height = 0;
             for (EpisodeRow row : rows) {
-                List<Show> visible = switch (row.kind) {
-                    case CONTINUE -> watching;
-                    case NEW -> arrivals;
-                    case FAVORITES -> favorites;
-                };
+                List<Show> visible = row.kind == Row.CONTINUE ? watching : favorites;
                 // Simple mode can reopen a finished show's last site from either Favorites entry point.
                 List<Show> ranked = row.kind == Row.FAVORITES && host.ui.simple && !visible.isEmpty()
                         ? host.library.history() : watching;
-                ShowGroups grouped = ShowGroups.of(visible, ranked, favorites, null);
+                ShowGroups grouped = row.kind == Row.NEW ? arrivals
+                        : ShowGroups.of(visible, ranked, favorites, null);
                 groups.put(row.kind, grouped);
                 row.update(grouped);
                 if (row.isVisible()) {
@@ -108,6 +103,12 @@ final class HomeShelves {
         for (EpisodeRow row : rows)
             if (row.kind == Row.CONTINUE && row.view.hasFocus()) return row.selected();
         return null;
+    }
+
+    /** Right on the last card must stay on the shelf instead of jumping to a control below it. */
+    boolean atEnd() {
+        for (EpisodeRow row : rows) if (row.atEnd()) return true;
+        return false;
     }
 
     /** Use each row's own cursor when crossing shelves with the remote. */

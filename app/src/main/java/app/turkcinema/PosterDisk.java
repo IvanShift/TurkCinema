@@ -96,7 +96,9 @@ final class PosterDisk {
         try (DataInputStream input = new DataInputStream(new FileInputStream(target))) {
             long expires = input.readLong();
             int length = input.readInt();
-            if (expires > now && expires <= now + MAX_AGE && length > 0 && length <= MAX_IMAGE
+            // A TV can start with its clock years behind. Keep the file until the time is synchronized.
+            if (expires > now + MAX_AGE) return null;
+            if (expires > now && length > 0 && length <= MAX_IMAGE
                     && target.length() == HEADER + length) {
                 byte[] bytes = new byte[length];
                 input.readFully(bytes);

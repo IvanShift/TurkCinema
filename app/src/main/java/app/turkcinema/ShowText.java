@@ -34,6 +34,21 @@ final class ShowText {
         return record.position > 0 ? text + "   ·   " + PlayerRules.time(record.position) : text;
     }
 
+    static String badge(Context context, int count) {
+        return count == 1 ? context.getString(R.string.episode_badge)
+                : context.getString(R.string.episode_badge_count, count);
+    }
+
+    static String arrivals(Context context, NewEpisodes fresh) {
+        return fresh.count() == 1 ? context.getString(R.string.player_season, fresh.season, fresh.last)
+                : context.getString(R.string.episode_range, fresh.season, fresh.first, fresh.last);
+    }
+
+    static String shortArrivals(Context context, NewEpisodes fresh) {
+        return fresh.count() == 1 ? context.getString(R.string.short_episode, fresh.season, fresh.last)
+                : context.getString(R.string.short_range, fresh.season, fresh.first, fresh.last);
+    }
+
     static String cardProgress(Context context, Library.Record record) {
         return episodeLabel(context, record, R.string.poster_episode);
     }

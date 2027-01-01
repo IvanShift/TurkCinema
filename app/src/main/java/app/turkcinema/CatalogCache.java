@@ -149,9 +149,14 @@ final class CatalogCache {
         JSONArray numbers = new JSONArray();
         for (Episode episode : details.episodes)
             if (episode.confirmed()) numbers.put(new JSONArray().put(episode.season).put(episode.number));
+        File target = key("details", host, details.show.id());
         try {
-            write(key("details", host, details.show.id()), new JSONObject()
-                    .put("show", details.show.toJson()).put("numbers", numbers), 64);
+            // A provider outage leaves only an unnumbered player. Keep the episode list from the last good visit.
+            if (numbers.length() == 0 && !details.episodes.isEmpty()) {
+                JSONObject previous = read(target, WEEK);
+                if (previous != null && previous.getJSONArray("numbers").length() > 0) return;
+            }
+            write(target, new JSONObject().put("show", details.show.toJson()).put("numbers", numbers), 64);
         } catch (JSONException ignored) { /* Never persist partial metadata. */ }
     }
 

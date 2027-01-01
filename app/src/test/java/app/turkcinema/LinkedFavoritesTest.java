@@ -42,16 +42,16 @@ public class LinkedFavoritesTest {
         assertFalse(linked.all());
         linked.toggle();
         assertTrue(linked.all());
-        assertEquals(2, library.newEpisode(a).number);
+        assertEquals(2, library.newEpisodes(a).last);
         assertEquals(FavoriteLists.Group.WATCHING, library.category(a));
         assertEquals(FavoriteLists.Group.WATCHING, library.category(b));
         linked.apply(Collections.singleton(a.source));
         assertEquals(Collections.singleton(a.source), linked.selected());
         assertEquals(27000, library.position(a, first));
-        assertEquals(2, library.newEpisode(a).number);
+        assertEquals(2, library.newEpisodes(a).last);
         linked.apply(Collections.emptySet());
         assertEquals(27000, library.position(a, first));
-        assertNull(library.newEpisode(a));
+        assertNull(library.newEpisodes(a));
     }
 
     @Test public void aDifferentYearOrUnrelatedTitleCannotBeAddedAndDisabledSoloStaysEditable() {

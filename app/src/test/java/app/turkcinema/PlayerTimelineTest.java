@@ -46,6 +46,20 @@ public final class PlayerTimelineTest {
         assertEquals(245_000, timeline.adDeadline(125_000));
     }
 
+    @Test public void arrowKeysDuringAMidrollCannotMoveTheEpisodeBookmark() {
+        timeline.open(0, true);
+        assertFalse(timeline.seekable());
+        timeline.sample(600_000, 2_700_000, true, false);
+        assertTrue(timeline.seekable());
+        timeline.adDeadline(5_000);
+        assertFalse(timeline.seekable());
+        assertEquals(600_000, timeline.position());
+        timeline.sample(600_500, 2_700_000, true, false);
+        assertTrue(timeline.seekable());
+        timeline.sample(2_700_000, 2_700_000, false, true);
+        assertFalse(timeline.seekable());
+    }
+
     @Test public void shortCutOrImmediateEndDoesNotReplaceTheOriginalBookmark() {
         timeline.open(45_000, true);
         assertEquals(REJECT, timeline.sample(0, 30_000, true, false));

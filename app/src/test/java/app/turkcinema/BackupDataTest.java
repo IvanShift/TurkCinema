@@ -35,7 +35,40 @@ public class BackupDataTest {
         history.put("played:" + show.id(), (1L << 32) + 2);
         history.put("pos:" + show.id() + ":1:1", -1L);
         history.put("pos:" + show.id() + ":1:2", 15000L);
-        return BackupData.export(settings, stars, history);
+        return BackupData.export(settings, stars, history).text;
+    }
+
+    private JSONObject copy(Map<String,Object> from, int page, long time) throws Exception {
+        JSONObject row = new JSONObject((String) from.get(show.id())).put("time", time);
+        row.getJSONObject("show").put("url", "https://turoktv.com/" + page + "-film.html");
+        return row;
+    }
+
+    @Test public void oneDamagedEntryDoesNotBlockTheWholeBackup() throws Exception {
+        sample();
+        history.put("special", copy(history, 102, 2000).put("season", 0).toString());
+        history.put("pos:" + show.id() + ":0:7", 5L);
+        stars.put("later", copy(stars, 103, 2000).put("category", "FROM_A_LATER_VERSION").toString());
+        settings.put("refreshMinutes", 7);
+        history.put("unreadable", "{\"show\":");
+        BackupData.Export export = BackupData.export(settings, stars, history);
+        assertEquals(3, export.skipped);
+        BackupData copy = BackupData.parse(export.text);
+        assertEquals(java.util.Set.of(show.id()), copy.history.keySet());
+        assertEquals(2, copy.stars.size());
+        assertFalse(copy.settings.containsKey("refreshMinutes"));
+        assertEquals("ru", copy.settings.get("language"));
+    }
+
+    @Test public void anOversizedLibraryKeepsItsNewestEntries() throws Exception {
+        sample();
+        for (int i = 0; i < 1003; i++) stars.put("s" + i, copy(stars, 2000 + i, 5000 + i).toString());
+        BackupData.Export export = BackupData.export(settings, stars, history);
+        assertEquals(4, export.skipped);
+        BackupData copy = BackupData.parse(export.text);
+        assertEquals(1000, copy.stars.size());
+        assertFalse(copy.stars.containsKey(show.id()));
+        assertTrue(copy.stars.keySet().stream().anyMatch(id -> id.endsWith(":3002")));
     }
 
     @Test public void originalTitleSurvivesBothCollectionsAndRemainsOptionalAndBounded() throws Exception {
@@ -45,7 +78,7 @@ public class BackupDataTest {
             row.getJSONObject("show").put("originalTitle", "Başka Hayat");
             collection.put(show.id(), row.toString());
         }
-        String raw = BackupData.export(settings, stars, history);
+        String raw = BackupData.export(settings, stars, history).text;
         BackupData copy = BackupData.parse(raw);
         for (Map<String,Map<String,Object>> group : java.util.List.of(copy.stars, copy.history)) {
             String row = (String) group.get(show.id()).get(show.id());
@@ -149,7 +182,7 @@ public class BackupDataTest {
 
     @Test public void recognizesEmptyLibraryAndSafeBuiltInPlayer() throws Exception {
         settings.put("defaultPlayer", "media3");
-        BackupData copy = BackupData.parse(BackupData.export(settings, stars, history));
+        BackupData copy = BackupData.parse(BackupData.export(settings, stars, history).text);
         assertEquals("media3", copy.settings.get("defaultPlayer"));
         assertTrue(copy.stars.isEmpty());
         assertTrue(copy.history.isEmpty());
@@ -161,14 +194,14 @@ public class BackupDataTest {
         settings.put("playbackSpeed", 125);
         settings.put("seekStep", 30);
         settings.put("sleepTimer", 120);
-        BackupData copy = BackupData.parse(BackupData.export(settings, stars, history));
+        BackupData copy = BackupData.parse(BackupData.export(settings, stars, history).text);
         assertEquals("UP_TO_1080", copy.settings.get("startQuality"));
         assertEquals(15, copy.settings.get("startTimeout"));
         assertEquals(125, copy.settings.get("playbackSpeed"));
         assertEquals(30, copy.settings.get("seekStep"));
         assertFalse(copy.settings.containsKey("sleepTimer"));
         for (String key : new String[]{"startQuality", "startTimeout", "playbackSpeed", "seekStep"}) {
-            JSONObject root = new JSONObject(BackupData.export(settings, stars, history));
+            JSONObject root = new JSONObject(BackupData.export(settings, stars, history).text);
             root.getJSONObject("settings").put(key, key.equals("startQuality") ? "INVALID" : 9999);
             rejects(root.toString());
         }

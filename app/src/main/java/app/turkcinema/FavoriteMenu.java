@@ -81,14 +81,14 @@ final class FavoriteMenu {
                     changed.run();
                 }));
         List<Show> all = library.favorites();
-        List<Show> arrivals = FavoriteLists.arrivals(library, all, library.enabledSources().keySet());
-        if (!arrivals.isEmpty()) {
-            ShowGroups pending = ShowGroups.of(arrivals, library.continuing(), all, null);
-            List<Show> shows = pending.posters();
+        ShowGroups pending = ShowGroups.arrivals(library);
+        List<Show> shows = pending.posters();
+        if (!shows.isEmpty()) {
             String title = host.getString(R.string.alert_count, shows.size());
             menu.add(title, ignored -> {
                 List<String> labels = new ArrayList<>();
-                for (Show item : shows) labels.add(item.title + " · " + ShowText.source(item));
+                for (Show item : shows) labels.add(item.title + "\n" + ShowText.shortArrivals(host,
+                        library.newEpisodes(item, pending.variants(item))) + "  ·  " + ShowText.source(item));
                 host.ui.choose(title, labels, 0, i -> openLatest.accept(shows.get(i), pending));
             });
         }

@@ -14,6 +14,7 @@ import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.function.IntConsumer;
 
+import app.turkcinema.Calls;
 import okhttp3.Call;
 import okhttp3.HttpUrl;
 import okhttp3.OkHttpClient;
@@ -41,6 +42,16 @@ public final class ReleaseClient {
         String json = get(LATEST, response -> smallText(response, MAX_METADATA));
         checkCancelled();
         return Release.parse(json, installedVersion);
+    }
+
+    /** GitHub may answer 403 or 429 to a shared proxy address. Any answer proves that the route works. */
+    public boolean reachable() {
+        Request request = new Request.Builder().url(LATEST).header("Cache-Control", "no-cache, no-store").build();
+        try (Response ignored = client.newCall(request).execute()) {
+            return true;
+        } catch (IOException | RuntimeException unavailable) {
+            return false;
+        }
     }
 
     /** The destination remains untouched until the complete APK has passed both checks. */
@@ -118,7 +129,8 @@ public final class ReleaseClient {
                     .header("Accept", metadata ? "application/vnd.github+json" : "application/octet-stream")
                     .build();
             Call call = client.newCall(request);
-            if (url.endsWith(".apk")) call.timeout().timeout(5, TimeUnit.MINUTES);
+            // A slow line may need far longer. The read timeout still ends a stalled transfer.
+            if (url.endsWith(".apk")) call.timeout().timeout(1, TimeUnit.HOURS);
             synchronized (this) {
                 checkCancelled();
                 active.add(call);
@@ -149,7 +161,7 @@ public final class ReleaseClient {
 
     public synchronized void cancel() {
         cancelled = true;
-        for (Call call : active) call.cancel();
+        for (Call call : active) Calls.cancel(call);
     }
 
     private void checkCancelled() throws InterruptedIOException {

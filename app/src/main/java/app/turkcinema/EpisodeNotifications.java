@@ -8,12 +8,12 @@ import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
 import android.os.Build;
 
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 
-import app.turkcinema.Models.Episode;
 import app.turkcinema.Models.Show;
 
 /** Delivery only. Background work must never request permissions or open a screen. */
@@ -35,7 +35,7 @@ final class EpisodeNotifications {
         return channel == null || channel.getImportance() != NotificationManager.IMPORTANCE_NONE;
     }
 
-    private static String tag(Show show) {
+    static String tag(Show show) {
         // Opaque stable identity. Different favorites must never overwrite each other's PendingIntent.
         return UUID.nameUUIDFromBytes(show.id().getBytes(StandardCharsets.UTF_8)).toString();
     }
@@ -45,7 +45,13 @@ final class EpisodeNotifications {
         if (manager != null) manager.cancel(tag(show), ID);
     }
 
-    static boolean post(Context context, Show show, Episode episode, ShowGroups groups) {
+    static Intent open(Context context, Show show, ShowGroups groups) {
+        return ShowVariants.put(DetailActivity.intent(context, show), show, groups)
+                .setAction(context.getPackageName() + ".episode." + tag(show))
+                .putExtra("latest", true);
+    }
+
+    static boolean post(Context context, Show show, NewEpisodes fresh, ShowGroups groups, Bitmap poster) {
         if (!allowed(context)) return false;
         Context localized = Library.localized(context);
         NotificationManager manager = context.getSystemService(NotificationManager.class);
@@ -53,15 +59,15 @@ final class EpisodeNotifications {
         try {
             manager.createNotificationChannel(new NotificationChannel(CHANNEL,
                     localized.getString(R.string.alert_channel), NotificationManager.IMPORTANCE_DEFAULT));
-            Intent intent = ShowVariants.put(DetailActivity.intent(context, show), show, groups)
-                    .setAction(context.getPackageName() + ".episode." + tag)
-                    .putExtra("latest", true);
-            PendingIntent open = PendingIntent.getActivity(context, 0, intent,
+            PendingIntent open = PendingIntent.getActivity(context, 0, open(context, show, groups),
                     PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
             Notification notification = new Notification.Builder(localized, CHANNEL)
                     .setSmallIcon(R.drawable.ic_episode)
                     .setContentTitle(show.title)
-                    .setContentText(localized.getString(R.string.player_season, episode.season, episode.number))
+                    .setContentText(ShowText.arrivals(localized, fresh))
+                    .setSubText(ShowText.badge(localized, fresh.count()))
+                    .setLargeIcon(poster)
+                    .setColor(TvUi.MINT)
                     .setContentIntent(open)
                     .setVisibility(Notification.VISIBILITY_PRIVATE)
                     .setAutoCancel(true)

@@ -11,4 +11,5 @@
     <string name="alert_mute">Mute notifications for this show</string>
     <string name="alert_unmute">Notify me about this show</string>
     <string name="alert_count">Shows with new episodes · %1$d</string>
+    <string name="alert_enabled_tv">Background checks enabled. New episodes will appear on the TV home screen in the Play Next row.</string>
 </resources>

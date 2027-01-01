@@ -28,6 +28,8 @@ public final class DetailActivity extends TvActivity {
     private DetailActions commands;
     private String continuation;
     private boolean focusLatest, replayRequested;
+    private List<Show> others;
+    private NewEpisodes fresh;
     private boolean refreshOnResume = true, initialFocus = true;
     private final RefreshClock clock = new RefreshClock(this, this::refreshWhenDue);
     private TextView title, meta, plot, play, star, season, synopsis, message, elsewhere;
@@ -59,6 +61,9 @@ public final class DetailActivity extends TvActivity {
         if (item == null) { finish(); return; }
         commands = new DetailActions(this, playlist);
         EpisodeNotifications.dismiss(this, item);
+        // The alert may have come from another site that lists the same show.
+        others = ShowVariants.read(request, item, app.sources, library.enabledSources().keySet());
+        for (Show other : others) EpisodeNotifications.dismiss(this, other);
         focusLatest = request.getBooleanExtra("latest", false);
         replayRequested = request.getBooleanExtra("replay", false);
         if (saved == null && request.getBooleanExtra("continue", false)) continuation = item.id();
@@ -76,7 +81,10 @@ public final class DetailActivity extends TvActivity {
         top.setGravity(Gravity.TOP);
         ImageView poster = ui.poster(PANEL, 12, null);
         app.posters.bind(poster, item);
-        top.addView(poster, ui.dp(171), ui.dp(249));
+        // A wide poster fills a lower frame instead of floating between two empty bands.
+        boolean wide = app.posters.wide(item);
+        if (wide) poster.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        top.addView(poster, ui.dp(171), ui.dp(wide ? 114 : 249));
         ui.gap(top,26);
         LinearLayout copy = ui.column();
         meta = ui.line("", 15, MINT, true);
@@ -121,7 +129,10 @@ public final class DetailActivity extends TvActivity {
         message = ui.line("",15,MUTED,false);
         toolbar.addView(message,ui.weight());
         elsewhere = ui.button(getString(R.string.other_sites), () -> {
-            setResult(RESULT_OK, new Intent().putExtra("search",item.title));
+            Intent query = new Intent(this, MainActivity.class).putExtra(MainActivity.SEARCH, item.title);
+            setResult(RESULT_OK, query);
+            // Opened from a notification or the TV home screen, there is no catalogue waiting underneath.
+            if (getCallingActivity() == null) startActivity(query.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP));
             finish();
         });
         toolbar.addView(elsewhere);
@@ -173,6 +184,7 @@ public final class DetailActivity extends TvActivity {
         updateHeader();
         if (saved.episodes.isEmpty()) return;
         playlist.preview(saved, library.last(item));
+        fresh = library.newEpisodes(item, others);
         grid.setEnabled(false);
         grid.setFocusable(false);
         episodes.notifyDataSetChanged();
@@ -213,9 +225,9 @@ public final class DetailActivity extends TvActivity {
             restoreSelection(result);
             return;
         }
-        Episode latest = focusLatest ? library.newEpisode(item) : null;
-        playlist.remember(latest);
-        showSeason(result, 0, latest);
+        Episode target = focusLatest ? firstNew(result) : null;
+        playlist.remember(target);
+        showSeason(result, 0, target);
         if (requested != null) {
             Library.Record record = library.last(item);
             int index = DetailSelection.shortcut(result, requested, record, replayRequested);
@@ -229,6 +241,15 @@ public final class DetailActivity extends TvActivity {
             if (playlist.selection().targetFound) grid.requestFocus();
             else play.requestFocus();
         }
+    }
+
+    /** After several releases, continue with the earliest one. The latest would spoil the others. */
+    private Episode firstNew(Details result) {
+        NewEpisodes released = library.newEpisodes(item, others);
+        Episode first = null;
+        if (released != null) for (Episode episode : result.episodes)
+            if (released.contains(episode) && (first == null || episode.number < first.number)) first = episode;
+        return first;
     }
 
     void favoritesChanged() {
@@ -259,6 +280,7 @@ public final class DetailActivity extends TvActivity {
     private void showSeason(Details details, int selected, Episode focus) {
         int offset = selected != 0 && focus != null ? TvUi.offset(grid) : 0;
         Library.Record record = library.last(item);
+        fresh = library.newEpisodes(item, others);
         DetailSelection selection = playlist.select(details, record, selected, focus);
         season.setVisibility(View.VISIBLE);
         String name = getString(R.string.season, selection.season);
@@ -361,13 +383,20 @@ public final class DetailActivity extends TvActivity {
             }
             Episode episode = getItem(position);
             boolean marked = touchMode() && playlist.marked(episode);
-            label.setBackground(ui.box(marked ? 0xFF213B39 : PANEL, 10, marked ? MINT : 0));
+            boolean released = fresh != null && fresh.contains(episode);
+            label.setBackground(ui.box(marked || released ? 0xFF213B39 : PANEL, 10, marked ? MINT : 0));
             long resume = library.position(item,episode);
-            label.setTextColor(resume > 0 ? MINT : TEXT);
+            boolean watched = library.watched(item, episode), tentative = resume == 0 && !episode.label.isEmpty();
+            // Unwatched episodes stand out. Finished and unverified ones step back without disappearing.
+            label.setTextColor(resume > 0 ? MINT : ui.contrast(watched || tentative ? MUTED : TEXT));
             String name = getString(R.string.episode,episode.number);
-            if (library.watched(item, episode)) name += "  ✓";
-            else if (resume == 0 && !episode.label.isEmpty()) name += "  " + episode.label;
-            label.setText(resume > 0 ? getString(R.string.watched_time,name,PlayerRules.time(resume)) : name);
+            String text = name;
+            if (watched) text += "  ✓";
+            else if (tentative) text += "  " + episode.label;
+            else if (released) text = "●  " + name;
+            label.setText(resume > 0 ? getString(R.string.watched_time,name,PlayerRules.time(resume)) : text);
+            label.setContentDescription(released && resume == 0
+                    ? name + ", " + getString(R.string.episode_badge) : null);
             return label;
         }
     }

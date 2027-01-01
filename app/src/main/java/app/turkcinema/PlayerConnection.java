@@ -9,7 +9,7 @@ import android.os.Looper;
 
 import app.turkcinema.PlayerRecovery.Link;
 
-/** Observe the default route only while the player is visible, including network handovers. */
+/** Observe the default route only while the catalogue or player is visible, including network handovers. */
 final class PlayerConnection {
     private final ConnectivityManager service;
     private final Handler main = new Handler(Looper.getMainLooper());

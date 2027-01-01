@@ -16,6 +16,9 @@ import static app.turkcinema.TvUi.*;
 
 /** Coordinates library navigation. Source URLs and parsing belong to the sources package. */
 public final class MainActivity extends TvActivity {
+    static final String SEARCH = "search";
+    private static final String TAB = "tab";
+    private static final int MAX_QUERY = 300;
     private enum Tab { HOME, SEARCH, FAVORITES, HISTORY }
     private final Map<Tab,TextView> tabs = new EnumMap<>(Tab.class);
     private Tab tab = Tab.HOME;
@@ -35,13 +38,14 @@ public final class MainActivity extends TvActivity {
     private SourceChecks sourceChecks;
     private FavoriteMenu favorites;
     private final RefreshClock clock = new RefreshClock(this, this::refreshCatalog);
-    private TextView heading, source, genre, year, status, load, resume, libraryAction;
+    private TextView heading, source, genre, year, status, load, resume, libraryAction, notice;
     private LinearLayout filters;
     private String site = "", category = "", date = "";
-    private boolean reset, firstResults, interacted;
+    private boolean reset, firstResults, interacted, awaitingNetwork;
+    private PlayerConnection connection;
     private final CardPress cardPress = new CardPress();
     private List<Show> raw = Collections.emptyList();
-    private ShowGroups groups;
+    private ShowGroups groups, arrivals;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -74,19 +78,39 @@ public final class MainActivity extends TvActivity {
         screen.addView(shelves.view, FILL, WRAP);
         screen.addView(toolbar(), FILL, ui.dp(56));
         grid = new PosterGrid(this, item -> {
-            if (!shelves.view.hasFocus()) spotlight.show(item, "", groups);
+            if (!shelves.view.hasFocus()) spotlight.show(item, groups);
         }, this::openPoster, this::historyActions);
-        screen.addView(grid, new LinearLayout.LayoutParams(FILL,0,1));
+        FrameLayout results = new FrameLayout(this);
+        results.addView(grid, FILL, FILL);
+        notice = ui.text("", 17, MUTED, false);
+        notice.setGravity(Gravity.CENTER);
+        notice.setPadding(ui.dp(120), 0, ui.dp(120), ui.dp(24));
+        results.addView(notice, FILL, FILL);
+        screen.addView(results, new LinearLayout.LayoutParams(FILL,0,1));
         setContentView(screen);
-        opening = displayedHome.start;
-        Tab start = startTab();
-        tabs.get(start).requestFocus();
-        activate(start, "");
-        opening = HomeLayout.Start.FIRST;
+        connection = new PlayerConnection(this, this::connectionChanged);
+        countArrivals();
+        open(state);
         if (library.refreshMinutes() > 0) checks.refresh();
         // Android removes jobs on force-stop. Only restore a previously opted-in schedule.
         int interval = new EpisodeAlerts(this).minutes();
         if (interval > 0) EpisodeCheckJob.schedule(this, interval);
+    }
+
+    /** A mode or language change recreates the screen. Only a real launch uses the launch setting. */
+    private void open(Bundle state) {
+        String query = state == null ? getIntent().getStringExtra(SEARCH) : state.getString(SEARCH);
+        Tab start;
+        if (query != null && !query.isBlank() && query.length() <= MAX_QUERY) start = Tab.SEARCH;
+        else if (state == null) {
+            opening = displayedHome.start;
+            start = startTab();
+        } else {
+            Tab saved = (Tab) state.getSerializable(TAB);
+            start = saved == null || saved == Tab.SEARCH ? Tab.HOME : saved;
+        }
+        tabs.get(start).requestFocus();
+        activate(start, start == Tab.SEARCH ? query.trim() : "");
     }
 
     private void configureShelves() {
@@ -110,7 +134,16 @@ public final class MainActivity extends TvActivity {
 
     private void libraryChanged() {
         shelves.invalidate();
+        countArrivals();
         render();
+    }
+
+    /** Name the number of shows with new episodes where it is visible from every tab. */
+    private void countArrivals() {
+        arrivals = ShowGroups.arrivals(library);
+        int count = arrivals.posters().size();
+        String name = getString(R.string.favorites);
+        TvUi.label(tabs.get(Tab.FAVORITES), count == 0 ? name : getString(R.string.tab_count, name, count));
     }
 
     private LinearLayout header() {
@@ -212,6 +245,7 @@ public final class MainActivity extends TvActivity {
         sourceChecks.visibilityChanged();
         for (TextView link : tabs.values()) link.setSelected(link == tabs.get(tab));
         site = category = date = "";
+        if (interacted) opening = HomeLayout.Start.FIRST;
         interacted = false;
         firstResults = reset = true;
         if (online()) {
@@ -220,7 +254,7 @@ public final class MainActivity extends TvActivity {
             if (onHomeScreen() && hasWindowFocus()) updates.homeFocused();
         } else {
             feed.cancel();
-            heading.setText(tab == Tab.HISTORY ? getString(R.string.history) : tabs.get(tab).getText());
+            heading.setText(tab == Tab.HISTORY ? R.string.history : R.string.favorites);
             render();
         }
     }
@@ -230,10 +264,21 @@ public final class MainActivity extends TvActivity {
         checks.refresh();
     }
 
+    /** A TV often opens the app before Wi-Fi is ready. Load the empty catalogue once a route appears. */
+    private void connectionChanged() {
+        if (connection.link() == PlayerRecovery.Link.OFFLINE) awaitingNetwork = true;
+        else if (awaitingNetwork && !feed.busy()) {
+            awaitingNetwork = false;
+            if (!online() || feed.readyCount() > 0) return;
+            if (library.refreshMinutes() > 0) refreshCatalog();
+            else feed.refresh();
+        }
+    }
+
     void render() {
         if (isFinishing() || isDestroyed()) return;
         boolean hadFocus = shelves.view.hasFocus();
-        spotlight.shelves(shelves.update(onHomeScreen()));
+        spotlight.shelves(shelves.update(onHomeScreen(), arrivals));
         if (hadFocus && !shelves.view.hasFocus()) tabs.get(tab).requestFocus();
         if (firstResults && !interacted && onHomeScreen() && !displayedHome.classic
                 && opening != HomeLayout.Start.LATEST) {
@@ -286,10 +331,13 @@ public final class MainActivity extends TvActivity {
         if (isFinishing() || isDestroyed()) return;
         groups = ready;
         List<Show> items = groups.posters();
-        grid.updateGroups(groups, tab == Tab.HISTORY, reset || !interacted);
+        grid.updateGroups(groups, arrivals, tab == Tab.HISTORY, reset || !interacted);
         reset = false;
+        // Requests that started offline can fail after the route has returned.
+        if (awaitingNetwork && !feed.busy()) grid.post(this::connectionChanged);
+        TvUi.label(notice, items.isEmpty() ? getString(emptyMessage()) : "");
         if (items.isEmpty()) {
-            if (!shelves.view.hasFocus()) spotlight.show(null, getString(emptyMessage()), groups);
+            if (!shelves.view.hasFocus()) spotlight.show(null, groups);
             if (getCurrentFocus() == null || grid.hasFocus())
                 (tab == Tab.FAVORITES ? libraryAction : tabs.get(tab)).requestFocus();
         } else if (firstResults) {
@@ -327,6 +375,7 @@ public final class MainActivity extends TvActivity {
         reset = true;
         if (changed) {
             shelves.invalidate();
+            countArrivals();
             checks.clear();
             if (library.refreshMinutes() > 0) checks.refresh();
         }
@@ -408,6 +457,17 @@ public final class MainActivity extends TvActivity {
         if (grid != null && PerformanceMode.pressure(level)) grid.post(this::refreshPerformance);
     }
 
+    @Override protected void onStart() {
+        super.onStart();
+        connection.start();
+        connectionChanged();
+    }
+
+    @Override protected void onStop() {
+        connection.stop();
+        super.onStop();
+    }
+
     @Override protected void onResume() {
         super.onResume();
         refreshPerformance();
@@ -432,6 +492,8 @@ public final class MainActivity extends TvActivity {
     }
 
     @Override protected void onSaveInstanceState(Bundle state) {
+        state.putSerializable(TAB, tab);
+        if (tab == Tab.SEARCH) state.putString(SEARCH, feed.query());
         searchAssist.save(state);
         updates.save(state);
         super.onSaveInstanceState(state);
@@ -476,7 +538,7 @@ public final class MainActivity extends TvActivity {
             if (shelves.view.hasFocus()) return shelves.move(1) || source.requestFocus();
             if (onHomeScreen() && !grid.hasFocus() && !filters.hasFocus() && !resume.hasFocus()
                     && shelves.move(1)) return true;
-        }
+        } else if (e.getKeyCode() == KeyEvent.KEYCODE_DPAD_RIGHT && shelves.atEnd()) return true;
         return super.handleKeyEvent(e);
     }
 
@@ -505,7 +567,7 @@ public final class MainActivity extends TvActivity {
     }
 
     private void continueMenu(Show show) {
-        navigation.menu(show, shelves.groups(HomeLayout.Row.CONTINUE), raw);
+        navigation.menu(show, shelves.groups(HomeLayout.Row.CONTINUE));
     }
 
     private void afterHide() {
@@ -524,8 +586,9 @@ public final class MainActivity extends TvActivity {
         if (BackupMenu.result(this, request, result, data)) return;
         if (searchAssist.handle(request, result, data)) return;
         shelves.invalidate();
-        if (result == RESULT_OK && data != null && data.hasExtra("search")) {
-            search(data.getStringExtra("search"));
+        countArrivals();
+        if (result == RESULT_OK && data != null && data.hasExtra(SEARCH)) {
+            search(data.getStringExtra(SEARCH));
         } else {
             if (data != null && data.hasExtra("item")) {
                 Show opened = DetailActivity.readItem(data);

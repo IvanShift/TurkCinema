@@ -37,6 +37,30 @@ public class PosterQueueTest {
         assertTrue(job.views.contains(hero));
     }
 
+    @Test public void clearingTheCacheKeepsEveryCardWaitingForTheSameArtwork() {
+        queue.request("shared", "source", 0, 896, hero, false);
+        PosterQueue.Job<Object> stale = queue.take();
+        queue.request("shared", "source", 1, 256, card, false);
+        assertTrue(stale.cancelled);
+        assertFalse(queue.finish(stale));
+        PosterQueue.Job<Object> fresh = queue.take();
+        assertEquals(1, fresh.generation);
+        assertEquals(2, fresh.views.size());
+        assertEquals(896, fresh.edge);
+        queue.cancelPrefetch();
+        assertFalse(fresh.cancelled);
+    }
+
+    @Test public void aFullQueueDoesNotDropCardsWhenAPrefetchReplacesTheirArtwork() {
+        queue.request("shared", "source", 0, 256, hero, false);
+        for (int i = 0; i < 14; i++) queue.request("url" + i, "source", 1, 256, new Object(), false);
+        queue.request("shared", "source", 1, 256, null, false);
+        boolean kept = false;
+        for (PosterQueue.Job<Object> job; (job = queue.take()) != null; queue.finish(job))
+            kept |= job.url.equals("shared") && job.generation == 1 && job.views.contains(hero);
+        assertTrue(kept);
+    }
+
     @Test public void releasedViewsStopQueuedAndActiveWorkWithoutCancellingAnotherConsumer() {
         request("a", card);
         request("a", hero);

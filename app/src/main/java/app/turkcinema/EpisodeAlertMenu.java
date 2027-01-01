@@ -22,7 +22,7 @@ final class EpisodeAlertMenu {
         EpisodeAlerts prefs = new EpisodeAlerts(host);
         int minutes = prefs.minutes();
         int status = minutes == 0 ? R.string.off_label : R.string.alert_blocked;
-        String label = minutes > 0 && EpisodeNotifications.allowed(host)
+        String label = minutes > 0 && visible(host)
                 ? intervalLabel.apply(minutes) : host.getString(status);
         menu.add(host.getString(R.string.pref_value, host.getString(R.string.alert_settings), label), ignored -> {
             List<String> labels = new ArrayList<>();
@@ -39,6 +39,11 @@ final class EpisodeAlertMenu {
         });
     }
 
+    /** A TV can still show new episodes on its home screen after a denied notification permission. */
+    private static boolean visible(TvActivity host) {
+        return EpisodeNotifications.allowed(host) || PlayNext.supported(host);
+    }
+
     static void permissionResult(TvActivity host, int request) {
         int minutes = request - REQUEST;
         if (EpisodeAlerts.valid(minutes) && !host.isFinishing() && !host.isDestroyed()) apply(host, minutes);
@@ -46,7 +51,7 @@ final class EpisodeAlertMenu {
 
     private static void apply(TvActivity host, int minutes) {
         EpisodeAlerts prefs = new EpisodeAlerts(host);
-        if (minutes > 0 && !EpisodeNotifications.allowed(host)) {
+        if (minutes > 0 && !visible(host)) {
             new AlertDialog.Builder(host).setTitle(R.string.alert_blocked).setMessage(R.string.alert_denied)
                     .setNegativeButton(R.string.input_cancel, null)
                     .setPositiveButton(R.string.settings, (dialog, which) -> {
@@ -69,7 +74,9 @@ final class EpisodeAlertMenu {
             Toast.makeText(host, R.string.alert_unavailable, Toast.LENGTH_LONG).show();
             return;
         }
-        Toast.makeText(host, minutes > 0 ? R.string.alert_enabled : R.string.alert_off, Toast.LENGTH_SHORT).show();
+        int message = minutes == 0 ? R.string.alert_off
+                : PlayNext.supported(host) ? R.string.alert_enabled_tv : R.string.alert_enabled;
+        Toast.makeText(host, message, Toast.LENGTH_LONG).show();
     }
 
     static void favorite(TvActivity host, TvUi.Menu menu, List<Show> saved) {

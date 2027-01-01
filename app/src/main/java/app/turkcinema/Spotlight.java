@@ -115,12 +115,10 @@ final class Spotlight extends FrameLayout {
         super.onDetachedFromWindow();
     }
 
-    void show(Show item, String message, ShowGroups groups) {
-        show(item, message, false, groups);
-    }
+    void show(Show item, ShowGroups groups) { show(item, false, groups); }
 
     void shelf(HomeLayout.Row row, Show item, ShowGroups groups) {
-        show(item, "", row == HomeLayout.Row.CONTINUE, groups);
+        show(item, row == HomeLayout.Row.CONTINUE, groups);
     }
 
     private void updateArtwork(Show previous, Show item) {
@@ -129,22 +127,23 @@ final class Spotlight extends FrameLayout {
         else if (!ShowGroups.sameArtwork(previous, item)) {
             host.app.posters.detach(art);
             preview.afterIdle();
-        } else if (art.getDrawable() == null) {
+        } else if (host.app.posters.missing(art)) {
             // A repeated metadata refresh must not keep pushing an outstanding preview into the future.
             preview.request();
         }
     }
 
-    private void show(Show item, String message, boolean continuing, ShowGroups groups) {
+    private void show(Show item, boolean continuing, ShowGroups groups) {
         // Text follows every key. Avoid uploading a large preview for each card passed on a held key.
         Show previous = selection;
         selection = groups == null ? item : groups.artwork(item);
         updateArtwork(previous, selection);
         label(meta, item == null ? "" : ShowText.metadata(item, host.library.language()));
-        label(title, item == null ? host.getString(R.string.app_name) : item.title);
+        label(title, item == null ? "" : item.title);
         Library.Record record = item == null ? null : host.library.last(item);
-        String description = item == null ? message : item.description;
-        if (description.isEmpty())
+        // The results area explains why nothing is selected.
+        String description = item == null ? "" : item.description;
+        if (item != null && description.isEmpty())
             description = host.getString(host.touchMode() ? R.string.touch_details_hint : R.string.details_hint);
         if (record == null) label(summary, description);
         else label(summary, continuing ? ShowText.continuation(host, record, ContinueProgress.of(record), false)

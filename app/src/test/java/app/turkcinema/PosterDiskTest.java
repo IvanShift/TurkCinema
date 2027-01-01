@@ -65,6 +65,13 @@ public class PosterDiskTest {
         assertEquals(0, disk.bytes());
     }
 
+    @Test public void aClockThatStartsInThePastDoesNotEraseSavedPosters() {
+        PosterDisk disk = open(120);
+        disk.put(URL, BYTES, NOW + 60000, NOW);
+        assertNull(disk.get(URL, NOW - TimeUnit.DAYS.toMillis(365)));
+        assertArrayEquals(BYTES, disk.get(URL, NOW).bytes);
+    }
+
     @Test public void unavailableSpaceIsACacheMiss() throws Exception {
         PosterDisk disk = new PosterDisk(temp.newFile(), 1024, Collections::emptySet);
         disk.put(URL, BYTES, NOW + 1000, NOW);
