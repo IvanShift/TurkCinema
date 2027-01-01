@@ -1,6 +1,7 @@
 package app.turkcinema;
 
 import org.junit.Test;
+import java.util.Map;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -39,7 +40,12 @@ public class AdFilterTest {
                 "https://vast.ufouxbwn.com/vast.php",
                 "https://ad.mail.ru/vast/2089273",
                 "https://ad.mail.ru/vast/2027902",
-                "https://ad.moe.video/vast"
+                "https://ad.moe.video/vast",
+                "https://code.moviead55.ru/ovpaid.php",
+                "https://snsv.ru/vast/62cab46cf0d37ec31e58a108",
+                "https://xcec.ru/vpaids/vpaid50B.php",
+                "https://wrapper.bracdn.online/wrapper2.php",
+                "https://exchange.buzzoola.com/ad/1267453"
         }) {
             assertTrue(url, AdFilter.block(url + "?placement=example"));
             assertFalse(url, AdFilter.block(url + "?placement=example&Signature=signed"));
@@ -52,8 +58,35 @@ public class AdFilterTest {
                 "https://a.snsv.ru/vast/0123456789ABCDEFG",
                 "https://a.snsv.ru/vast/0123456789abcdef%2F0123456789",
                 "https://ssp.surfy.space/vast", "https://ad.mail.ru/vast/2089274",
-                "https://ad.moe.video/vast.js", "https://ad.moe.video/player?path=/vast"
+                "https://ad.moe.video/vast.js", "https://ad.moe.video/player?path=/vast",
+                "https://player.moviead55.ru/mp_dist/vpaid2.js", "https://exchange.buzzoola.com/ad/sdk.js",
+                "https://buzzoola.com/ad/1267453"
         }) assertFalse(url, AdFilter.block(url));
+    }
+
+    @Test public void theEmptyAnswerNamesTheAskingPlayer() {
+        assertEquals("https://kodikplayer.com", AdFilter.origin(Map.of("Origin", "https://kodikplayer.com")));
+        assertEquals("https://kodikplayer.com", AdFilter.origin(Map.of("Referer", "https://kodikplayer.com/serial/1")));
+        assertNull(AdFilter.origin(Map.of("Origin", "null")));
+        assertNull(AdFilter.origin(Map.of()));
+    }
+
+    @Test public void bannersAreDroppedOnlyForTheHiddenHostingPage() {
+        String page = "https://turoktv.com/8544-show.html", player = "https://armdb.org/player/1";
+        for (String url : new String[] {
+                "https://yandex.ru/ads/system/context.js", "https://yandex.ru/ads/meta/1711147?target-id=1",
+                "https://an.yandex.ru/auto_placement/?page-id=1", "https://mc.yandex.ru/metrika/tag.js",
+                "https://vak345.com/s.js?v=1", "https://cdn.adfinity.pro/code/turoktv.com/adfinity.js"
+        }) {
+            assertEquals(url, AdFilter.Type.SCRIPT, AdFilter.hosting(url, "https://turoktv.com/", page));
+            assertNull(url, AdFilter.hosting(url, player, page));
+            assertNull(url, AdFilter.hosting(url, null, page));
+        }
+        for (String url : new String[] {
+                player, "https://yandex.ru/video/embed?path=/ads/", "https://mc.yandex.ru.example.com/tag.js",
+                "https://turoktv.com/templates/player.js", "https://kodik-add.com/add-players.min.js",
+                "https://cdn.jsdelivr.net/npm/hls.js", "http://mc.yandex.ru/metrika/tag.js", "not a URL", null
+        }) assertNull(url, AdFilter.hosting(url, page, page));
     }
 
     @Test public void armDbAndIntrDbShareOneSpecificAdFoxVideoPlacement() {

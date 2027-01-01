@@ -21,6 +21,7 @@ import app.turkcinema.sources.Sources;
 
 /** Coordinates the episode lifecycle, stream choices and view callbacks on the main thread. */
 public final class PlayerActivity extends TvActivity {
+    private static final long RESTART_MS = 10_000;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final PlayerInput input = new PlayerInput();
     private final PlayerTimeline progress = new PlayerTimeline();
@@ -31,6 +32,7 @@ public final class PlayerActivity extends TvActivity {
     private PlayerPreferences preferences;
     private PlayerAlternatives alternatives;
     private PlayerConnection connection;
+    private MediaControls media;
     private PlayerRecovery recovery = new PlayerRecovery();
     private PlayerPlan original = plan, originalWeb;
     private int index, restoreVariant, size, failureMessage;
@@ -57,6 +59,7 @@ public final class PlayerActivity extends TvActivity {
         super.onCreate(state);
         preferences = new PlayerPreferences(this);
         connection = new PlayerConnection(this, this::connectionChanged);
+        media = new MediaControls(this, main);
         Bundle initial = state == null ? getIntent().getExtras() : state;
         index = initial.getInt("episode");
         step = preferences.step();
@@ -90,6 +93,7 @@ public final class PlayerActivity extends TvActivity {
         if (progress.completed() || sleep.expired(SystemClock.elapsedRealtime(), false)) finish();
         else {
             connection.start();
+            media.active(true);
             armSleep();
             if (details != null) openEpisode();
         }
@@ -112,6 +116,7 @@ public final class PlayerActivity extends TvActivity {
     @Override protected void onStop() {
         started = false;
         connection.stop();
+        media.active(false);
         screen.intro.dismiss();
         main.removeCallbacks(sleepNow);
         lookup.cancel();
@@ -122,7 +127,17 @@ public final class PlayerActivity extends TvActivity {
         super.onStop();
     }
 
+    @Override protected void onDestroy() {
+        media.release();
+        super.onDestroy();
+    }
+
     private Episode episode() { return details.episodes.get(index); }
+
+    /** Keep the system's view of playback in step with the screen. */
+    private void announce() {
+        media.update(progress, failed || recovery.waiting(), hasNext(), playbackSpeed());
+    }
 
     private void openEpisode() {
         boolean refresh = failed || recovery.waiting();
@@ -137,6 +152,8 @@ public final class PlayerActivity extends TvActivity {
         screen.status.setVisibility(View.VISIBLE);
         screen.status.setText(R.string.player_loading);
         updateTouch();
+        media.episode(details.show.title, getString(R.string.player_season, episode().season, episode().number));
+        announce();
         if (!waitForNetwork(false)) resolve(null, refresh);
     }
 
@@ -381,6 +398,7 @@ public final class PlayerActivity extends TvActivity {
         failed = true;
         failureMessage = message;
         refreshOptions();
+        announce();
         screen.failure(failureMessage, plan, hasNext());
     }
 
@@ -393,6 +411,7 @@ public final class PlayerActivity extends TvActivity {
         alternatives.interrupt();
         release();
         screen.offline(details.show.title, episode(), progress.position());
+        announce();
         updateTouch();
         return true;
     }
@@ -432,6 +451,7 @@ public final class PlayerActivity extends TvActivity {
         }
         long now = SystemClock.elapsedRealtime();
         recovery.sample(now, progress.position(), progress.playing());
+        announce();
         screen.surface.setKeepScreenOn(progress.playing());
         if (reveal || progress.saveDue(now)) save();
         if (sleep.expired(now, ended)) {
@@ -495,13 +515,24 @@ public final class PlayerActivity extends TvActivity {
             return true;
         }
         if (!PlayerRules.advance(enabled, next)) return false;
+        change(next);
+        return true;
+    }
+
+    private void change(int episode) {
         if (!progress.completed()) save();
-        index = next;
+        index = episode;
         progress.open(library.position(details.show, episode()), true);
         screen.intro.enter(details.show, episode(), progress.position() == 0);
         restoreVariant = 0;
         openEpisode();
-        return true;
+    }
+
+    /** The first press returns to the beginning of the episode. At the beginning it opens the previous one. */
+    private void back() {
+        int previous = details.previousIndex(index);
+        if (progress.seekable() && (previous < 0 || progress.position() > RESTART_MS)) seek(0);
+        else if (previous >= 0) change(previous);
     }
 
     private boolean hasNext() { return details.nextIndex(index) >= 0; }
@@ -564,6 +595,7 @@ public final class PlayerActivity extends TvActivity {
         }
         if (output.play(play)) showStartup();
         if (!play) save();
+        announce();
     }
 
     @Override protected void onInputModeChanged() {
@@ -638,7 +670,19 @@ public final class PlayerActivity extends TvActivity {
         screen.intro.dismiss();
         progress.seek(target);
         output.seek(target);
+        announce();
         showControls();
+    }
+
+    void seekTo(long target) {
+        if (canDeliver() && details != null) seek(Math.max(0, Math.min(target, progress.duration())));
+    }
+
+    /** A command from outside the window. Open menus and prompts must not swallow it. */
+    void press(int code) {
+        if (!canDeliver() || details == null) return;
+        route(new KeyEvent(KeyEvent.ACTION_DOWN, code));
+        route(new KeyEvent(KeyEvent.ACTION_UP, code));
     }
 
     void jump(int direction, int repeat) {
@@ -670,6 +714,10 @@ public final class PlayerActivity extends TvActivity {
         if (screen == null) return super.handleKeyEvent(event);
         if (screen.options.picker.visible()) return screen.options.picker.handle(event) || super.handleKeyEvent(event);
         if (screen.startup.handle(event) || screen.upNext.handle(event) || screen.intro.prompt.handle(event)) return true;
+        return route(event);
+    }
+
+    private boolean route(KeyEvent event) {
         int repeat = event.getRepeatCount();
         PlayerRemote key = input.route(inputMode(), event.getKeyCode(), event.getAction(), repeat,
                 screen.controls.inMenu(), screen.controls.selected() != null);
@@ -694,6 +742,8 @@ public final class PlayerActivity extends TvActivity {
             }
             case ACTIVATE -> activate(screen.controls.selected());
             case NEXT_EPISODE -> advanceNow();
+            case PREVIOUS_EPISODE -> back();
+            case STOP -> finish();
             case TOGGLE_PLAY, PLAY, PAUSE -> {
                 setPlaying(key == PlayerRemote.PLAY || key == PlayerRemote.TOGGLE_PLAY && !progress.playing());
                 if (progress.confirmed()) showControls();

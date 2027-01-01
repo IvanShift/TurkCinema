@@ -2,11 +2,12 @@ package app.turkcinema;
 
 import java.net.URI;
 import java.util.Locale;
+import java.util.Map;
 import java.util.regex.Pattern;
 
-/** Identify the expected response format for an observed video ad request. */
+/** Identify the expected response format for an observed ad request. */
 final class AdFilter {
-    enum Type { VAST, VMAP, META }
+    enum Type { VAST, VMAP, META, SCRIPT }
 
     private static final Pattern SIGNED = Pattern.compile(
             "(?i)(?:^|&)(?:sig|sign|signature|(?:x-amz|x-goog)-signature|expires|policy|key-pair-id|"
@@ -20,7 +21,43 @@ final class AdFilter {
             "adseedtech.com", "getads.ru", "adriver.ru", "kodik-add.com"
     };
 
+    // Banners and counters seen on the pages that host a player.
+    private static final String[] PAGE_HOSTS = {
+            "an.yandex.ru", "mc.yandex.ru", "mc.yandex.com", "static.cloudflareinsights.com",
+            "www.googletagmanager.com", "www.google-analytics.com", "cdn.adfinity.pro", "ru.viadata.store",
+            "graphicslab.io", "vak345.com"
+    };
+
     private AdFilter() {}
+
+    /**
+     * The page around a player is never shown, so its banners only delay the start. Requests of the player itself
+     * carry its own address and keep the exact rules, because some players wait for their ad scripts.
+     */
+    static Type hosting(String url, String referer, String page) {
+        String host = host(url), owner = host(page);
+        if (host == null || owner == null || !owner.equals(host(referer))) return null;
+        if (host.equals("yandex.ru")) return url.startsWith("/ads/", url.indexOf("yandex.ru") + 9) ? Type.SCRIPT : null;
+        for (String known : PAGE_HOSTS) if (host.equals(known)) return Type.SCRIPT;
+        return null;
+    }
+
+    /** Older WebViews leave out Origin. The page that made the request is then known from its Referer. */
+    static String origin(Map<String, String> headers) {
+        String origin = headers.get("Origin");
+        if (origin != null && !origin.equals("null")) return origin;
+        String page = host(headers.get("Referer"));
+        return page == null ? null : "https://" + page;
+    }
+
+    private static String host(String url) {
+        try {
+            URI uri = url == null ? null : URI.create(url);
+            return uri == null || !"https".equals(uri.getScheme()) ? null : uri.getHost();
+        } catch (IllegalArgumentException malformed) {
+            return null;
+        }
+    }
 
     static boolean block(String url) {
         return match(url) != null;
@@ -57,13 +94,17 @@ final class AdFilter {
         // Only the video placements observed in ArmDB, IntrDB and Kodik.
         if (host.equals("yandex.ru")) return path.equals("/ads/adfox/309667/getCode")
                 || path.equals("/ads/adfox/12359998/getCode");
-        if ((host.equals("a.snsv.ru") || host.equals("ssp.adseedtech.com"))
+        if ((host.equals("a.snsv.ru") || host.equals("snsv.ru") || host.equals("ssp.adseedtech.com"))
                 && path.matches("/vast/[a-zA-Z0-9_-]{18,}")) return true;
         if (host.equals("pet.umwiba.com")) return path.equals("/vast/second/manifest.xml");
         if (host.equals("vast.ufouxbwn.com")) return path.equals("/vast.php");
         if (host.equals("ssp.surfy.space")) return path.equals("/ssp/vast");
         if (host.equals("ad.mail.ru")) return path.equals("/vast/2089273") || path.equals("/vast/2027902");
         if (host.equals("ad.moe.video")) return path.equals("/vast");
+        if (host.equals("code.moviead55.ru")) return path.equals("/ovpaid.php");
+        if (host.equals("xcec.ru")) return path.matches("/vpaids/vpaid[0-9]+[A-Z]?\\.php");
+        if (host.equals("wrapper.bracdn.online")) return path.equals("/wrapper2.php");
+        if (host.equals("exchange.buzzoola.com") && path.matches("/ad/[0-9]+")) return true;
         if (host.equals("an.yandex.ru")) return path.equals("/meta") && VAST_OUTPUT.matcher(query).find();
 
         // Exact endpoints only. A directory called "vast" may also contain real media.

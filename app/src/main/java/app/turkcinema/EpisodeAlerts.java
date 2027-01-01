@@ -10,6 +10,7 @@ import java.util.List;
 final class EpisodeAlerts {
     static final List<Integer> OPTIONS = RefreshSchedule.intervals(12 * 60, 24 * 60);
     private static final String INTERVAL = "minutes", MUTED = "mute:", SENT = "sent:", CHECKED = "checked";
+    private static final String OFFERED = "offered";
     final SharedPreferences store;
 
     EpisodeAlerts(Context context) {
@@ -30,6 +31,11 @@ final class EpisodeAlerts {
     void interval(int minutes) {
         store.edit().putLong(INTERVAL, valid(minutes) ? minutes : 0).apply();
     }
+
+    /** A stored interval is a decision too, even if the viewer chose to turn the checks off. */
+    boolean undecided() { return !store.contains(INTERVAL) && !store.contains(OFFERED); }
+
+    void offered() { store.edit().putLong(OFFERED, 1).apply(); }
 
     boolean muted(Show show) { return store.contains(MUTED + show.id()); }
 

@@ -4,7 +4,7 @@
 
 ## Local build
 
-Use JDK 17, Android SDK Platform 35, Build Tools 35.0.0, platform-tools and Node.js for the WebView checks. Set `ANDROID_HOME` or configure the SDK location in Android Studio. Run the checked-in Gradle wrapper from the repository root. The first build downloads dependencies.
+Use JDK 17, Android SDK Platform 37.0, Build Tools 37.0.0, platform-tools and Node.js for the WebView checks. Set `ANDROID_HOME` or configure the SDK location in Android Studio. Run the checked-in Gradle wrapper from the repository root. The first build downloads dependencies.
 
 **Windows PowerShell**
 
@@ -31,9 +31,9 @@ The test APK is `app/build/outputs/apk/debug/app-debug.apk`. A local debug certi
 | Catalogue rendering | `CatalogueTasks` runs grouping on a single worker and rejects obsolete results. `PerformanceMode` resolves the device preference. `CinemaApp` applies it to artwork and responds to memory warnings. |
 | Sources | `SourceRegistry` defines provider metadata. `Sources` routes requests to adapters. `SourceProbe` tests metadata without starting a player. |
 | Library | `LibrarySettings` stores preferences, `Library` coordinates progress and episode baselines, `FavoriteStore` applies site selections. `FavoriteDiscovery` matches off the UI thread and checks current selections on delivery. |
-| New episodes | `NewEpisodes` is the unwatched range of one show. `ShowGroups.arrivals` picks one site per show, so every badge, shelf and alert names the same number. `EpisodeCheckJob` checks in the background, `EpisodeNotifications` posts Android alerts. `PlayNext` keeps the TV home screen row in step, `Artwork` serves its posters and `OpenEpisode` handles its cards. |
+| New episodes | `NewEpisodes` is the unwatched range of one show. `ShowGroups.arrivals` picks one site per show, so every badge, shelf and alert names the same number. `EpisodeCheckJob` checks in the background, `EpisodeNotifications` posts Android alerts. `PlayNext` keeps the TV home screen row in step, `ResumeCards` picks the started shows for it, `Artwork` serves its posters and `OpenEpisode` handles its cards. |
 | Show | `DetailLoader` owns requests. `DetailPlaylist` validates the current episode list. `DetailActions` handles menus and `DetailActivity` the screen lifecycle. |
-| Playback | `PlayerActivity` coordinates playback. `PlayerScreen` owns the views, `PlayerInput` interprets the remote, `PlayerLookup` tracks pending requests, `PlayerOutput` owns players and `PlayerTimeline` protects bookmarks. |
+| Playback | `PlayerActivity` coordinates playback. `PlayerScreen` owns the views, `PlayerInput` interprets the remote, `PlayerLookup` tracks pending requests, `PlayerOutput` owns players and `PlayerTimeline` protects bookmarks. `MediaControls` reports both players to Android and accepts its media commands. `AdFilter` lists the ad requests that web players must not complete. |
 | Delivery | `UpdateController` manages offers. The `updates` package checks the release, verifies the downloaded APK and delegates installation to Android. |
 
 Keep both resource sets in sync. Use synthetic, offline fixtures for provider changes. Test a clean installation and an upgrade on Android TV 9 and an Android 9 tablet. Verify startup, D-pad focus, touch, switching sources, an interrupted request, pause, seek, resume and retention of site exclusions. Test a signed upgrade separately. A successful catalogue probe alone does not validate playback.

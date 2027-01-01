@@ -48,6 +48,25 @@ public final class PlayerInputTest {
         assertEquals(FORWARD, input.route(VIDEO, KEYCODE_DPAD_RIGHT, ACTION_DOWN, 5, false, true));
     }
 
+    @Test public void stopWorksOnceInEveryStateAndPreviousNeedsAPlayerOrAFailure() {
+        for (PlayerInput.Mode mode : PlayerInput.Mode.values()) {
+            assertEquals(STOP, down(mode, KEYCODE_MEDIA_STOP));
+            assertEquals(IGNORE, input.route(mode, KEYCODE_MEDIA_STOP, ACTION_DOWN, 1, false, true));
+            assertEquals(IGNORE, input.route(mode, KEYCODE_MEDIA_STOP, ACTION_UP, 0, false, true));
+        }
+        for (PlayerInput.Mode mode : new PlayerInput.Mode[]{VIDEO, EMBEDDED, NESTED, FAILED})
+            assertEquals(PREVIOUS_EPISODE, down(mode, KEYCODE_MEDIA_PREVIOUS));
+        assertEquals(IGNORE, down(LOADING, KEYCODE_MEDIA_PREVIOUS));
+        assertEquals(IGNORE, down(OFFLINE, KEYCODE_MEDIA_PREVIOUS));
+    }
+
+    @Test public void remotesWithSkipAndStepKeysSeekLikeTheArrows() {
+        for (int key : new int[]{KEYCODE_MEDIA_SKIP_BACKWARD, KEYCODE_MEDIA_STEP_BACKWARD})
+            assertEquals(REWIND, down(VIDEO, key));
+        for (int key : new int[]{KEYCODE_MEDIA_SKIP_FORWARD, KEYCODE_MEDIA_STEP_FORWARD})
+            assertEquals(FORWARD, down(VIDEO, key));
+    }
+
     @Test public void pausedDecoderCanBeStartedButLoadingCannotSeek() {
         assertEquals(PAUSE, down(NATIVE, KEYCODE_MEDIA_PAUSE));
         assertEquals(START, down(NATIVE, KEYCODE_MEDIA_PLAY));

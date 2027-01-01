@@ -79,12 +79,14 @@ final class PlayerWeb extends PlayerEngine {
         settings.setSafeBrowsingEnabled(true);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         settings.setJavaScriptCanOpenWindowsAutomatically(false);
-        settings.setSupportMultipleWindows(true); // No WebChromeClient to accept pop-ups.
+        settings.setSupportMultipleWindows(true); // PlayerChrome does not accept pop-ups.
         settings.setGeolocationEnabled(false);
         settings.setMediaPlaybackRequiresUserGesture(resolving());
         settings.setDomStorageEnabled(true);
         settings.setJavaScriptEnabled(true);
+        settings.setBlockNetworkImage(resolving());
         CookieManager.getInstance().setAcceptThirdPartyCookies(view, false);
+        view.setWebChromeClient(new PlayerChrome());
         view.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView webView, WebResourceRequest req) {
                 String url = req.getUrl().toString();
@@ -96,14 +98,23 @@ final class PlayerWeb extends PlayerEngine {
                 if (closed() || req.isForMainFrame() || !"GET".equals(req.getMethod())) return null;
                 if (kodik != null) kodik.observe(req);
                 if (!filter) return null;
-                AdFilter.Type ad = AdFilter.match(req.getUrl().toString());
+                String url = req.getUrl().toString();
+                AdFilter.Type ad = AdFilter.match(url);
+                if (ad == null && (resolving() || kodik != null))
+                    ad = AdFilter.hosting(url, req.getRequestHeaders().get("Referer"), pageUrl);
                 if (ad == null) return null;
                 // This callback runs off the UI thread. Never fetch or log the matched URL.
                 Map<String, String> headers = new HashMap<>();
-                headers.put("Access-Control-Allow-Origin", "*");
+                // Players send cookies to ad servers, and a browser then rejects a wildcard as an error.
+                String origin = AdFilter.origin(req.getRequestHeaders());
+                headers.put("Access-Control-Allow-Origin", origin == null ? "*" : origin);
+                if (origin != null) headers.put("Access-Control-Allow-Credentials", "true");
                 headers.put("Cache-Control", "no-store");
                 if (ad == AdFilter.Type.META)
                     return new WebResourceResponse("application/json", "UTF-8", 204, "No Content", headers, null);
+                if (ad == AdFilter.Type.SCRIPT)
+                    return new WebResourceResponse("text/javascript", "UTF-8", 200, "OK", headers,
+                            new ByteArrayInputStream(new byte[0]));
                 return new WebResourceResponse("application/xml", "UTF-8", 200, "OK", headers,
                         new ByteArrayInputStream(ad == AdFilter.Type.VMAP ? EMPTY_VMAP : EMPTY_VAST));
             }

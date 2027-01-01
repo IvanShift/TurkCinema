@@ -44,6 +44,20 @@ public class BackupDataTest {
         return row;
     }
 
+    @Test public void modesAndTheHomeScreenRowAreRestoredOnlyWithValidValues() throws Exception {
+        sample();
+        Map<String,Object> modes = Map.of("simpleMode", true, "performanceMode", PerformanceMode.LIGHTWEIGHT.name(),
+                "checkUpdates", false, "tvContinue", false);
+        settings.putAll(modes);
+        Map<String,Object> copy = BackupData.parse(BackupData.export(settings, stars, history).text).settings;
+        modes.forEach((key, value) -> assertEquals(key, value, copy.get(key)));
+        settings.put("performanceMode", "FASTEST");
+        settings.put("simpleMode", "yes");
+        BackupData.Export damaged = BackupData.export(settings, stars, history);
+        assertEquals(2, damaged.skipped);
+        assertFalse(BackupData.parse(damaged.text).settings.containsKey("performanceMode"));
+    }
+
     @Test public void oneDamagedEntryDoesNotBlockTheWholeBackup() throws Exception {
         sample();
         history.put("special", copy(history, 102, 2000).put("season", 0).toString());

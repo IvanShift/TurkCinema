@@ -16,6 +16,7 @@ abstract class LibrarySettings {
     private static final String PROXY = "proxy";
     private static final String SOURCES = "enabledSources";
     private static final String SIMPLE = "simpleMode", AUTOPLAY = "autoplay", REFRESH = "refreshMinutes";
+    private static final String TV_CONTINUE = "tvContinue";
 
     LibrarySettings(SharedPreferences prefs) { this.prefs = prefs; }
 
@@ -76,6 +77,8 @@ abstract class LibrarySettings {
 
     boolean autoplay() { return prefs.getBoolean(AUTOPLAY, true); }
     void toggleAutoplay() { prefs.edit().putBoolean(AUTOPLAY, !autoplay()).apply(); }
+    boolean tvContinue() { return prefs.getBoolean(TV_CONTINUE, true); }
+    void toggleTvContinue() { prefs.edit().putBoolean(TV_CONTINUE, !tvContinue()).apply(); }
 
     Map<String, String> enabledSources() {
         return Sources.selected(prefs.getStringSet(SOURCES, Collections.emptySet()));

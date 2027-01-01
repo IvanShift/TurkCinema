@@ -43,7 +43,9 @@ public class PlayNextTest {
         }
     }
 
-    private PlayNext.Plan plan() { return new PlayNext.Plan(library, alerts, published); }
+    private final Map<String, ResumeCards.Card> started = new HashMap<>();
+
+    private PlayNext.Plan plan() { return new PlayNext.Plan(library, alerts, published, started); }
 
     private static List<String> ids(List<Show> shows) {
         return shows.stream().map(Show::id).collect(java.util.stream.Collectors.toList());
@@ -128,6 +130,80 @@ public class PlayNextTest {
         for (Show show : cards) publish(show, 11);
         assertTrue(plan().publish.isEmpty());
         assertTrue(plan().remove.isEmpty());
+    }
+
+    @Test public void aStartedStoryKeepsOneCardAndMentionsItsReleases() {
+        library.saveProgress(a, episode(9), 600_000, 3_600_000, false, true);
+        released(b, 12);
+        PlayNext.Plan plan = plan();
+        assertEquals(List.of(a.id()), ids(plan.resume.publish));
+        assertTrue(plan.publish.isEmpty());
+        assertEquals(Library.order(1, 12), plan.resume.fresh(a).order());
+        started.put(a.id(), new ResumeCards.Card(8, plan.resume.state(a)));
+        assertTrue(plan().resume.publish.isEmpty());
+        assertTrue(plan().resume.remove.isEmpty());
+        // Another release updates the same card instead of adding a second one.
+        released(b, 13);
+        assertEquals(List.of(a.id()), ids(plan().resume.publish));
+        assertEquals(Collections.singleton(a.id()), plan().resume.remove.keySet());
+    }
+
+    @Test public void startedEpisodesDoNotDependOnNotificationsOrFavorites() {
+        alerts.interval(0);
+        Show unsaved = show("turserial.ru", "Only in history");
+        library.saveProgress(unsaved, episode(3), 600_000, 3_600_000, false, true);
+        assertEquals(List.of(unsaved.id()), ids(plan().resume.publish));
+        assertNotNull(OpenEpisode.find(library, EpisodeNotifications.tag(unsaved)));
+        started.put(unsaved.id(), new ResumeCards.Card(8, plan().resume.state(unsaved)));
+        library.hideContinuing(List.of(unsaved));
+        assertEquals(Collections.singleton(unsaved.id()), plan().resume.remove.keySet());
+        library.saveProgress(unsaved, episode(3), 900_000, 3_600_000, false, true);
+        assertEquals(List.of(unsaved.id()), ids(plan().resume.publish));
+        library.toggleTvContinue();
+        assertTrue(plan().resume.publish.isEmpty());
+        assertEquals(Collections.singleton(unsaved.id()), plan().resume.remove.keySet());
+    }
+
+    @Test public void aGlanceAtAnEpisodeAndAnUnknownSuccessorStayOffTheHomeScreen() {
+        library.saveProgress(a, episode(9), 60_000, 3_600_000, false, true);
+        assertTrue(plan().resume.publish.isEmpty());
+        // A short video reaches the same share of its length sooner.
+        library.saveProgress(a, episode(9), 60_000, 600_000, false, true);
+        assertEquals(List.of(a.id()), ids(plan().resume.publish));
+        library.saveProgress(a, episode(9), 0, 3_600_000, true, true);
+        assertTrue(plan().resume.publish.isEmpty());
+    }
+
+    @Test public void aFinishedEpisodeNamesTheNextOneUntilItIsAnnouncedAsNew() {
+        Details page = new Details(a, List.of(episode(8), episode(9), episode(10)));
+        library.saveProgress(page, 1, 3_600_000, 3_600_000, true);
+        assertEquals(List.of(a.id()), ids(plan().resume.publish));
+        library.saveProgress(new Details(a, List.of(episode(10), episode(11))), 0, 3_600_000, 3_600_000, true);
+        released(a, 11);
+        assertTrue(plan().resume.publish.isEmpty());
+        assertEquals(List.of(a.id()), ids(plan().publish));
+        alerts.interval(0);
+        assertEquals(List.of(a.id()), ids(plan().resume.publish));
+    }
+
+    @Test public void theNewestStartedStoriesFillALimitedRow() throws Exception {
+        for (int i = 0; i < 8; i++) {
+            library.saveProgress(show("turserial.ru", "Started " + "x".repeat(i + 1)), episode(1),
+                    600_000, 3_600_000, false, true);
+            Thread.sleep(2);
+        }
+        List<String> cards = ids(plan().resume.publish);
+        assertEquals(ResumeCards.LIMIT, cards.size());
+        assertEquals(show("turserial.ru", "Started xxxxxxxx").id(), cards.get(0));
+    }
+
+    @Test public void startedCardsRejectDamagedValues() {
+        ResumeCards.Card card = ResumeCards.Card.read("15:1700000000000:4294967301");
+        assertEquals(15, card.program);
+        assertEquals("1700000000000:4294967301", card.state);
+        assertEquals(card.toString(), ResumeCards.Card.read(card.toString()).toString());
+        for (Object broken : new Object[]{null, 5L, "", "15", "15:3", "-1:3:1", "a:b:c", "1:2:3:4"})
+            assertNull(ResumeCards.Card.read(broken));
     }
 
     @Test public void savedRowsRejectDamagedValues() {

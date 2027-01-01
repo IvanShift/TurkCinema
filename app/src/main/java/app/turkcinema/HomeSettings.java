@@ -74,6 +74,14 @@ final class HomeSettings {
                         index -> customize(row, shown, index));
             }
         }
+        if (PlayNext.supported(host)) {
+            boolean shown = host.library.tvContinue();
+            menu.add(value(R.string.home_tv_continue, shown ? R.string.on_label : R.string.off_label), index -> {
+                host.library.toggleTvContinue();
+                PlayNext.sync(host.app);
+                show(index);
+            });
+        }
         menu.show(host.getString(R.string.home_settings), focused);
     }
 

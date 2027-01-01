@@ -11,20 +11,27 @@ import app.turkcinema.Models.Show;
 
 /** Exported entry for home screen cards. Accept only the opaque key of a show that is still saved. */
 public final class OpenEpisode extends Activity {
-    static final String SHOW = "show";
+    static final String SHOW = "show", RESUME = "resume";
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         Library library = new Library(this);
-        List<Show> favorites = library.favorites();
-        Show show = find(favorites, getIntent().getStringExtra(SHOW));
-        startActivity(show == null ? new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
-                : EpisodeNotifications.open(this, show, ShowGroups.arrivals(library)));
+        Show show = find(library, getIntent().getStringExtra(SHOW));
+        Intent open = show == null ? new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                : EpisodeNotifications.open(this, show, ShowGroups.arrivals(library));
+        // A started episode plays at once. A new one only gets the focus on its page.
+        if (getIntent().getBooleanExtra(RESUME, false)) open.putExtra("latest", false).putExtra("continue", true);
+        startActivity(open);
         finish();
     }
 
-    static Show find(List<Show> favorites, String tag) {
-        for (Show show : tag == null ? Collections.<Show>emptyList() : favorites)
+    static Show find(Library library, String tag) {
+        Show favorite = find(library.favorites(), tag);
+        return favorite == null ? find(library.history(), tag) : favorite;
+    }
+
+    static Show find(List<Show> saved, String tag) {
+        for (Show show : tag == null ? Collections.<Show>emptyList() : saved)
             if (EpisodeNotifications.tag(show).equals(tag)) return show;
         return null;
     }

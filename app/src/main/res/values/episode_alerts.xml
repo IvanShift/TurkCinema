@@ -7,6 +7,10 @@
     <string name="alert_blocked">Notifications blocked</string>
     <string name="alert_denied">Allow notifications for Turk Cinema in Android settings, then choose an interval again. In-app badges remain available.</string>
     <string name="alert_unavailable">Android could not schedule background checks.</string>
+    <string name="alert_offer">Tell you when a saved show gets a new episode? Turk Cinema will check favorites about once an hour. You can change this in Settings.</string>
+    <string name="alert_offer_tv">Show new episodes of saved shows on the TV home screen? Turk Cinema will check favorites about once an hour. You can change this in Settings.</string>
+    <string name="alert_enable">Turn on</string>
+    <string name="alert_later">Not now</string>
     <string name="alert_enabled">Background checks enabled. Android may delay checks to save power.</string>
     <string name="alert_mute">Mute notifications for this show</string>
     <string name="alert_unmute">Notify me about this show</string>

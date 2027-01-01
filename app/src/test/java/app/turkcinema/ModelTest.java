@@ -65,6 +65,10 @@ public class ModelTest {
         assertEquals(-1, list.nextIndex(4));
         assertEquals(-1, list.nextIndex(-1));
         assertEquals(-1, list.nextIndex(5));
+        assertEquals(1, list.previousIndex(2));
+        assertEquals(2, list.previousIndex(0));
+        assertEquals(-1, list.previousIndex(1));
+        assertEquals(-1, list.previousIndex(-1));
         assertEquals(0, list.resumeIndex(1, 2, true));
         assertEquals(-1, list.resumeIndex(1, 3, true));
     }

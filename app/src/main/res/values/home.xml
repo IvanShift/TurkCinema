@@ -12,4 +12,5 @@
     <string name="home_down">Move down</string>
     <string name="home_show">Show row</string>
     <string name="home_hide">Hide row</string>
+    <string name="home_tv_continue">Continue watching on the TV home screen</string>
 </resources>

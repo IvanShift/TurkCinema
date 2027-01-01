@@ -97,6 +97,11 @@ public final class Models {
             return next;
         }
 
+        int previousIndex(int current) {
+            for (int i = 0; current >= 0 && i < episodes.size(); i++) if (nextIndex(i) == current) return i;
+            return -1;
+        }
+
         public int resumeIndex(int season, int number, boolean completed) {
             for (int i = 0; i < episodes.size(); i++) {
                 Episode current = episodes.get(i);

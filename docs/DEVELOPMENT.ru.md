@@ -4,7 +4,7 @@
 
 ## Локальная сборка
 
-Установите JDK 17, Android SDK Platform 35, Build Tools 35.0.0 и platform-tools. Для тестов WebView понадобится Node.js. Укажите путь к SDK в `ANDROID_HOME` или в Android Studio. Запускайте Gradle Wrapper из корня репозитория. При первой сборке он загрузит зависимости.
+Установите JDK 17, Android SDK Platform 37.0, Build Tools 37.0.0 и platform-tools. Для тестов WebView понадобится Node.js. Укажите путь к SDK в `ANDROID_HOME` или в Android Studio. Запускайте Gradle Wrapper из корня репозитория. При первой сборке он загрузит зависимости.
 
 **Windows PowerShell**
 
@@ -31,7 +31,7 @@ node scripts/test-player-web-script.mjs
 | Отрисовка каталога | `CatalogueTasks` выполняет группировку в фоновом потоке и отбрасывает устаревшие результаты. `PerformanceMode` определяет режим. `CinemaApp` применяет его к постерам и реагирует на нехватку памяти. |
 | Источники | `SourceRegistry` хранит список сайтов и их возможности. `Sources` направляет запросы адаптерам. `SourceProbe` проверяет метаданные без запуска видео. |
 | Данные | `LibrarySettings` хранит настройки, `Library` ведёт историю и определяет новые серии. `FavoriteStore` сохраняет выбранные сайты. `FavoriteDiscovery` ищет совпадения в фоновом потоке и перед сохранением повторно проверяет выбор пользователя. |
-| Новые серии | `NewEpisodes` описывает непросмотренный диапазон серий сериала. `ShowGroups.arrivals` выбирает для сериала один сайт, поэтому метки, ряд и уведомления называют одно число. `EpisodeCheckJob` проверяет серии в фоне, `EpisodeNotifications` создаёт уведомления Android. `PlayNext` обновляет ряд на главном экране телевизора, `Artwork` передаёт для него постеры, `OpenEpisode` открывает карточки. |
+| Новые серии | `NewEpisodes` описывает непросмотренный диапазон серий сериала. `ShowGroups.arrivals` выбирает для сериала один сайт, поэтому метки, ряд и уведомления называют одно число. `EpisodeCheckJob` проверяет серии в фоне, `EpisodeNotifications` создаёт уведомления Android. `PlayNext` обновляет ряд на главном экране телевизора, `ResumeCards` выбирает для него начатые сериалы, `Artwork` передаёт для него постеры, `OpenEpisode` открывает карточки. |
 | Карточка | `DetailLoader` загружает данные, `DetailPlaylist` проверяет список серий, `DetailActions` обрабатывает меню, а `DetailActivity` управляет экраном. |
 | Плеер | `PlayerActivity` координирует воспроизведение. `PlayerScreen` отвечает за интерфейс, `PlayerInput` обрабатывает пульт, `PlayerLookup` отслеживает запросы, `PlayerOutput` управляет проигрывателями, `PlayerTimeline` сохраняет позицию. |
 | Обновления | `UpdateController` управляет предложениями обновиться. Пакет `updates` проверяет релиз и скачанный APK, затем открывает системный установщик. |

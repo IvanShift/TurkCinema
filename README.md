@@ -54,6 +54,6 @@ Turk Cinema объединяет **TurokTV, RuTurkSerial, TurSerial и TurkishTV
 
 ## Разработка
 
-Для сборки нужны JDK 17 и Android SDK 35. В корне проекта выполните `./gradlew assembleDebug` или `.\gradlew.bat assembleDebug` в PowerShell.
+Для сборки нужны JDK 17 и Android SDK 37. В корне проекта выполните `./gradlew assembleDebug` или `.\gradlew.bat assembleDebug` в PowerShell.
 
 [Сборка и архитектура](https://ivanshift.github.io/TurkCinema/ru/development/) · [Добавление сайта](https://ivanshift.github.io/TurkCinema/ru/sources/) · [История релизов](https://github.com/IvanShift/TurkCinema/releases) · [Руководство в репозитории](docs/GUIDE.ru.md)

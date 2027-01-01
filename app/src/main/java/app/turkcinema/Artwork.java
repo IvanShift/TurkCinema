@@ -29,7 +29,7 @@ public final class Artwork extends ContentProvider {
         Context context = getContext();
         if (!"r".equals(mode) || context == null || !(context.getApplicationContext() instanceof CinemaApp app)
                 || app.posters == null) throw new FileNotFoundException();
-        Show show = OpenEpisode.find(new Library(app).favorites(), uri.getLastPathSegment());
+        Show show = OpenEpisode.find(new Library(app), uri.getLastPathSegment());
         byte[] image = show == null ? null : app.posters.original(show);
         if (image == null) throw new FileNotFoundException();
         return openPipeHelper(uri, "image/*", null, image, (pipe, source, type, options, bytes) -> {

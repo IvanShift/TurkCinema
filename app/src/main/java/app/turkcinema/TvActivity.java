@@ -42,6 +42,11 @@ abstract class TvActivity extends Activity {
         PlayNext.sync(app);
     }
 
+    @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(request, permissions, results);
+        EpisodeAlertMenu.permissionResult(this, request);
+    }
+
     protected void onInputModeChanged() {}
     protected void onPointerDown() {}
 

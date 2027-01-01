@@ -46,6 +46,16 @@ public final class EpisodeAlertsTest {
         assertFalse(EpisodeAlerts.valid(1441));
     }
 
+    @Test public void theFeatureIsOfferedOnceAndNeverAfterADecision() {
+        assertTrue(prefs.undecided());
+        prefs.offered();
+        assertFalse(new EpisodeAlerts(store).undecided());
+        assertEquals(0, prefs.minutes());
+        EpisodeAlerts declined = new EpisodeAlerts(LibraryTest.preferences());
+        declined.interval(0);
+        assertFalse(declined.undecided());
+    }
+
     @Test public void optInIsExplicitAndInvalidIntervalsAreOff() {
         assertEquals(0, prefs.minutes());
         assertFalse(prefs.include(first));

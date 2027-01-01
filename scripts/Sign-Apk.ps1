@@ -8,7 +8,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$tools = Join-Path $env:ANDROID_HOME 'build-tools/35.0.0'
+$tools = Join-Path $env:ANDROID_HOME 'build-tools/37.0.0'
 $version = $Tag.Substring(1)
 $name = "TurkCinema-$version.apk"
 $target = Join-Path (New-Item -ItemType Directory -Path $OutputDirectory -Force).FullName $name
@@ -29,7 +29,10 @@ if ($LASTEXITCODE -ne 0) { throw 'APK alignment check failed.' }
 if ($LASTEXITCODE -ne 0) { throw 'APK signing failed.' }
 $certificate = & "$tools/apksigner" verify --min-sdk-version 28 --print-certs $target
 $expected = 'e33b42f2b30ea639a34c9a4e1a2c22c348128d881202a2c08ee13b42d4cfbf14'
-if ($LASTEXITCODE -ne 0 -or $certificate -notcontains "Signer #1 certificate SHA-256 digest: $expected") {
+# The signer label depends on the build tools, so compare every reported digest.
+$digests = @($certificate | Select-String 'certificate SHA-256 digest: (\S+)$' |
+    ForEach-Object { $_.Matches[0].Groups[1].Value } | Sort-Object -Unique)
+if ($LASTEXITCODE -ne 0 -or $digests.Count -ne 1 -or $digests[0] -ne $expected) {
     throw 'The signature does not match the original Turk Cinema certificate.'
 }
 $hash = (Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash.ToLowerInvariant()

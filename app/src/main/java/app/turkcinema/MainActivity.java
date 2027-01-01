@@ -436,11 +436,6 @@ public final class MainActivity extends TvActivity {
         clock.resume();
     }
 
-    @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
-        super.onRequestPermissionsResult(request, permissions, results);
-        EpisodeAlertMenu.permissionResult(this, request);
-    }
-
     @Override protected void onRestart() {
         super.onRestart();
         if (new EpisodeAlerts(this).minutes() > 0) libraryChanged();

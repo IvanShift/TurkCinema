@@ -54,6 +54,6 @@ If an episode fails, try **Settings → Diagnostics**. When [reporting an issue]
 
 ## Development
 
-Use JDK 17 and Android SDK 35. Run `./gradlew assembleDebug` or `.\gradlew.bat assembleDebug` in PowerShell from the repository root.
+Use JDK 17 and Android SDK 37. Run `./gradlew assembleDebug` or `.\gradlew.bat assembleDebug` in PowerShell from the repository root.
 
 [Build and architecture](https://ivanshift.github.io/TurkCinema/en/development/) · [Add a provider](https://ivanshift.github.io/TurkCinema/en/sources/) · [Release history](https://github.com/IvanShift/TurkCinema/releases) · [In-repo guide](docs/GUIDE.md)

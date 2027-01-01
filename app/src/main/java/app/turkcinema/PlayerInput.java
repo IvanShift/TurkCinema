@@ -17,6 +17,7 @@ final class PlayerInput {
         PlayerRemote key = resolve(code, mode != Mode.OFFLINE && menu, web, mode != Mode.FAILED && options);
         if (key == SYSTEM) return SYSTEM;
         boolean down = action == ACTION_DOWN;
+        if (key == STOP) return down && repeat == 0 ? STOP : IGNORE;
         if (mode == Mode.OFFLINE) {
             if (!down || repeat > 0) return IGNORE;
             return switch (key) {
@@ -42,6 +43,7 @@ final class PlayerInput {
             case MENU -> EXTERNAL;
             case REWIND -> OTHER_STREAM;
             case FORWARD, NEXT_EPISODE -> NEXT_EPISODE;
+            case PREVIOUS_EPISODE -> PREVIOUS_EPISODE;
             case TOGGLE_PLAY, PLAY -> RETRY;
             default -> IGNORE;
         };

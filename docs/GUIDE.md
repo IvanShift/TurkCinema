@@ -1,4 +1,4 @@
-# Turk Cinema 1.9 user guide
+# Turk Cinema 1.10 user guide
 
 **English** · [Русский](GUIDE.ru.md) · [Download the latest APK](https://github.com/IvanShift/TurkCinema/releases/latest) · [Release notes](releases/)
 
@@ -38,6 +38,7 @@ An internet connection is required for video. Embedded players and some episode 
 | More actions | Hold OK on a Continue card, History poster or numbered episode. | Touch and hold the same item. |
 | Play or pause | Press OK during playback. | Tap the picture to show controls, then tap Play or Pause. |
 | Seek | Press ← or →. Hold to jump farther. | Tap a skip button or drag the timeline when available. |
+| Media keys | Play, Pause, Stop, Rewind, Fast forward, Next and Previous work. Previous first returns to the start of the episode, and from there opens the previous one. | |
 | Player options | Press ↑ or ↓, then ← or → and OK. Back closes the menu. | Tap the video, then **Playback options**. |
 
 A web player with its own controls may use the arrows and OK directly. Try ↑ for the app menu when the hint is visible. An external app controls its own shortcuts.
@@ -51,6 +52,7 @@ Open **Settings → Home screen** to customize the rows and choose where to star
 - **Layout → Rows** is the default. Select **Continue watching**, **New episodes of your shows** or **Favorites** and choose **Move up**, **Move down**, **Hide row** or **Show row**. Hiding a row preserves its contents.
 - **Layout → Classic** keeps the catalogue and the new-episode row when available. A **Continue** button gives access to unfinished shows. Returning to Rows restores your previous choices.
 - **Open on launch** can focus the first available row (default), last watched show, catalogue, favorites or history. Last watched may open History if the show is outside Continue. Launch focus does not start video.
+- **Continue watching on the TV home screen** controls the cards of started shows in the system **Play Next** row. It is on by default and appears only on devices with that row.
 
 **Settings → Simple mode** is off by default. It enlarges small text, increases contrast and strengthens the focus outline. The tabs become **Home**, **Favorites**, **Search** and **Settings**. Open **Favorites → History** to view your history. Select **Favorites** to return. Home uses the default rows. If only Continue appears, check that you have favorites and that newer episodes have been found.
 
@@ -70,7 +72,7 @@ At startup, **Auto** selects **Lightweight** when Android classifies the device 
 | Concurrent poster downloads | Up to 4 | Up to 2 |
 | Poster cache in RAM | Up to 1/8 of the app memory limit, capped at 32 MiB | Up to 1/16 of the limit, capped at 12 MiB |
 
-A manual selection takes effect immediately and stays on this device. Backups exclude this setting. Either mode works with Simple mode. Your video quality, player and disk cache limit stay the same.
+A manual selection takes effect immediately, stays on this device and is included in backups. Either mode works with Simple mode. Your video quality, player and disk cache limit stay the same.
 
 ## Catalogue and search
 
@@ -134,7 +136,7 @@ The first successful check records the highest confirmed season and episode numb
 
 Open **New episodes of your shows** on Home to focus the new episode. Selecting an Android alert opens the corresponding show. For matching sites, the app tries to send a single notification for the same season and episode. You can also use **Favorites → Lists and sorting → Shows with new episodes** when available. The poster and the shelf show how many episodes are new, as counted on the site that is furthest ahead. The **Favorites** tab shows how many shows have new episodes. The badge clears once you watch that episode or a later one. One site is enough when the others use the same season number. The show page highlights new episodes and opens at the earliest one. Removing a site from favorites clears its episode tracking.
 
-To receive Android alerts, choose an interval in **Settings → New episode notifications** and grant permission if asked. While alerts are enabled, **More → Mute notifications for this show** mutes the linked favorites, including matches added later. Select **Notify me about this show** to resume. Muting leaves in-app badges available. Android can delay checks.
+When you save your first show, the app offers once to turn on alerts with an hourly check. You can always turn them on, change or turn them off: choose an interval in **Settings → New episode notifications** and grant permission if asked. While alerts are enabled, **More → Mute notifications for this show** mutes the linked favorites, including matches added later. Select **Notify me about this show** to resume. Muting leaves in-app badges available. Android can delay checks.
 
 Android TV usually hides app notifications. While alerts are enabled, new episodes therefore also appear on the TV home screen in the **Play Next** row. A card opens the show and disappears after you watch it. A card that you remove returns only with the next episode. If the row is missing, check the home screen settings of your TV.
 
@@ -154,6 +156,8 @@ The app loads the catalogue when you open Home. Foreground timers pause while wa
 Select a **Continue watching** card to resume after the app checks the episode. When the duration is known, the card shows progress and minutes left. After completion it can point to the next confirmed episode. If the match is uncertain, choose an episode on the show page.
 
 Hold OK or long-press a Continue card for **Show details**, **Restart episode**, **Choose source** or **Hide from Continue watching**. A hidden show returns when you play it again. Its history, bookmarks and favorites remain intact.
+
+On Android TV, up to five started shows also appear on the TV home screen in the **Play Next** row. A card appears after two minutes or 3% of an episode and resumes playback at once. After a finished episode it names the next one, if the app knows it. A card that you remove on the TV returns after you watch more. A show hidden from Continue watching leaves that row too.
 
 To erase saved positions, hold OK or long-press the poster in **History**, then choose **Remove from history**. For a group, you can select **Remove from one site only**. Check the confirmation carefully. This resets positions for the selected records and preserves favorites. The regular History screen also has a separate **Remove from history** button.
 
@@ -185,7 +189,7 @@ With Media3 as the default, the app can look for a direct stream on another enab
 
 Some sites first open a web player to find a stream. For TurkishTV with Kodik, wait for the play button or the Media3 hint and press OK once. A compatible stream may then open in Media3. Other videos, including some VK Video embeds, can remain in the web player.
 
-**Settings → Ad blocking** is on by default. In compatible web players the app filters known ad requests and presses enabled skip buttons. Recognized ads do not update the episode bookmark. Unrecognized ads and ads edited into the video may still play. If the web player fails to start, try disabling this option temporarily.
+**Settings → Ad blocking** is on by default. In compatible web players the app filters known ad requests and presses enabled skip buttons. Recognized ads do not update the episode bookmark. While the app looks for a player on a site's page, it does not load the banners and counters of that page. Unrecognized ads and ads edited into the video may still play. Media3 never shows web player ads. If the web player fails to start, try disabling this option temporarily.
 
 ## Playback options
 
@@ -249,7 +253,7 @@ Choose **Clear poster cache**, **Clear catalogue cache** or **Clear both caches*
 
 ## Backup and restore
 
-**Settings → Backup and restore → Save a backup** creates an unencrypted JSON file. Keep it private. It can include show titles and links, favorites, site exclusions, viewing history, playback positions, common preferences and custom site addresses. Video files, direct stream links, cache, proxy, external player selection, intro markers and notification preferences are excluded.
+**Settings → Backup and restore → Save a backup** creates an unencrypted JSON file. Keep it private. It can include show titles and links, favorites, site exclusions, viewing history, playback positions, common preferences, Simple mode, the performance mode, update checks and custom site addresses. Video files, direct stream links, cache, proxy, external player selection, intro markers and notification preferences are excluded.
 
 1. Choose a private destination. If the TV has no system file picker, or the picker closes at once, choose **App folder**. The path is shown on screen. Copy the file elsewhere before uninstalling. Other apps with storage access on older devices may be able to read that folder.
 2. On the destination device choose **Restore from a file**. Without a file picker, choose **App folder**, put `TurkCinema.json` in the displayed folder or select a dated backup created on that TV.

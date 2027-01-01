@@ -3,25 +3,28 @@ plugins {
 }
 
 android {
-    namespace 'app.turkcinema'
-    compileSdk 35
+    namespace = 'app.turkcinema'
+    compileSdk = 37
+    buildToolsVersion = '37.0.0'
+    androidResources {
+        localeFilters += ['en', 'ru']
+    }
     buildFeatures {
-        buildConfig true
+        buildConfig = true
     }
     bundle {
         language { enableSplit = false }
     }
     defaultConfig {
-        applicationId 'app.turkcinema'
-        minSdk 28
-        targetSdk 35
-        versionCode 32
-        versionName '1.9'
-        resourceConfigurations += ['en', 'ru']
+        applicationId = 'app.turkcinema'
+        minSdk = 28
+        targetSdk = 35
+        versionCode = 33
+        versionName = '1.10'
     }
     compileOptions {
-        sourceCompatibility JavaVersion.VERSION_17
-        targetCompatibility JavaVersion.VERSION_17
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
     }
 }
 
@@ -32,7 +35,7 @@ def stageReleaseNotes = tasks.register('stageReleaseNotes', Copy) {
     rename { 'release.md' }
     into notesDirectory
 }
-android.sourceSets.main.assets.srcDir(notesDirectory)
+android.sourceSets.main.assets.srcDir(notesDirectory.get().asFile)
 tasks.named('preBuild').configure { dependsOn stageReleaseNotes }
 
 // A translation-only edit may leave compiled resource IDs unchanged.
@@ -42,17 +45,17 @@ tasks.withType(Test).configureEach {
 }
 
 dependencies {
-    implementation 'androidx.core:core:1.15.0'
-    implementation 'androidx.media3:media3-exoplayer:1.6.1'
-    implementation 'androidx.media3:media3-datasource-okhttp:1.6.1'
+    implementation 'androidx.core:core:1.20.0'
+    implementation 'androidx.media3:media3-exoplayer:1.11.2'
+    implementation 'androidx.media3:media3-datasource-okhttp:1.11.2'
     implementation 'androidx.webkit:webkit:1.18.0'
-    implementation 'androidx.media3:media3-exoplayer-hls:1.6.1'
-    implementation 'androidx.media3:media3-exoplayer-dash:1.6.1'
-    implementation 'androidx.media3:media3-ui:1.6.1'
+    implementation 'androidx.media3:media3-exoplayer-hls:1.11.2'
+    implementation 'androidx.media3:media3-exoplayer-dash:1.11.2'
+    implementation 'androidx.media3:media3-ui:1.11.2'
     implementation 'com.squareup.okhttp3:okhttp:4.12.0'
     implementation 'org.conscrypt:conscrypt-android:2.10.0'
     testRuntimeOnly 'org.conscrypt:conscrypt-openjdk-uber:2.10.0'
-    implementation 'org.jsoup:jsoup:1.18.3'
+    implementation 'org.jsoup:jsoup:1.24.1'
     testImplementation 'junit:junit:4.13.2'
-    testImplementation 'org.json:json:20240303'
+    testImplementation 'org.json:json:20261213'
 }

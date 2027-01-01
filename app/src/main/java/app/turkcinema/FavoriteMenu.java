@@ -62,6 +62,7 @@ final class FavoriteMenu {
         added.removeAll(before);
         new EpisodeAlerts(host).inherit(before, added);
         changed.run();
+        if (before.isEmpty() && !added.isEmpty()) EpisodeAlertMenu.offer(host);
     }
 
     void open(Runnable changed, Runnable refresh, BiConsumer<Show, ShowGroups> openLatest) {

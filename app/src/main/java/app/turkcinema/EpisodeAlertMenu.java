@@ -12,7 +12,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.IntFunction;
 
-/** The permission prompt is reachable only after an explicit choice of a background interval. */
+/** The permission prompt is reachable only after an explicit choice to check in the background. */
 final class EpisodeAlertMenu {
     private static final int REQUEST = 18000;
 
@@ -29,14 +29,29 @@ final class EpisodeAlertMenu {
             for (int value : EpisodeAlerts.OPTIONS) labels.add(value == 0
                     ? host.getString(R.string.alert_off) : intervalLabel.apply(value));
             host.ui.choose(host.getString(R.string.alert_prompt), labels,
-                    EpisodeAlerts.OPTIONS.indexOf(minutes), selected -> {
-                        int value = EpisodeAlerts.OPTIONS.get(selected);
-                        if (value > 0 && Build.VERSION.SDK_INT >= 33 && EpisodeNotifications.needsPermission(host)) {
-                            // Encode the choice in the request so a recreated activity does not lose it.
-                            host.requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQUEST + value);
-                        } else apply(host, value);
-                    });
+                    EpisodeAlerts.OPTIONS.indexOf(minutes),
+                    selected -> choose(host, EpisodeAlerts.OPTIONS.get(selected)));
         });
+    }
+
+    private static void choose(TvActivity host, int minutes) {
+        if (minutes > 0 && Build.VERSION.SDK_INT >= 33 && EpisodeNotifications.needsPermission(host)) {
+            // Encode the choice in the request so a recreated activity does not lose it.
+            host.requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQUEST + minutes);
+        } else apply(host, minutes);
+    }
+
+    /** Mention the feature once, when the viewer first saves a show. A second OK press must not enable it. */
+    static void offer(TvActivity host) {
+        EpisodeAlerts prefs = new EpisodeAlerts(host);
+        if (!prefs.undecided() || !visible(host) && !EpisodeNotifications.needsPermission(host)) return;
+        prefs.offered();
+        AlertDialog dialog = new AlertDialog.Builder(host).setTitle(R.string.alert_settings)
+                .setMessage(PlayNext.supported(host) ? R.string.alert_offer_tv : R.string.alert_offer)
+                .setNegativeButton(R.string.alert_later, null)
+                .setPositiveButton(R.string.alert_enable, (d, which) -> choose(host, RefreshSchedule.DEFAULT_MINUTES))
+                .show();
+        dialog.getButton(AlertDialog.BUTTON_NEGATIVE).requestFocus();
     }
 
     /** A TV can still show new episodes on its home screen after a denied notification permission. */

@@ -7,6 +7,10 @@
     <string name="alert_blocked">Уведомления заблокированы</string>
     <string name="alert_denied">Разрешите уведомления Turk Cinema в настройках Android и снова выберите интервал. Отметки о новых сериях в приложении остаются доступны.</string>
     <string name="alert_unavailable">Android не удалось запланировать проверку в фоне.</string>
+    <string name="alert_offer">Сообщать, когда у сериала из избранного выйдет новая серия? Turk Cinema будет проверять избранное примерно раз в час. Это можно изменить в настройках.</string>
+    <string name="alert_offer_tv">Показывать новые серии избранных сериалов на главном экране телевизора? Turk Cinema будет проверять избранное примерно раз в час. Это можно изменить в настройках.</string>
+    <string name="alert_enable">Включить</string>
+    <string name="alert_later">Не сейчас</string>
     <string name="alert_enabled">Фоновые проверки включены. Для экономии энергии Android может отложить проверку.</string>
     <string name="alert_mute">Не уведомлять об этом сериале</string>
     <string name="alert_unmute">Уведомлять об этом сериале</string>

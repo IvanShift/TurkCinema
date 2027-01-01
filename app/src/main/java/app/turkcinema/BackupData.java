@@ -31,7 +31,8 @@ final class BackupData {
     private static final List<String> KEYS = Arrays.asList("language", "inputMode", "posterMode",
             "favoriteFilter", "favoriteSort", "refreshMinutes", "enabledSources", "autoplay", "defaultPlayer",
             "skipAds", "homeLayout", "posterLimit", "posterCache", "preload",
-            "startQuality", "startTimeout", "playbackSpeed", "seekStep");
+            "startQuality", "startTimeout", "playbackSpeed", "seekStep",
+            "simpleMode", "performanceMode", "checkUpdates", "tvContinue");
     private static final String FORMAT = "TurkCinema/1";
     private static final String EPISODE_KEY = "[1-9][0-9]{0,3}:([1-9][0-9]{0,5}|1000000)";
 
@@ -224,6 +225,7 @@ final class BackupData {
             case "defaultPlayer": require("media3".equals(value) || "web".equals(value)); break;
             case "inputMode": InputMode.valueOf((String) value); break;
             case "posterMode": PosterStyle.valueOf((String) value); break;
+            case "performanceMode": PerformanceMode.valueOf((String) value); break;
             case "favoriteFilter": FavoriteLists.Group.valueOf((String) value); break;
             case "favoriteSort": FavoriteLists.Sort.valueOf((String) value); break;
             case "homeLayout": require(HomeLayout.read((String) value).encode().equals(value)); break;
