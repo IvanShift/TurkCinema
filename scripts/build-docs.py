@@ -113,7 +113,7 @@ def build(lang):
 
 {intro}
 
-## {label}
+## {label} {{ #guide }}
 
 """ + "\n\n".join(cards))
     config = {
