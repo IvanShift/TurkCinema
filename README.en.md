@@ -40,7 +40,7 @@ Install [updates](https://ivanshift.github.io/TurkCinema/en/updates/) from the a
 | [Skip intro](https://ivanshift.github.io/TurkCinema/en/intro/) | Mark the end of the intro in Media3. Skip it on demand or automatically in later episodes. |
 | [Simple mode](https://ivanshift.github.io/TurkCinema/en/home/) | Larger text, stronger focus contrast and the main settings in the first section. |
 | [Performance](https://ivanshift.github.io/TurkCinema/en/home/) | Let Auto choose based on memory or select Standard or Lightweight. Video quality stays the same. |
-| [Notifications](https://ivanshift.github.io/TurkCinema/en/alerts/) | Choose how often to check for new episodes. They appear on the Android TV home screen in the Play Next row. Background checks start off. |
+| [New episodes](https://ivanshift.github.io/TurkCinema/en/alerts/) | The app counts the new episodes of your favorites. Turn on notifications to see them on the Android TV home screen too, in the Play Next row. |
 
 | Show details | Sites in favorites |
 | --- | --- |

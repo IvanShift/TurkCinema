@@ -15,7 +15,7 @@ OUT = ROOT / "build" / "site"
 REPO = "https://github.com/IvanShift/TurkCinema"
 URL = "https://ivanshift.github.io/TurkCinema/"
 TOPICS = (
-    ("Начало работы", "Getting started", ("install", "controls", "home")),
+    ("Начало работы", "Getting started", ("install", "controls", "home", "settings")),
     ("Каталог", "Catalogue", ("search", "posters", "episodes")),
     ("Библиотека", "Library", ("favorites", "alerts", "intervals", "history")),
     ("Просмотр", "Playback", ("players", "preferences", "intro")),
@@ -43,6 +43,11 @@ def github_link(match):
     return f"]({REPO}/{kind}/main/{path})"
 
 
+def anchor(title):
+    """GitHub derives the address of a heading from its text."""
+    return re.sub(r"[^\w -]", "", title.lower()).replace(" ", "-")
+
+
 def build(lang):
     ru = lang == "ru"
     suffix = ".ru.md" if ru else ".md"
@@ -52,7 +57,12 @@ def build(lang):
     sections = re.split(r"^## (?!#)", read("GUIDE" + suffix), flags=re.M)
     # Skip the Markdown-only language links and table of contents.
     intro = sections[0].split("\n\n", 2)[2].strip()
-    sections = iter(sections[2:])
+    sections = [section.strip().split("\n", 1) for section in sections[2:]]
+    slugs = [slug for _, _, ids in TOPICS for slug in ids]
+    if len(sections) != len(slugs):
+        raise ValueError("Every guide chapter needs one navigation entry")
+    pages = {anchor(title): f"{slug}.md" for (title, _), slug in zip(sections, slugs)}
+    sections = iter(sections)
     install = "Установить" if ru else "Install"
     controls = "Управление" if ru else "Controls"
     label = "Руководство" if ru else "Guide"
@@ -67,10 +77,12 @@ def build(lang):
     for title_ru, title_en, ids in TOPICS:
         links = []
         for slug in ids:
-            title, body = next(sections).strip().split("\n", 1)
+            title, body = next(sections)
             if slug == "privacy":
                 body = re.sub(r"(?m)^\[.*?\]\(#.*?\).*$", "", body)
-            picture = {"favorites": "favorites", "home": "simple", "episodes": "episodes"}.get(slug)
+            # Chapters link to each other by heading on GitHub and by page on the site.
+            body = re.sub(r"\]\(#([^)]+)\)", lambda link: f"]({pages[link.group(1)]})", body)
+            picture = {"home": "simple", "episodes": "episodes"}.get(slug)
             if picture:
                 body += f"\n\n![{title}](assets/{lang}-{picture}.jpg)"
             put(docs / f"{slug}.md", f"# {title}\n{body}")
@@ -80,8 +92,6 @@ def build(lang):
         cards.append(f"- **{category}**\n\n" + " · ".join(
             f"    [{title}]({path})" if i == 0 else f"[{title}]({path})"
             for i, link in enumerate(links) for title, path in link.items()))
-    if next(sections, None) is not None:
-        raise ValueError("A guide chapter has no navigation entry")
     dev = []
     for prefix, slug in (("DEVELOPMENT", "development"), ("SOURCES", "sources")):
         text = read(prefix + suffix)
