@@ -491,6 +491,16 @@ The app checks the checksum, package, signing certificate and number of the new 
 
 Very old versions, up to 0.4, may fail to update by themselves. Then install the new APK from Releases over the old copy once. If Android reports a signature conflict, do not remove the app before you save a backup.
 
+### Where the downloaded update is stored
+
+The file goes to the private cache of the app: `/data/data/app.turkcinema/cache/updates/TurkCinema.apk`. It is not in Downloads, and a file manager without root access does not show this folder.
+
+- **Space.** There is only one file, currently about 13 MB. The next update replaces it. If you cancel the download or it fails, the downloaded part is deleted at once.
+- **Removal.** At launch the app deletes the file if it is more than a day old. It stays right after the installation because the system installer may still be reading it.
+- **Removing it sooner.** In the Android settings choose **Apps → Turk Cinema → Clear cache**. History, favorites and settings stay. Do not choose **Clear data** or **Clear storage**: that deletes them too. The buttons in [Storage and cache](#storage-and-cache) do not touch this file.
+
+To move the app to another device, download the APK from the [latest release page](https://github.com/IvanShift/TurkCinema/releases/latest).
+
 ## Diagnostics
 
 **Settings → Sites and network → Diagnostics** shows the device network, proxy status, playback components and latest site results. **Refresh** checks enabled sites immediately. Each sample follows the catalogue to a show page and looks for a confirmed numbered episode. It does not play the video.
