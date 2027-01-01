@@ -2,7 +2,7 @@
 <resources>
     <string name="site_addresses">Адреса источников</string>
     <string name="last_available">Это последняя доступная серия сезона.</string>
-    <string name="site_explain">Текущий адрес\nhttps://%1$s\n\nИсходный адрес\nhttps://%2$s\n\nУкажите проверенный HTTPS-домен того же сайта. Избранное и история сохранятся на устройстве.</string>
+    <string name="site_explain">Текущий адрес\nhttps://%1$s\n\nАдрес по умолчанию\nhttps://%2$s\n\nУкажите проверенный HTTPS-домен того же сайта. Избранное и история сохранятся на устройстве.</string>
     <string name="site_invalid">Введите домен, например turoktv.com, или его HTTPS-адрес без пути, логина и параметров. У каждого источника должен быть свой домен.</string>
     <string name="site_hint">Домен сайта</string>
     <string name="site_save">Сохранить</string>

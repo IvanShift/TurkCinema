@@ -32,7 +32,7 @@ final class MediaLinks {
     private static final Pattern CREDENTIALS = Pattern.compile("(?i)[?&;](?:password|passwd|auth|authorization|"
             + "(?:auth_|access_)?token|cookie|session(?:_?id)?|api_?key)=");
     private static final String EPISODE_LIST = "#simple-episodes-list, .episodes-list, .episode-list, "
-            + ".b-simple_episodes__list, .serial-episodes, .episodes";
+            + ".b-simple_episodes__list, .serial-episodes, .episodes, .episode-links-list";
     private static final String VIDEO = "video[src], video[data-src], video source[src], video source[data-src], "
             + "iframe[src], iframe[data-src]";
 

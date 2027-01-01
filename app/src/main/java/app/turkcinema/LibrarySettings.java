@@ -68,10 +68,10 @@ abstract class LibrarySettings {
         return result;
     }
 
-    /** Only store explicit overrides. The built-in address follows future releases. */
-    void sourceAddress(String source, String host) {
+    /** Only store explicit overrides. The standard address follows the published list and future releases. */
+    void sourceAddress(String source, String host, String standard) {
         String key = ADDRESS + source;
-        if (source.equals(host)) prefs.edit().remove(key).apply();
+        if (standard.equals(host)) prefs.edit().remove(key).apply();
         else prefs.edit().putString(key, host).apply();
     }
 

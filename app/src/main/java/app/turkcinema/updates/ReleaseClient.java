@@ -24,10 +24,12 @@ import okhttp3.ResponseBody;
 
 /** A cancellable update operation. Use a new instance after cancellation. Call on a worker thread. */
 public final class ReleaseClient {
-    private static final String LATEST = "https://api.github.com/repos/" + Release.REPOSITORY + "/releases/latest";
+    private static final String API = "https://api.github.com/repos/" + Release.REPOSITORY;
+    private static final String LATEST = API + "/releases/latest";
+    private static final String LISTS = API + "/contents/lists/sites.json";
     // Numeric GitHub repository ID used by the signed release asset redirects.
     private static final String ASSET_PATH = "/github-production-release-asset/1512601647/";
-    private static final int MAX_METADATA = 1024 * 1024;
+    private static final int MAX_METADATA = 1024 * 1024, MAX_LISTS = 64 * 1024;
     private final OkHttpClient client;
     private final Set<Call> active = new HashSet<>();
     private volatile boolean cancelled;
@@ -42,6 +44,11 @@ public final class ReleaseClient {
         String json = get(LATEST, response -> smallText(response, MAX_METADATA));
         checkCancelled();
         return Release.parse(json, installedVersion);
+    }
+
+    /** The main branch is read through the same host as the releases, so no other address has to be reachable. */
+    public String lists() throws IOException {
+        return get(LISTS, response -> smallText(response, MAX_LISTS));
     }
 
     /** GitHub may answer 403 or 429 to a shared proxy address. Any answer proves that the route works. */
@@ -122,11 +129,13 @@ public final class ReleaseClient {
 
     private String get(String url, ReadBody read) throws IOException {
         HttpUrl target = HttpUrl.get(url);
-        boolean metadata = url.equals(LATEST);
+        boolean api = url.startsWith(API);
+        String accept = url.equals(LISTS) ? "application/vnd.github.raw+json"
+                : api ? "application/vnd.github+json" : "application/octet-stream";
         for (int redirects = 0; redirects <= 2; redirects++) {
             Request request = new Request.Builder().url(target)
                     .header("Cache-Control", "no-cache, no-store")
-                    .header("Accept", metadata ? "application/vnd.github+json" : "application/octet-stream")
+                    .header("Accept", accept)
                     .build();
             Call call = client.newCall(request);
             // A slow line may need far longer. The read timeout still ends a stalled transfer.
@@ -137,7 +146,7 @@ public final class ReleaseClient {
             }
             try (Response response = call.execute()) {
                 checkCancelled();
-                if (!metadata && response.isRedirect()) {
+                if (!api && response.isRedirect()) {
                     target = assetRedirect(response.header("Location"));
                     continue;
                 }

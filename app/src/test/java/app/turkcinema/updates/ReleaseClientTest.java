@@ -60,6 +60,25 @@ public class ReleaseClientTest {
         return client(data, CDN, "abc", null).latest(installed);
     }
 
+    @Test public void listsComeFromTheMainBranchAndAreNeverRedirected() throws Exception {
+        String lists = "https://api.github.com/repos/IvanShift/TurkCinema/contents/lists/sites.json";
+        int[] code = {200};
+        String[] body = {"{\"format\":1}"};
+        ReleaseClient client = new ReleaseClient(new OkHttpClient.Builder().addInterceptor(chain -> {
+            assertEquals(lists, chain.request().url().toString());
+            assertEquals("application/vnd.github.raw+json", chain.request().header("Accept"));
+            return reply(chain, body[0]).newBuilder().code(code[0]).header("Location", CDN).build();
+        }).build());
+        assertEquals(body[0], client.lists());
+        for (int refused : new int[] {302, 403, 404}) {
+            code[0] = refused;
+            assertThrows(IOException.class, client::lists);
+        }
+        code[0] = 200;
+        body[0] = " ".repeat(64 * 1024 + 1);
+        assertThrows(IOException.class, client::lists);
+    }
+
     @Test public void comparesNumericSegmentsAndTreatsMissingPatchAsZero() throws Exception {
         String next = DATA.replace("0.1", "0.10");
         Release release = check(next, "0.9.9");

@@ -38,6 +38,15 @@ public class BackupDataTest {
         return BackupData.export(settings, stars, history).text;
     }
 
+    /** A published move can make the built-in domain an explicit choice. */
+    @Test public void theOriginalDomainOfTheSameSiteIsAValidAddress() throws Exception {
+        sample();
+        settings.put("address:" + SOURCE, SOURCE);
+        settings.put("address:turserial.ru", "turkishtv.cc");
+        BackupData copy = BackupData.parse(BackupData.export(settings, stars, history).text);
+        assertEquals(Map.of(SOURCE, SOURCE), copy.addresses);
+    }
+
     private JSONObject copy(Map<String,Object> from, int page, long time) throws Exception {
         JSONObject row = new JSONObject((String) from.get(show.id())).put("time", time);
         row.getJSONObject("show").put("url", "https://turoktv.com/" + page + "-film.html");

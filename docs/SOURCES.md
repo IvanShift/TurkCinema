@@ -42,6 +42,21 @@ Optional flags follow the factory. Combine them only when supported by the site.
 
 `Sources.sites()` exposes active providers. `Sources.known(key)` also recognizes retired providers. A custom host is a network destination and never becomes a new provider key.
 
+### Move a site without a release
+
+Apps from 2.1 on read [lists/sites.json](../lists/sites.json) from the `main` branch during the update check. A change takes effect once it is on that branch. No new version is needed.
+
+| Field | Contents |
+| --- | --- |
+| `addresses` | The new address of a site. The permanent key from `SourceRegistry` is on the left, the domain on the right: `"turoktv.com": "turoktv.example"`. |
+| `adNetworks` | Ad network domains, including subdomains. Their requests are blocked under the usual ad paths. |
+| `adEndpoints` | Exact ad requests written as `domain/path`. |
+| `pageBanners` | Exact domains of banners and counters on site pages. List subdomains separately, `www.` included. |
+
+The lists extend the built-in rules and never cancel them. Write domains in lower case without a protocol. An invalid entry is skipped and the others still apply. Keep `format` as it is, because the app ignores a file with an unknown format. `SiteListsTest` checks that the file has no entry the app would drop. Run it before the change reaches `main`.
+
+Publish an address only when you are sure the new domain belongs to the same site. Every installed app will contact it.
+
 ## 3. Handle a custom layout
 
 For a DLE site with its own link selector, create `ExampleSite.java` next to the other adapters and register `ExampleSite::new` in place of `DleSite::new`.

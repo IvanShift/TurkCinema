@@ -19,8 +19,15 @@ android {
         applicationId = 'app.turkcinema'
         minSdk = 28
         targetSdk = 35
-        versionCode = 34
-        versionName = '2.0'
+        versionCode = 35
+        versionName = '2.1'
+    }
+    buildTypes {
+        release {
+            minifyEnabled = true
+            shrinkResources = true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -42,6 +49,7 @@ tasks.named('preBuild').configure { dependsOn stageReleaseNotes }
 tasks.withType(Test).configureEach {
     inputs.files(fileTree('src/main/res') { include 'values/*.xml', 'values-ru/*.xml' })
             .withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.file(rootProject.file('lists/sites.json')).withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
 dependencies {

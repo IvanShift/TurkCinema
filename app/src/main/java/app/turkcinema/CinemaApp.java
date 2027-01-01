@@ -2,6 +2,7 @@ package app.turkcinema;
 
 import android.app.Application;
 import android.app.ActivityManager;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.os.Handler;
 import android.os.Looper;
@@ -10,6 +11,7 @@ import app.turkcinema.updates.ApkInstaller;
 import app.turkcinema.updates.ReleaseClient;
 import java.io.File;
 import java.io.IOException;
+import java.util.Map;
 import java.util.concurrent.Future;
 import java.util.function.Consumer;
 import java.util.concurrent.ExecutorService;
@@ -17,9 +19,11 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import okhttp3.Cache;
 import okhttp3.OkHttpClient;
+import org.json.JSONException;
 
 /** Rebuild network clients from the original configuration when the route changes. */
 public final class CinemaApp extends Application {
+    private static final String LISTS = "json";
     // Catalogue matching must not wait behind slow provider sockets.
     final ExecutorService catalogue = Executors.newSingleThreadExecutor();
     final ExecutorService io = Executors.newFixedThreadPool(6);
@@ -28,6 +32,10 @@ public final class CinemaApp extends Application {
     final WebProxy webProxy = new WebProxy();
     OkHttpClient mediaProxy;
     volatile Sources sources;
+    volatile SiteLists lists = SiteLists.NONE;
+    /** Set while Home is on screen. */
+    Runnable listsUpdated;
+    private Map<String, String> routes;
     boolean pointerInput;
     final UpdateSchedule updateSchedule = new UpdateSchedule();
     Posters posters;
@@ -58,6 +66,9 @@ public final class CinemaApp extends Application {
             heapMb = memory.getMemoryClass();
         }
         Library library = new Library(this);
+        try {
+            lists = SiteLists.parse(savedLists().getString(LISTS, ""));
+        } catch (JSONException missing) { /* Nothing was published yet, or a newer format is stored. */ }
         applyPerformance(library.performance());
         configureNetwork(library.proxy());
         io.execute(() -> ApkInstaller.cleanUp(ApkInstaller.directory(this), System.currentTimeMillis()));
@@ -96,11 +107,42 @@ public final class CinemaApp extends Application {
     void configureSources(Library library) {
         // The last sample is no longer representative after changing a proxy or mirror.
         if (sources != null) new SourceReports(this).forgetRoute();
-        sources = new Sources(client, library.addresses());
+        routes = lists.routes(library.addresses());
+        sources = new Sources(client, routes);
     }
 
     SourceProbe newProbe(Library library, String site) {
-        return new SourceProbe(client, library.addresses(), site);
+        return new SourceProbe(client, lists.routes(library.addresses()), site);
+    }
+
+    private SharedPreferences savedLists() { return getSharedPreferences("siteLists", MODE_PRIVATE); }
+
+    /** Fetch the published lists. Without an answer the last good copy stays in use. */
+    void refreshLists() {
+        io.execute(() -> {
+            try {
+                String json = newReleaseClient().lists();
+                SiteLists next = SiteLists.parse(json);
+                main.post(() -> {
+                    lists = next;
+                    savedLists().edit().putString(LISTS, json).apply();
+                    if (listsUpdated != null) listsUpdated.run();
+                });
+            } catch (IOException | JSONException | RuntimeException unavailable) {
+                // The next opening tries again.
+            }
+        });
+    }
+
+    /**
+     * Switch to published addresses. Only Home asks for it: links of an open show or episode belong to the
+     * address they came from and would stop working.
+     */
+    boolean followMoves() {
+        Library library = new Library(this);
+        if (lists.routes(library.addresses()).equals(routes)) return false;
+        configureSources(library);
+        return true;
     }
 
     ReleaseClient newReleaseClient() { return new ReleaseClient(client); }

@@ -213,11 +213,16 @@ public class LibraryTest {
         library.inputMode(InputMode.TOUCH);
         library.toggle(show);
         library.saveProgress(show, first, 12000, 80000, false, true);
-        library.sourceAddress("turoktv.com", "alternate.example");
+        library.sourceAddress("turoktv.com", "alternate.example", "turoktv.com");
         Library next = new Library(settings, progress, stars);
         assertEquals(InputMode.TOUCH, next.inputMode());
         assertEquals("alternate.example", next.addresses().get("turoktv.com"));
-        next.sourceAddress("turoktv.com", "turoktv.com");
+        next.sourceAddress("turoktv.com", "turoktv.com", "turoktv.com");
+        assertTrue(library.addresses().isEmpty());
+        // After a published move the original domain is a choice of its own. The published one is not.
+        next.sourceAddress("turoktv.com", "turoktv.com", "moved.example");
+        assertEquals("turoktv.com", library.addresses().get("turoktv.com"));
+        next.sourceAddress("turoktv.com", "moved.example", "moved.example");
         assertTrue(library.addresses().isEmpty());
         assertTrue(next.favorite(show));
         assertEquals(12000, next.position(show, first));

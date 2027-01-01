@@ -22,6 +22,8 @@ node scripts/test-player-web-script.mjs
 
 The test APK is `app/build/outputs/apk/debug/app-debug.apk`. A local debug certificate normally differs from the published one. Test on a separate emulator if release data must be preserved. Install with `adb install -r app/build/outputs/apk/debug/app-debug.apk` on a single connected test device.
 
+R8 shrinks the release build. It removes unused code and resources and keeps class names. Its rules are in [app/proguard-rules.pro](../app/proguard-rules.pro). Code reached only through reflection or JNI has to be listed there. The debug build is not shrunk, so after a library update test the release build on a TV.
+
 ## Where to make a change
 
 | Area | Code and responsibilities |
@@ -29,7 +31,7 @@ The test APK is `app/build/outputs/apk/debug/app-debug.apk`. A local debug certi
 | Home | `MainActivity` coordinates navigation and lifecycle. `SettingsMenu` sorts the settings into sections and `SettingsPanel` shows them. `EpisodeRow` draws a home shelf. `PosterRows` lays out covers and `PosterGrid` moves the focus. |
 | Results | `Feed` owns concurrent requests. `Catalog.Session` merges pages. `SearchIndex` ranks local matches. `ShowIdentity` and `ShowGroups` validate cross-site matches. |
 | Catalogue rendering | `CatalogueTasks` runs grouping on a single worker and rejects obsolete results. `PerformanceMode` resolves the device preference. `CinemaApp` applies it to artwork and responds to memory warnings. |
-| Sources | `SourceRegistry` defines provider metadata. `Sources` routes requests to adapters. `SourceProbe` tests metadata without starting a player. |
+| Sources | `SourceRegistry` defines provider metadata. `Sources` routes requests to adapters. `SourceProbe` tests metadata without starting a player. `SiteLists` reads moved sites and ad networks from `lists/sites.json`. |
 | Library | `LibrarySettings` stores preferences, `Library` coordinates progress and episode baselines, `FavoriteStore` applies site selections. `FavoriteDiscovery` matches off the UI thread and checks current selections on delivery. |
 | New episodes | `NewEpisodes` is the unwatched range of one show. `ShowGroups.arrivals` picks one site per show, so every badge, shelf and alert names the same number. `EpisodeCheckJob` checks in the background, `EpisodeNotifications` posts Android alerts. `PlayNext` keeps the TV home screen row in step, `ResumeCards` picks the started shows for it, `Artwork` serves its posters and `OpenEpisode` handles its cards. |
 | Show | `DetailLoader` owns requests. `DetailPlaylist` validates the current episode list. `DetailActions` handles menus, `EpisodeTiles` draws episodes with the time left and `DetailActivity` handles the screen lifecycle. |

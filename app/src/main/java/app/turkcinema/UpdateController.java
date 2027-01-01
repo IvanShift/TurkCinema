@@ -22,6 +22,7 @@ final class UpdateController {
     private AlertDialog dialog;
     private Release pendingOffer, awaitingPermission;
     private boolean resumed, recheckPermission, automaticCheck;
+    private final Runnable listsUpdated = this::followMoves;
 
     UpdateController(MainActivity host, Bundle state) {
         this.host = host;
@@ -36,6 +37,9 @@ final class UpdateController {
 
     void resume() {
         resumed = true;
+        // The answer may have arrived while another screen, or an earlier Home, was open.
+        host.app.listsUpdated = listsUpdated;
+        followMoves();
         boolean opening = schedule.takeOpening(!BuildConfig.DEBUG && host.library.automaticChecks());
         if (recheckPermission || awaitingPermission != null) {
             Release release = awaitingPermission;
@@ -55,6 +59,7 @@ final class UpdateController {
 
     void pause() {
         resumed = false;
+        if (host.app.listsUpdated == listsUpdated) host.app.listsUpdated = null;
         // A cached show can open before the launch check completes. Keep only
         // this silent request alive and defer any offer until Home is visible.
         if (!checkingSilently()) cancel();
@@ -109,7 +114,13 @@ final class UpdateController {
         check(true);
     }
 
+    /** A moved site needs a new catalogue. */
+    private void followMoves() {
+        if (host.app.followMoves()) host.reloadSources(true);
+    }
+
     private void check(boolean manual) {
+        host.app.refreshLists();
         ReleaseClient client = begin(manual ? host.getString(R.string.update_checking) : null);
         host.app.io.execute(() -> {
             try {

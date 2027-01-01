@@ -9,23 +9,48 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 public class AdFilterTest {
+    private static AdFilter.Type match(String url) { return AdFilter.match(url, SiteLists.NONE); }
+    private static boolean block(String url) { return match(url) != null; }
+    private static AdFilter.Type hosting(String url, String referer, String page) {
+        return AdFilter.hosting(url, referer, page, SiteLists.NONE);
+    }
+
+    @Test public void publishedHostsExtendTheRulesWithoutLooseningThem() throws Exception {
+        SiteLists lists = SiteLists.parse("""
+                {"format":1,"adNetworks":["ads.example.org"],"adEndpoints":["one.example.org/a/spot.xml"],
+                 "pageBanners":["count.example.org","turoktv.com"]}""");
+        for (String ad : new String[] {"https://ads.example.org/vast.xml", "https://eu.ads.example.org/vast?id=1",
+                "https://one.example.org/a/spot.xml?id=1"}) {
+            assertNull(ad, match(ad));
+            assertEquals(ad, AdFilter.Type.VAST, AdFilter.match(ad, lists));
+        }
+        for (String other : new String[] {"https://ads.example.org/movie.m3u8", "https://badads.example.org/vast.xml",
+                "https://one.example.org/a/spot.xml/2", "https://one.example.org/a/spot.xml?sig=1",
+                "http://one.example.org/a/spot.xml", "https://cdn.one.example.org/a/spot.xml"})
+            assertNull(other, AdFilter.match(other, lists));
+        String page = "https://turoktv.com/1-show.html", banner = "https://count.example.org/c.js";
+        assertEquals(AdFilter.Type.SCRIPT, AdFilter.hosting(banner, page, page, lists));
+        assertNull(AdFilter.hosting(banner, "https://player.example.org/", page, lists));
+        assertNull(AdFilter.hosting("https://turoktv.com/engine.js", page, page, lists));
+    }
+
     @Test public void selectsResponseFormatForEachVideoAdEndpoint() {
-        assertEquals(AdFilter.Type.VMAP, AdFilter.match("https://yandex.ru/ads/vmap/1711598?test=1"));
-        assertEquals(AdFilter.Type.META, AdFilter.match("https://yandex.ru/ads/meta/1711598?test=1"));
-        assertEquals(AdFilter.Type.VAST, AdFilter.match("https://yandex.ru/ads/adfox/309667/getCode"));
-        assertEquals(AdFilter.Type.VAST, AdFilter.match("https://an.yandex.ru/meta?format=vast"));
-        assertNull(AdFilter.match("https://yandex.ru/ads/system/adsdk.js"));
+        assertEquals(AdFilter.Type.VMAP, match("https://yandex.ru/ads/vmap/1711598?test=1"));
+        assertEquals(AdFilter.Type.META, match("https://yandex.ru/ads/meta/1711598?test=1"));
+        assertEquals(AdFilter.Type.VAST, match("https://yandex.ru/ads/adfox/309667/getCode"));
+        assertEquals(AdFilter.Type.VAST, match("https://an.yandex.ru/meta?format=vast"));
+        assertNull(match("https://yandex.ru/ads/system/adsdk.js"));
     }
 
     @Test public void turokTvPlacementExcludesOtherSlotsSignedUrlsAndMedia() {
         for (String path : new String[] {"/ads/vmap/1711598", "/ads/meta/1711598"}) {
             String url = "https://yandex.ru" + path;
-            assertTrue(url, AdFilter.block(url));
-            assertFalse(url, AdFilter.block(url.replace("1711598", "1711599")));
-            assertFalse(url, AdFilter.block(url + "?placement=test&sig=signed"));
-            assertFalse(url, AdFilter.block(url + "/episode.m3u8"));
-            assertFalse(url, AdFilter.block("https://an.yandex.ru" + path));
-            assertFalse(url, AdFilter.block("https://yandex.ru/ads/system/adsdk.js?path=" + path));
+            assertTrue(url, block(url));
+            assertFalse(url, block(url.replace("1711598", "1711599")));
+            assertFalse(url, block(url + "?placement=test&sig=signed"));
+            assertFalse(url, block(url + "/episode.m3u8"));
+            assertFalse(url, block("https://an.yandex.ru" + path));
+            assertFalse(url, block("https://yandex.ru/ads/system/adsdk.js?path=" + path));
         }
     }
 
@@ -47,10 +72,10 @@ public class AdFilterTest {
                 "https://wrapper.bracdn.online/wrapper2.php",
                 "https://exchange.buzzoola.com/ad/1267453"
         }) {
-            assertTrue(url, AdFilter.block(url + "?placement=example"));
-            assertFalse(url, AdFilter.block(url + "?placement=example&Signature=signed"));
-            assertFalse(url, AdFilter.block(url + "/episode.m3u8"));
-            assertFalse(url, AdFilter.block(url.replace("https://", "https://cdn.")));
+            assertTrue(url, block(url + "?placement=example"));
+            assertFalse(url, block(url + "?placement=example&Signature=signed"));
+            assertFalse(url, block(url + "/episode.m3u8"));
+            assertFalse(url, block(url.replace("https://", "https://cdn.")));
         }
         for (String url : new String[] {
                 "https://yandex.ru/ads/adfox/12359999/getCode",
@@ -61,7 +86,7 @@ public class AdFilterTest {
                 "https://ad.moe.video/vast.js", "https://ad.moe.video/player?path=/vast",
                 "https://player.moviead55.ru/mp_dist/vpaid2.js", "https://exchange.buzzoola.com/ad/sdk.js",
                 "https://buzzoola.com/ad/1267453"
-        }) assertFalse(url, AdFilter.block(url));
+        }) assertFalse(url, block(url));
     }
 
     @Test public void theEmptyAnswerNamesTheAskingPlayer() {
@@ -79,35 +104,35 @@ public class AdFilterTest {
                 "https://an.yandex.ru/auto_placement/?page-id=1", "https://mc.yandex.ru/metrika/tag.js",
                 "https://vak345.com/s.js?v=1", "https://cdn.adfinity.pro/code/turoktv.com/adfinity.js"
         }) {
-            assertEquals(url, AdFilter.Type.SCRIPT, AdFilter.hosting(url, "https://turoktv.com/", page));
-            assertNull(url, AdFilter.hosting(url, player, page));
-            assertNull(url, AdFilter.hosting(url, null, page));
+            assertEquals(url, AdFilter.Type.SCRIPT, hosting(url, "https://turoktv.com/", page));
+            assertNull(url, hosting(url, player, page));
+            assertNull(url, hosting(url, null, page));
         }
         for (String url : new String[] {
                 player, "https://yandex.ru/video/embed?path=/ads/", "https://mc.yandex.ru.example.com/tag.js",
                 "https://turoktv.com/templates/player.js", "https://kodik-add.com/add-players.min.js",
                 "https://cdn.jsdelivr.net/npm/hls.js", "http://mc.yandex.ru/metrika/tag.js", "not a URL", null
-        }) assertNull(url, AdFilter.hosting(url, page, page));
+        }) assertNull(url, hosting(url, page, page));
     }
 
     @Test public void armDbAndIntrDbShareOneSpecificAdFoxVideoPlacement() {
         String slot = "https://yandex.ru/ads/adfox/309667/getCode";
-        assertTrue(AdFilter.block(slot + "?pp=test&dl=https%3A%2F%2Farmdb.org%2F"));
-        assertTrue(AdFilter.block(slot));
-        assertFalse(AdFilter.block(slot + "?sig=example"));
-        assertFalse(AdFilter.block(slot + "/movie.m3u8"));
-        assertFalse(AdFilter.block(slot.replace("309667", "309668")));
-        assertFalse(AdFilter.block(slot.replace("yandex.ru", "yandex.ru.example.com")));
+        assertTrue(block(slot + "?pp=test&dl=https%3A%2F%2Farmdb.org%2F"));
+        assertTrue(block(slot));
+        assertFalse(block(slot + "?sig=example"));
+        assertFalse(block(slot + "/movie.m3u8"));
+        assertFalse(block(slot.replace("309667", "309668")));
+        assertFalse(block(slot.replace("yandex.ru", "yandex.ru.example.com")));
     }
 
     @Test public void recognizesVideoAdRequestsOnKnownHosts() {
-        assertTrue(AdFilter.block("https://pubads.g.doubleclick.net/gampad/ads?iu=/test&output=vast"));
-        assertTrue(AdFilter.block("https://SECUREPUBADS.g.doubleclick.net:443/gampad/ads?output=xml_vast4"));
-        assertTrue(AdFilter.block("https://an.yandex.ru/meta?format=vast&placement=123"));
-        assertTrue(AdFilter.block("https://v.adfox.ru/123/getCode?pp=test"));
-        assertTrue(AdFilter.block("https://video.buzzoola.com/vast.xml?placement=123"));
-        assertTrue(AdFilter.block("https://ads.adtec.ru/vast-ad/example/manifest.xml"));
-        assertTrue(AdFilter.block("https://ad.targetads.io/rtb/kodik_instream?placement=123"));
+        assertTrue(block("https://pubads.g.doubleclick.net/gampad/ads?iu=/test&output=vast"));
+        assertTrue(block("https://SECUREPUBADS.g.doubleclick.net:443/gampad/ads?output=xml_vast4"));
+        assertTrue(block("https://an.yandex.ru/meta?format=vast&placement=123"));
+        assertTrue(block("https://v.adfox.ru/123/getCode?pp=test"));
+        assertTrue(block("https://video.buzzoola.com/vast.xml?placement=123"));
+        assertTrue(block("https://ads.adtec.ru/vast-ad/example/manifest.xml"));
+        assertTrue(block("https://ad.targetads.io/rtb/kodik_instream?placement=123"));
     }
 
     @Test public void keepsSharedSdksPlayerApiAndUnrelatedRequests() {
@@ -126,7 +151,7 @@ public class AdFilterTest {
                 "https://intrdb.com/player/7", "https://militorys.net/tag/12?season=2&ser=3",
                 "https://video.buzzoola.com/episode?url=/vast.xml",
                 "https://video.buzzoola.com/episode#vast.xml"
-        }) assertFalse(url, AdFilter.block(url));
+        }) assertFalse(url, block(url));
     }
 
     @Test public void keepsSignedRequestsAndMediaEvenOnAdHosts() {
@@ -135,7 +160,7 @@ public class AdFilterTest {
                 "/vast-ad/test/movie.mp4", "/vast/episode.webm", "/vast/subtitle.vtt", "/vast/key",
                 "/vast.xml?Expires=100&Signature=example", "/vast.xml?X-Amz-Signature=example",
                 "/vast.xml?placement=42&token=example", "/vast.xml?sig=example"
-        }) assertFalse(path, AdFilter.block("https://video.buzzoola.com" + path));
+        }) assertFalse(path, block("https://video.buzzoola.com" + path));
     }
 
     @Test public void rejectsHostLookalikesAndMalformedUrls() {
@@ -145,6 +170,6 @@ public class AdFilterTest {
                 "https://example.com@buzzoola.com/vast.xml", "https://buzzoola.com@other.test/vast.xml",
                 "https://buzzoola.com:444/vast.xml", "https://example.com/vast.xml",
                 "https://buzzoola.com/vast.xml%2fmovie.mp4", "https://buzzoola.com/vast.xml%ZZ"
-        }) assertFalse(url, AdFilter.block(url));
+        }) assertFalse(url, block(url));
     }
 }

@@ -34,12 +34,13 @@ final class AdFilter {
      * The page around a player is never shown, so its banners only delay the start. Requests of the player itself
      * carry its own address and keep the exact rules, because some players wait for their ad scripts.
      */
-    static Type hosting(String url, String referer, String page) {
+    static Type hosting(String url, String referer, String page, SiteLists lists) {
         String host = host(url), owner = host(page);
         if (host == null || owner == null || !owner.equals(host(referer))) return null;
         if (host.equals("yandex.ru")) return url.startsWith("/ads/", url.indexOf("yandex.ru") + 9) ? Type.SCRIPT : null;
         for (String known : PAGE_HOSTS) if (host.equals(known)) return Type.SCRIPT;
-        return null;
+        // A published mistake must not cut the page off from its own files.
+        return lists.banners.contains(host) && !host.equals(owner) ? Type.SCRIPT : null;
     }
 
     /** Older WebViews leave out Origin. The page that made the request is then known from its Referer. */
@@ -59,11 +60,7 @@ final class AdFilter {
         }
     }
 
-    static boolean block(String url) {
-        return match(url) != null;
-    }
-
-    static Type match(String url) {
+    static Type match(String url, SiteLists lists) {
         if (url == null) return null;
         URI uri;
         try {
@@ -83,10 +80,10 @@ final class AdFilter {
             if (path.equals("/ads/vmap/1711598")) return Type.VMAP;
             if (path.equals("/ads/meta/1711598")) return Type.META;
         }
-        return isVast(host, path, query) ? Type.VAST : null;
+        return lists.endpoints.contains(host + path) || isVast(host, path, query, lists) ? Type.VAST : null;
     }
 
-    private static boolean isVast(String host, String path, String query) {
+    private static boolean isVast(String host, String path, String query, SiteLists lists) {
         // Hosts also serve SDK scripts and player assets. Never match URLs inside query values.
         if (host.equals("pubads.g.doubleclick.net") || host.equals("securepubads.g.doubleclick.net"))
             return path.equals("/gampad/ads") && VAST_OUTPUT.matcher(query).find();
@@ -109,8 +106,12 @@ final class AdFilter {
 
         // Exact endpoints only. A directory called "vast" may also contain real media.
         if (!VAST_PATH.matcher(path).matches()) return false;
-        for (String network : NETWORKS)
-            if (host.equals(network) || host.endsWith("." + network)) return true;
+        for (String network : NETWORKS) if (within(host, network)) return true;
+        for (String network : lists.networks) if (within(host, network)) return true;
         return false;
+    }
+
+    private static boolean within(String host, String domain) {
+        return host.equals(domain) || host.endsWith("." + domain);
     }
 }

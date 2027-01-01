@@ -205,7 +205,7 @@ final class BackupData {
 
     private void address(String site, String host) {
         require(Sources.sites().containsKey(site) && host.equals(Sources.normalizeAddress(host))
-                && !Sources.sites().containsKey(host) && !addresses.containsValue(host));
+                && (host.equals(site) || !Sources.sites().containsKey(host)) && !addresses.containsValue(host));
         addresses.put(site, host);
     }
 

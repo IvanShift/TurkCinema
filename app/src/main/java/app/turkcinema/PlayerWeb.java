@@ -38,6 +38,7 @@ final class PlayerWeb extends PlayerEngine {
 
     private final WebView view;
     private final Sources sources;
+    private final SiteLists lists;
     private final Listener listener;
     private final Stream frame;
     private KodikPlayer kodik;
@@ -56,6 +57,7 @@ final class PlayerWeb extends PlayerEngine {
               boolean play, boolean filter, Listener listener) {
         this.listener = listener;
         sources = context.app.sources;
+        lists = context.app.lists;
         frame = stream;
         this.filter = filter;
         KodikEmbed hosted = sources.kodikEmbed(stream);
@@ -99,9 +101,9 @@ final class PlayerWeb extends PlayerEngine {
                 if (kodik != null) kodik.observe(req);
                 if (!filter) return null;
                 String url = req.getUrl().toString();
-                AdFilter.Type ad = AdFilter.match(url);
+                AdFilter.Type ad = AdFilter.match(url, lists);
                 if (ad == null && (resolving() || kodik != null))
-                    ad = AdFilter.hosting(url, req.getRequestHeaders().get("Referer"), pageUrl);
+                    ad = AdFilter.hosting(url, req.getRequestHeaders().get("Referer"), pageUrl, lists);
                 if (ad == null) return null;
                 // This callback runs off the UI thread. Never fetch or log the matched URL.
                 Map<String, String> headers = new HashMap<>();

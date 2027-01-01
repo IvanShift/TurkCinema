@@ -31,14 +31,15 @@ final class SourceAddresses {
     }
 
     private void edit(String id, int index) {
-        String current = host.app.sources.address(id);
+        String current = host.app.sources.address(id), standard = host.app.lists.standard(id);
         AlertDialog.Builder dialog = new AlertDialog.Builder(host)
                 .setTitle(Sources.name(id))
-                .setMessage(host.getString(R.string.site_explain, current, id))
+                .setMessage(host.getString(R.string.site_explain, current, standard))
                 .setPositiveButton(R.string.site_change, (d, w) -> keyboard(id, index, current))
                 .setNegativeButton(R.string.input_cancel, (d, w) -> list(index));
-        if (!id.equals(current)) {
-            dialog.setNeutralButton(R.string.site_default, (d, w) -> save(id, index, id));
+        if (!standard.equals(current)) {
+            // A published list can change the default while this dialog is open.
+            dialog.setNeutralButton(R.string.site_default, (d, w) -> save(id, index, host.app.lists.standard(id)));
         }
         showEditor(dialog);
     }
@@ -57,13 +58,15 @@ final class SourceAddresses {
                         .setNegativeButton(R.string.input_cancel, (d, w) -> list(index)));
                 return;
             }
-            save(id, index, next);
+            // Saving without an edit is not a choice of this address.
+            if (next.equals(current)) list(index);
+            else save(id, index, next);
         });
     }
 
     private void save(String id, int index, String domain) {
         if (!domain.equals(host.app.sources.address(id))) {
-            host.library.sourceAddress(id, domain);
+            host.library.sourceAddress(id, domain, host.app.lists.standard(id));
             host.app.configureSources(host.library);
             reload.run();
         }

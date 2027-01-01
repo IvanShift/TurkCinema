@@ -1,4 +1,4 @@
-# Turk Cinema 2.0 user guide
+# Turk Cinema 2.1 user guide
 
 **English** · [Русский](GUIDE.ru.md) · [Download the latest APK](https://github.com/IvanShift/TurkCinema/releases/latest) · [Release notes](releases/)
 
@@ -149,7 +149,7 @@ Android TV usually hides app notifications. While alerts are enabled, new episod
 | --- | --- | --- |
 | **Catalogue refresh interval** | 1 hour | 15 or 30 minutes, 1, 2, 4 or 6 hours, or Manual. Refreshes the visible catalogue or show page and checks favorites from the main screen. |
 | **New episode notifications** | Off | 15 or 30 minutes, 1, 2, 4, 6, 12 or 24 hours. Background checks for saved shows on enabled sites. |
-| **Check for updates on launch** | On | Checks the app version on GitHub at opening. Manual checks remain available. |
+| **Check for updates on launch** | On | Checks GitHub for a new app version, moved sites and new ad networks at opening. Manual checks remain available. |
 | **Diagnostics → Daily check on Home** | On | Samples enabled sites while Home has focus. Pauses with manual catalogue refresh. |
 
 The app loads the catalogue when you open Home. Foreground timers pause while watching or while the app is in the background. Returning from playback refreshes the episode list. For an immediate check use **Refresh** on a show page, under the source counter or in **Favorites → Lists and sorting**.
@@ -192,7 +192,7 @@ With Media3 as the default, the app can look for a direct stream on another enab
 
 Some sites first open a web player to find a stream. For TurkishTV with Kodik, wait for the play button or the Media3 hint and press OK once. A compatible stream may then open in Media3. Other videos, including some VK Video embeds, can remain in the web player.
 
-**Settings → Playback → Ad blocking** is on by default. In compatible web players the app filters known ad requests and presses enabled skip buttons. Recognized ads do not update the episode bookmark. While the app looks for a player on a site's page, it does not load the banners and counters of that page. Unrecognized ads and ads edited into the video may still play. Media3 never shows web player ads. If the web player fails to start, try disabling this option temporarily.
+**Settings → Playback → Ad blocking** is on by default. In compatible web players the app filters known ad requests and presses enabled skip buttons. The list of ad networks is extended from GitHub together with the update check. Recognized ads do not update the episode bookmark. While the app looks for a player on a site's page, it does not load the banners and counters of that page. Unrecognized ads and ads edited into the video may still play. Media3 never shows web player ads. If the web player fails to start, try disabling this option temporarily.
 
 ## Playback options
 
@@ -232,7 +232,9 @@ At the last available episode the app returns to the show page. Choose another s
 
 ### When a site moves
 
-Open **Settings → Sites and network → Source addresses**, select the site and choose **Edit**. Enter a trusted replacement domain for the same service or its HTTPS root address. Omit the article path, credentials and query string. Each site needs a distinct domain. Choose **Save** or **Reset** to return to the built-in domain. History and favorites use a stable site identity.
+The new address of a moved site is published in the Turk Cinema repository on GitHub. The app reads it during the update check and uses it for that site. An address you entered yourself is kept.
+
+You can also set an address by hand. Open **Settings → Sites and network → Source addresses**, select the site and choose **Edit**. Enter a trusted replacement domain for the same service or its HTTPS root address. Omit the article path, credentials and query string. Each site needs a distinct domain. Choose **Save** or **Reset** to return to the default address. History and favorites use a stable site identity.
 
 A replacement address redirects future site requests. Check who operates it before saving. The app cannot establish ownership or adapt to a completely different site design through this setting.
 
@@ -267,7 +269,7 @@ Import limits are 2 MiB, 1,000 favorite entries, 1,000 history entries and 10,00
 
 ## App updates
 
-Release builds check GitHub when you open the app or return from the launcher. The automatic offer waits for Home so it does not interrupt a show. Disable **Settings → About and updates → Check for updates on launch** to stop automatic checks. **Check for updates** works either way. **Changelog** shows the installed release notes offline.
+Release builds check GitHub when you open the app or return from the launcher. The automatic offer waits for Home so it does not interrupt a show. Disable **Settings → About and updates → Check for updates on launch** to stop automatic checks, including those for moved sites and ad networks. **Check for updates** works either way and reads these lists too. **Changelog** shows the installed release notes offline.
 
 - Read **What’s new** in the selected language. Use ↑ and ↓ to scroll and ← and → to choose an action.
 - **In 24 hours** defers the offer for this version. A newer version can still appear. A manual check ignores the delay.

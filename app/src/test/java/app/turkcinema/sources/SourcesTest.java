@@ -368,6 +368,27 @@ public class SourcesTest {
         assertEquals("13", b.queryParameter("result_from"));
     }
 
+    /** The layout of January 2027. Without its list the newest episode opened under the number 1. */
+    @Test public void turSerialEpisodeLinksReplaceThePlayerOfTheNewestEpisode() throws Exception {
+        String base = "https://turserial.ru/serials/4-example/";
+        Details details = source(Map.of(PAGE, """
+                <h1>Example</h1><iframe src="https://militorys.net/tag/1921"></iframe>
+                <nav class="episode-links"><ul class="episode-links-list" id="episode-links-list">
+                <li><a href="%1$s4-episode.html" data-episode-number="4">4 серия
+                  <span class="episode-links-fragment">фрагмент</span></a></li>
+                <li><a href="%1$s3-episode.html" data-episode-number="3">3 серия</a></li>
+                <li><a href="%1$s2-episode.html" data-episode-number="2">2 серия</a></li>
+                </ul></nav>""".formatted(base))).details(new Show(TUR, PAGE, "Example", "", "", "", ""));
+        assertEquals(2, details.episodes.size());
+        for (int i = 0; i < 2; i++) {
+            Episode episode = details.episodes.get(i);
+            assertEquals(1, episode.season);
+            assertEquals(i + 2, episode.number);
+            assertEquals(base + (i + 2) + "-episode.html", episode.url);
+            assertTrue(episode.confirmed());
+        }
+    }
+
     @Test public void turSerialKeepsSynopsisAndMetadataButSkipsFilmsAndDuplicateLinks() throws Exception {
         String card = """
                 <div class="short-item">
